@@ -40,7 +40,9 @@ impl AppManifest {
     /// `installdir`, or has a non-numeric `appid`.
     pub fn parse(contents: &str) -> Result<Self, ManifestError> {
         let doc = vdf::parse(contents)?;
-        let state = doc.section("AppState").ok_or(ManifestError::MissingField("AppState"))?;
+        let state = doc
+            .section("AppState")
+            .ok_or(ManifestError::MissingField("AppState"))?;
         let field = |key: &'static str| state.text(key).ok_or(ManifestError::MissingField(key));
 
         let raw_id = field("appid")?;
@@ -59,7 +61,10 @@ impl AppManifest {
     /// The game's folder inside the given library.
     #[must_use]
     pub fn install_path(&self, library: &Path) -> PathBuf {
-        library.join("steamapps").join("common").join(&self.install_dir)
+        library
+            .join("steamapps")
+            .join("common")
+            .join(&self.install_dir)
     }
 }
 
@@ -91,7 +96,9 @@ mod tests {
     fn builds_the_install_path_inside_the_library() {
         let manifest = AppManifest::parse(CS2).unwrap();
         let path = manifest.install_path(Path::new(r"D:\SteamLibrary"));
-        assert!(path.ends_with(Path::new("steamapps/common/Counter-Strike Global Offensive")));
+        assert!(path.ends_with(Path::new(
+            "steamapps/common/Counter-Strike Global Offensive"
+        )));
     }
 
     #[test]

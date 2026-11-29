@@ -4,7 +4,11 @@ use core::fmt;
 
 /// A Steam application id, such as `730` for Counter-Strike 2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(transparent)
+)]
 pub struct SteamAppId(u32);
 
 impl SteamAppId {
@@ -32,7 +36,11 @@ impl fmt::Display for SteamAppId {
 /// Used for games outside Steam. The full path is deliberately dropped: the
 /// same game moved to another drive must keep its profile.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(transparent)
+)]
 pub struct ExecutableName(String);
 
 impl ExecutableName {
@@ -88,7 +96,10 @@ mod tests {
     #[test]
     fn executable_name_comes_from_windows_paths() {
         let name = ExecutableName::from_path(r"D:\SteamLibrary\steamapps\common\Game\Bin\Game.EXE");
-        assert_eq!(name.map(|n| n.as_str().to_owned()), Some("game.exe".to_owned()));
+        assert_eq!(
+            name.map(|n| n.as_str().to_owned()),
+            Some("game.exe".to_owned())
+        );
     }
 
     #[test]
@@ -101,6 +112,9 @@ mod tests {
     fn game_id_has_a_stable_text_key() {
         assert_eq!(GameId::Steam(SteamAppId::new(730)).to_string(), "steam:730");
         let exe = ExecutableName::from_path("Launcher.exe").map(GameId::Executable);
-        assert_eq!(exe.map(|g| g.to_string()), Some("exe:launcher.exe".to_owned()));
+        assert_eq!(
+            exe.map(|g| g.to_string()),
+            Some("exe:launcher.exe".to_owned())
+        );
     }
 }

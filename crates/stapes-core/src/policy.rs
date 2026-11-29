@@ -6,7 +6,11 @@ use crate::units::{Decibels, Lufs};
 ///
 /// Always within [`Reference::MIN`]..=[`Reference::MAX`].
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(transparent)
+)]
 pub struct Reference(Lufs);
 
 impl Reference {
@@ -20,7 +24,9 @@ impl Reference {
     /// Creates a reference, clamping it to the allowed range.
     #[must_use]
     pub fn new(loudness: Lufs) -> Self {
-        Self(Lufs::new(loudness.get().clamp(Self::MIN.get(), Self::MAX.get())))
+        Self(Lufs::new(
+            loudness.get().clamp(Self::MIN.get(), Self::MAX.get()),
+        ))
     }
 
     /// Returns the reference loudness.
@@ -40,7 +46,11 @@ impl Default for Reference {
 ///
 /// Always within [`Adjustment::MIN`]..=[`Adjustment::MAX`].
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(transparent)
+)]
 pub struct Adjustment(Decibels);
 
 impl Adjustment {
@@ -137,19 +147,28 @@ mod tests {
     #[test]
     fn loud_game_is_brought_down_to_the_reference() {
         let policy = GainPolicy::default();
-        assert!(close(policy.gain_for(Lufs::new(-12.4), Adjustment::NONE), -8.6));
+        assert!(close(
+            policy.gain_for(Lufs::new(-12.4), Adjustment::NONE),
+            -8.6
+        ));
     }
 
     #[test]
     fn quiet_game_is_never_boosted() {
         let policy = GainPolicy::default();
-        assert!(close(policy.gain_for(Lufs::new(-22.5), Adjustment::NONE), 0.0));
+        assert!(close(
+            policy.gain_for(Lufs::new(-22.5), Adjustment::NONE),
+            0.0
+        ));
     }
 
     #[test]
     fn absurdly_loud_game_stops_at_the_floor() {
         let policy = GainPolicy::default();
-        assert!(close(policy.gain_for(Lufs::new(30.0), Adjustment::NONE), -40.0));
+        assert!(close(
+            policy.gain_for(Lufs::new(30.0), Adjustment::NONE),
+            -40.0
+        ));
     }
 
     #[test]
@@ -169,6 +188,9 @@ mod tests {
     #[test]
     fn changing_the_reference_changes_the_gain() {
         let policy = GainPolicy::default().with_reference(Reference::new(Lufs::new(-18.0)));
-        assert!(close(policy.gain_for(Lufs::new(-12.4), Adjustment::NONE), -5.6));
+        assert!(close(
+            policy.gain_for(Lufs::new(-12.4), Adjustment::NONE),
+            -5.6
+        ));
     }
 }

@@ -23,7 +23,11 @@ pub struct GameKey(pub String);
 
 /// Messages from the engine to the interface.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ToUi {
     /// First message on every connection.
     Hello {
@@ -47,7 +51,11 @@ pub enum ToUi {
 
 /// Messages from the interface to the engine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ToEngine {
     /// First message on every connection.
     Hello {
@@ -129,7 +137,11 @@ pub struct SessionView {
 
 /// What Stapes is doing with a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum SessionState {
     /// Holding the game at its gain.
     Protecting,
@@ -148,7 +160,11 @@ pub enum SessionState {
 
 /// Where a profile came from, as shown under the game's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ProfileSourceView {
     /// The community database.
     Community {
@@ -222,8 +238,15 @@ mod tests {
 
     #[test]
     fn wire_format_is_camel_case_and_tagged() {
-        let line = encode(&ToEngine::SetAdjustment { game: GameKey("steam:730".into()), db: -1.5 }).unwrap();
-        assert_eq!(line, "{\"type\":\"setAdjustment\",\"game\":\"steam:730\",\"db\":-1.5}\n");
+        let line = encode(&ToEngine::SetAdjustment {
+            game: GameKey("steam:730".into()),
+            db: -1.5,
+        })
+        .unwrap();
+        assert_eq!(
+            line,
+            "{\"type\":\"setAdjustment\",\"game\":\"steam:730\",\"db\":-1.5}\n"
+        );
     }
 
     #[test]

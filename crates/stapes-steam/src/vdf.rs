@@ -113,7 +113,11 @@ fn parse_section(lexer: &mut Lexer<'_>, depth: usize) -> Result<Section, ParseEr
     let mut section = Section::default();
     loop {
         let Some((token, line)) = lexer.next_token()? else {
-            return if depth == 0 { Ok(section) } else { Err(ParseError::UnexpectedEnd) };
+            return if depth == 0 {
+                Ok(section)
+            } else {
+                Err(ParseError::UnexpectedEnd)
+            };
         };
         let key = match token {
             Token::Text(key) => key,
@@ -149,7 +153,10 @@ struct Lexer<'a> {
 
 impl<'a> Lexer<'a> {
     fn new(input: &'a str) -> Self {
-        Self { chars: input.chars().peekable(), line: 1 }
+        Self {
+            chars: input.chars().peekable(),
+            line: 1,
+        }
     }
 
     fn next_token(&mut self) -> Result<Option<(Token, usize)>, ParseError> {
@@ -256,14 +263,20 @@ mod tests {
             "#,
         )
         .unwrap();
-        let path = doc.section("libraryfolders").and_then(|s| s.section("0")).and_then(|s| s.text("path"));
+        let path = doc
+            .section("libraryfolders")
+            .and_then(|s| s.section("0"))
+            .and_then(|s| s.text("path"));
         assert_eq!(path, Some(r"C:\Program Files (x86)\Steam"));
     }
 
     #[test]
     fn keys_are_case_insensitive() {
         let doc = parse(r#""AppState" { "appid" "730" }"#).unwrap();
-        assert_eq!(doc.section("appstate").and_then(|s| s.text("AppID")), Some("730"));
+        assert_eq!(
+            doc.section("appstate").and_then(|s| s.text("AppID")),
+            Some("730")
+        );
     }
 
     #[test]
@@ -280,18 +293,30 @@ mod tests {
     #[test]
     fn reports_the_line_of_a_missing_value() {
         let err = parse("\"root\"\n{\n\"orphan\"\n}").unwrap_err();
-        assert_eq!(err, ParseError::MissingValue { key: "orphan".into(), line: 3 });
+        assert_eq!(
+            err,
+            ParseError::MissingValue {
+                key: "orphan".into(),
+                line: 3
+            }
+        );
     }
 
     #[test]
     fn rejects_unbalanced_braces() {
         assert_eq!(parse("\"root\" {").unwrap_err(), ParseError::UnexpectedEnd);
-        assert_eq!(parse("}").unwrap_err(), ParseError::UnexpectedClose { line: 1 });
+        assert_eq!(
+            parse("}").unwrap_err(),
+            ParseError::UnexpectedClose { line: 1 }
+        );
     }
 
     #[test]
     fn rejects_unterminated_strings() {
-        assert_eq!(parse("\"root").unwrap_err(), ParseError::UnterminatedString { line: 1 });
+        assert_eq!(
+            parse("\"root").unwrap_err(),
+            ParseError::UnterminatedString { line: 1 }
+        );
     }
 
     #[test]

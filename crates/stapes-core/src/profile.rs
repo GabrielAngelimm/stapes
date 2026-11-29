@@ -30,13 +30,19 @@ impl LoudnessProfile {
     /// A profile measured on this computer.
     #[must_use]
     pub const fn measured(loudness: Lufs) -> Self {
-        Self { loudness, source: ProfileSource::Measured }
+        Self {
+            loudness,
+            source: ProfileSource::Measured,
+        }
     }
 
     /// A profile from the community database.
     #[must_use]
     pub const fn community(loudness: Lufs, measurements: u32) -> Self {
-        Self { loudness, source: ProfileSource::Community { measurements } }
+        Self {
+            loudness,
+            source: ProfileSource::Community { measurements },
+        }
     }
 
     /// Picks the profile to trust: a local measurement always beats the
@@ -55,12 +61,18 @@ mod tests {
     fn local_measurement_beats_community() {
         let local = LoudnessProfile::measured(Lufs::new(-14.0));
         let community = LoudnessProfile::community(Lufs::new(-12.4), 2418);
-        assert_eq!(LoudnessProfile::preferred(Some(local), Some(community)), Some(local));
+        assert_eq!(
+            LoudnessProfile::preferred(Some(local), Some(community)),
+            Some(local)
+        );
     }
 
     #[test]
     fn community_fills_in_when_nothing_was_measured() {
         let community = LoudnessProfile::community(Lufs::new(-12.4), 2418);
-        assert_eq!(LoudnessProfile::preferred(None, Some(community)), Some(community));
+        assert_eq!(
+            LoudnessProfile::preferred(None, Some(community)),
+            Some(community)
+        );
     }
 }

@@ -37,7 +37,9 @@ impl LibraryFolder {
     /// Fails when the file is not VDF or has no `libraryfolders` section.
     pub fn parse_all(contents: &str) -> Result<Vec<Self>, LibraryError> {
         let doc = vdf::parse(contents)?;
-        let root = doc.section("libraryfolders").ok_or(LibraryError::MissingRoot)?;
+        let root = doc
+            .section("libraryfolders")
+            .ok_or(LibraryError::MissingRoot)?;
         let folders = root
             .entries()
             .filter_map(|(_, value)| match value {
@@ -100,13 +102,22 @@ mod tests {
     fn reads_every_library_and_its_games() {
         let folders = LibraryFolder::parse_all(LIBRARY).unwrap();
         assert_eq!(folders.len(), 2);
-        assert_eq!(folders[0].path, PathBuf::from(r"C:\Program Files (x86)\Steam"));
-        assert_eq!(folders[0].apps, vec![SteamAppId::new(228_980), SteamAppId::new(730)]);
+        assert_eq!(
+            folders[0].path,
+            PathBuf::from(r"C:\Program Files (x86)\Steam")
+        );
+        assert_eq!(
+            folders[0].apps,
+            vec![SteamAppId::new(228_980), SteamAppId::new(730)]
+        );
         assert_eq!(folders[1].apps, vec![SteamAppId::new(359_550)]);
     }
 
     #[test]
     fn rejects_files_without_the_root_section() {
-        assert_eq!(LibraryFolder::parse_all(r#""other" {}"#), Err(LibraryError::MissingRoot));
+        assert_eq!(
+            LibraryFolder::parse_all(r#""other" {}"#),
+            Err(LibraryError::MissingRoot)
+        );
     }
 }

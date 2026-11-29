@@ -24,7 +24,11 @@ const RAMP_STEP: Decibels = Decibels::new(0.25);
 
 /// Identifies a session for as long as the engine runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(transparent)
+)]
 pub struct SessionId(u64);
 
 impl SessionId {
@@ -52,7 +56,10 @@ pub struct Timing {
 
 impl Default for Timing {
     fn default() -> Self {
-        Self { measure_for: Duration::from_secs(20), ramp_for: Duration::from_secs(3) }
+        Self {
+            measure_for: Duration::from_secs(20),
+            ramp_for: Duration::from_secs(3),
+        }
     }
 }
 
@@ -131,7 +138,16 @@ impl Session {
                 vec![Effect::SetGain(gain), Effect::StartMeasuring],
             )
         };
-        let session = Self { id, game, phase, gain, loudness, adjustment, policy, timing };
+        let session = Self {
+            id,
+            game,
+            phase,
+            gain,
+            loudness,
+            adjustment,
+            policy,
+            timing,
+        };
         (session, effects)
     }
 
@@ -179,8 +195,15 @@ impl Session {
         }
         self.loudness = Some(loudness);
         let target = self.policy.gain_for(loudness, self.adjustment);
-        self.phase = Phase::Ramping { from: self.gain, to: target, since: now };
-        vec![Effect::StopMeasuring, Effect::SaveProfile(LoudnessProfile::measured(loudness))]
+        self.phase = Phase::Ramping {
+            from: self.gain,
+            to: target,
+            since: now,
+        };
+        vec![
+            Effect::StopMeasuring,
+            Effect::SaveProfile(LoudnessProfile::measured(loudness)),
+        ]
     }
 
     /// Advances timed phases. Call it regularly (the engine uses ~15 Hz).
@@ -330,7 +353,11 @@ mod tests {
     #[test]
     fn fine_tuning_waits_for_a_reading_on_unknown_games() {
         let (mut session, _) = start(None);
-        assert!(session.set_adjustment(Adjustment::new(Decibels::new(-1.5))).is_empty());
+        assert!(
+            session
+                .set_adjustment(Adjustment::new(Decibels::new(-1.5)))
+                .is_empty()
+        );
         assert!(matches!(session.phase(), Phase::Measuring { .. }));
     }
 

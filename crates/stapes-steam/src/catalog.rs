@@ -34,7 +34,9 @@ impl Catalog {
         let mut entries: Vec<CatalogEntry> = manifests
             .iter()
             .filter_map(|manifest| {
-                let library = libraries.iter().find(|l| l.apps.contains(&manifest.app_id))?;
+                let library = libraries
+                    .iter()
+                    .find(|l| l.apps.contains(&manifest.app_id))?;
                 Some(CatalogEntry {
                     app_id: manifest.app_id,
                     name: manifest.name.clone(),
@@ -55,7 +57,9 @@ impl Catalog {
         let executable = normalize(executable);
         self.entries.iter().find(|entry| {
             let folder = normalize(&entry.install_path);
-            executable.strip_prefix(&folder).is_some_and(|rest| rest.starts_with('\\'))
+            executable
+                .strip_prefix(&folder)
+                .is_some_and(|rest| rest.starts_with('\\'))
         })
     }
 
@@ -104,8 +108,13 @@ mod tests {
 
     #[test]
     fn finds_the_game_that_owns_an_executable() {
-        let exe = Path::new(r"d:\steamlibrary\steamapps\common\Tom Clancy's Rainbow Six Siege\RainbowSix.exe");
-        assert_eq!(catalog().owner_of(exe).map(|e| e.app_id), Some(SteamAppId::new(359_550)));
+        let exe = Path::new(
+            r"d:\steamlibrary\steamapps\common\Tom Clancy's Rainbow Six Siege\RainbowSix.exe",
+        );
+        assert_eq!(
+            catalog().owner_of(exe).map(|e| e.app_id),
+            Some(SteamAppId::new(359_550))
+        );
     }
 
     #[test]
@@ -113,17 +122,26 @@ mod tests {
         let exe = Path::new(
             "C:/Program Files (x86)/Steam/steamapps/common/Counter-Strike Global Offensive/game/bin/win64/cs2.exe",
         );
-        assert_eq!(catalog().owner_of(exe).map(|e| e.name.as_str()), Some("Counter-Strike 2"));
+        assert_eq!(
+            catalog().owner_of(exe).map(|e| e.name.as_str()),
+            Some("Counter-Strike 2")
+        );
     }
 
     #[test]
     fn a_similar_folder_name_is_not_a_match() {
-        let exe = Path::new(r"D:\SteamLibrary\steamapps\common\Tom Clancy's Rainbow Six Siege Tools\x.exe");
+        let exe = Path::new(
+            r"D:\SteamLibrary\steamapps\common\Tom Clancy's Rainbow Six Siege Tools\x.exe",
+        );
         assert!(catalog().owner_of(exe).is_none());
     }
 
     #[test]
     fn games_outside_steam_have_no_owner() {
-        assert!(catalog().owner_of(Path::new(r"C:\Games\Other\other.exe")).is_none());
+        assert!(
+            catalog()
+                .owner_of(Path::new(r"C:\Games\Other\other.exe"))
+                .is_none()
+        );
     }
 }
