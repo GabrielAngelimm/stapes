@@ -23,9 +23,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Formatação
         run: cargo fmt --all --check
+      # Lints e testes rodam mesmo se a formatação falhar: um run mostra todos os problemas.
       - name: Lints
+        if: success() || failure()
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Testes
+        if: success() || failure()
         run: cargo test --workspace --all-features
 
   dependencies:
