@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "LicenseRef-Proprietary"
+publish = false
+
+[workspace.dependencies]
+# Crates internos
+stapes-core = { path = "crates/stapes-core" }
+stapes-ipc = { path = "crates/stapes-ipc" }
+stapes-steam = { path = "crates/stapes-steam" }
+
+# Terceiros: toda dependência nova entra aqui, com versão, para o workspace inteiro usar a mesma
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+
+[profile.release]
+# Binário pequeno e rápido: o motor fica ligado o dia todo.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.dev.package."*"]
+# Dependências otimizadas mesmo em debug: medir loudness sem otimização distorce os testes de desempenho.
+opt-level = 2

@@ -1,0 +1,14 @@
+{
+  "name": "stapes",
+  "private": true,
+  "description": "Monorepo do Stapes: motor em Rust, interface em Tauri, pacotes de design compartilhados.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "tokens": "npm run build --workspace @stapes/design-tokens"
+  }
+}

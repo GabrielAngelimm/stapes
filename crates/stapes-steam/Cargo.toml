@@ -1,0 +1,15 @@
+[package]
+name = "stapes-steam"
+description = "Lê os arquivos da Steam (libraryfolders.vdf, appmanifest_*.acf) e descobre qual jogo é dono de um executável. Puro: quem lê o disco e o registro é o motor."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+stapes-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

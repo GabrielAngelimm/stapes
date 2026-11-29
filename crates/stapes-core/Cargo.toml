@@ -1,0 +1,18 @@
+[package]
+name = "stapes-core"
+description = "Domínio do Stapes: unidades de áudio, regras de ganho e o ciclo de vida de cada sessão. Sem dependência de sistema operacional."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[lints]
+workspace = true

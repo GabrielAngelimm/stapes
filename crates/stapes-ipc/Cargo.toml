@@ -1,0 +1,16 @@
+[package]
+name = "stapes-ipc"
+description = "Mensagens trocadas entre o motor e a interface: uma linha JSON por mensagem, com versão de protocolo."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

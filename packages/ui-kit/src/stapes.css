@@ -1,0 +1,188 @@
+/* Stapes UI kit: componentes da interface. Cores, espaços e tipos vêm de @stapes/design-tokens. */
+@property --out { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --in { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+html, body { margin: 0; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Larguras do Archivo: a marca é larga, a interface é normal */
+.display { font-stretch: 125%; }
+.title { font-stretch: 112%; }
+.label { color: var(--ink-muted); }
+.readout-lg, .readout, .readout-sm { font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-muted); }
+.gain { color: var(--muff-ink); }
+
+/* Ícones: grade de 16px, traço 1.5, pontas retas */
+.st-ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
+
+/* Botões: preenchidos, sem contorno de rascunho. Um só primário por tela. */
+.st-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  height: 32px; padding: 0 14px; border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--control); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--control-edge);
+  font: 550 13px/1 var(--font-sans); letter-spacing: -.005em; cursor: pointer; white-space: nowrap;
+  transition: background-color .12s, color .12s, transform .08s;
+}
+.st-btn:hover { background: var(--control-hover); }
+.st-btn:active { transform: translateY(1px); }
+.st-btn .st-ico { color: var(--ink-muted); }
+.st-btn--primary { background: var(--muff); color: var(--on-muff); box-shadow: none; font-weight: 620; }
+.st-btn--primary:hover { background: var(--muff); filter: brightness(1.05); }
+.st-btn--primary .st-ico { color: var(--on-muff); }
+.st-btn--quiet { background: transparent; box-shadow: none; color: var(--ink-muted); }
+.st-btn--quiet:hover { background: var(--control); color: var(--ink); }
+.st-btn--icon { width: 32px; padding: 0; }
+.st-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.st-btn--sm.st-btn--icon { width: 28px; padding: 0; }
+
+/* Controle segmentado: filtros e escolhas de 2 a 4 opções */
+.st-seg {
+  display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm);
+  background: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge);
+}
+.st-seg button {
+  height: 26px; padding: 0 10px; border: 0; border-radius: 3px; background: transparent;
+  color: var(--ink-muted); font: 500 12px/1 var(--font-sans); cursor: pointer; white-space: nowrap;
+}
+.st-seg button:hover { color: var(--ink); }
+.st-seg button[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 1px var(--control-edge); }
+.st-seg .num { margin-left: 6px; font: 500 11px var(--font-mono); color: var(--ink-muted); }
+
+/* Campo de busca */
+.st-field {
+  display: flex; align-items: center; gap: var(--space-2); height: 32px; padding: 0 10px;
+  border-radius: var(--radius-sm); background: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge);
+  color: var(--ink-muted);
+}
+
+/* Toggle */
+.st-toggle {
+  position: relative; flex: none; width: 36px; height: 20px; padding: 0;
+  border-radius: var(--radius-pill); border: 1px solid var(--line-strong);
+  background: transparent; cursor: pointer;
+  transition: background-color .18s, border-color .18s;
+}
+.st-toggle::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px;
+  border-radius: var(--radius-pill); background: var(--ink-muted);
+  transition: transform .26s cubic-bezier(.2, .8, .2, 1), background-color .18s;
+}
+.st-toggle[aria-checked="true"] { background: var(--muff); border-color: var(--muff); }
+.st-toggle[aria-checked="true"]::after { transform: translateX(16px); background: var(--on-muff); }
+
+/* Estado em texto: sem caixa, sem caixa alta. Três barras como um medidor em miniatura. */
+.st-state {
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  font: 500 12px/16px var(--font-sans); color: var(--ink-muted);
+}
+.st-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; flex: none; }
+.st-bars i { width: 2px; border-radius: 1px; background: currentColor; }
+.st-bars i:nth-child(1) { height: 4px; } .st-bars i:nth-child(2) { height: 7px; } .st-bars i:nth-child(3) { height: 10px; }
+.st-state--on { color: var(--ink); }
+.st-state--on .st-bars { color: var(--muff-ink); }
+.st-state--on .st-bars i:nth-child(3) { opacity: .35; }
+.st-state--wait .st-bars i:nth-child(2), .st-state--wait .st-bars i:nth-child(3) { opacity: .35; }
+.st-state--loud { color: var(--loud); }
+.st-state .val { font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.st-kbd {
+  display: inline-block; padding: 1px 5px; border-radius: var(--radius-xs); background: var(--control); box-shadow: inset 0 -1px 0 var(--control-edge);
+  font: 500 11px/14px var(--font-mono); color: var(--ink-muted);
+}
+
+/* Medidor segmentado: osso = o que sai, amarelo = o que o Stapes cortou */
+.st-meter { position: relative; height: 10px; --out: .5; --in: .5; --ref: .5; }
+.st-meter__bar {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg,
+    var(--ink) 0 calc(var(--out) * 100%),
+    var(--muff) 0 calc(var(--in) * 100%),
+    var(--meter-off) 0);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 32 - 2px), transparent 0 calc(100% / 32));
+  mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 32 - 2px), transparent 0 calc(100% / 32));
+}
+.st-meter__ref {
+  position: absolute; top: -4px; bottom: -4px; left: calc(var(--ref) * 100% - 2px); width: 2px;
+  background: var(--muff-ink); border-radius: 1px;
+}
+.st-meter--lg { height: 16px; }
+.st-meter--lg .st-meter__ref { top: -5px; bottom: -5px; }
+.st-scale { display: flex; justify-content: space-between; margin-top: 6px; color: var(--ink-muted); }
+
+/* Capa do jogo: na versão real, a arte da biblioteca Steam */
+.st-cover {
+  flex: none; width: 32px; height: 32px; border-radius: var(--radius-sm);
+  display: grid; place-items: center; color: #f3efe6;
+  font: 600 10px/1 var(--font-mono); letter-spacing: .02em; overflow: hidden;
+}
+.st-cover--lg { width: 44px; height: 44px; font-size: 12px; }
+
+/* Linha de jogo */
+.st-row {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center;
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+}
+.st-row:hover { background: var(--surface-raised); }
+.st-row[aria-current="true"] { background: var(--muff-wash); }
+.st-row__name { font-weight: 600; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-row__meta { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-row__gain { font: 500 13px/18px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Ajuste fino */
+.st-step {
+  display: inline-grid; grid-template-columns: 28px auto 28px; align-items: center; height: 28px; padding: 0;
+  border-radius: var(--radius-sm); background: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge);
+}
+.st-step button {
+  height: 28px; border: 0; background: transparent; color: var(--ink-muted); cursor: pointer;
+  display: grid; place-items: center; border-radius: var(--radius-sm);
+}
+.st-step button:hover { background: var(--control-hover); color: var(--ink); }
+.st-step output { padding: 0 var(--space-2); font: 500 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; }
+
+/* Slider de referência com capa de fader */
+.st-slider { position: relative; height: 28px; --v: .5; }
+.st-slider__track { position: absolute; left: 0; right: 0; top: 13px; height: 2px; background: var(--line-strong); }
+.st-slider__fill { position: absolute; left: 0; top: 13px; height: 2px; width: calc(var(--v) * 100%); background: var(--ink); }
+.st-slider__cap {
+  position: absolute; top: 2px; left: calc(var(--v) * 100% - 7px); width: 14px; height: 24px;
+  background: var(--ink); border-radius: var(--radius-xs); border: 0; padding: 0; cursor: grab;
+}
+.st-slider__cap::after { content: ""; position: absolute; left: 2px; right: 2px; top: 11px; height: 2px; background: var(--ground); }
+
+/* Painel da bandeja */
+.st-flyout {
+  width: 360px; background: var(--surface); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float); overflow: hidden;
+}
+.st-flyout__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.st-flyout__head .grow { flex: 1; }
+.st-flyout__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.st-now { margin: var(--space-3); padding: var(--space-4); background: var(--surface-raised); border-radius: var(--radius-md); display: grid; gap: var(--space-4); }
+.st-now__top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+.st-section { display: flex; align-items: baseline; justify-content: space-between; padding: 0 var(--space-4); margin: var(--space-4) 0 var(--space-1); }
+.st-list { padding: 0 var(--space-1) var(--space-2); display: grid; }
+
+/* Toast */
+.st-toast {
+  width: 360px; padding: var(--space-3) var(--space-4) var(--space-4); display: grid; gap: var(--space-3);
+  background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-float);
+}
+.st-toast__top { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+

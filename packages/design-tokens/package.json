@@ -1,0 +1,14 @@
+{
+  "name": "@stapes/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tokens de cor, tipo, espaço e raio do Stapes, gerados a partir do design system.",
+  "type": "module",
+  "exports": {
+    "./tokens.css": "./dist/tokens.css",
+    "./tokens": "./dist/tokens.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  }
+}

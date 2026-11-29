@@ -1,0 +1,233 @@
+//! The contract between the engine and the interface.
+//!
+//! The two processes talk over a local named pipe, one JSON message per line.
+//! These types are the wire format only: they are plain data, versioned by
+//! [`PROTOCOL_VERSION`], and deliberately separate from the domain types in
+//! `stapes-core` so the core can evolve without breaking the interface.
+//!
+//! Both sides send [`Hello`](ToUi::Hello) first. A peer that sees a different
+//! protocol version closes the connection and asks the user to update.
+
+use serde::{Deserialize, Serialize};
+
+/// Bumped whenever a message changes in a way an older peer cannot read.
+pub const PROTOCOL_VERSION: u16 = 1;
+
+/// The pipe both processes connect to. Scoped to the current Windows session.
+pub const PIPE_NAME: &str = r"\\.\pipe\stapes-engine";
+
+/// A game's stable key on the wire: `steam:<appid>` or `exe:<name>`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct GameKey(pub String);
+
+/// Messages from the engine to the interface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ToUi {
+    /// First message on every connection.
+    Hello {
+        /// The engine's protocol version.
+        protocol: u16,
+        /// The engine's version, shown in Settings.
+        engine_version: String,
+    },
+    /// Everything the interface needs to draw, sent after `Hello` and on reconnect.
+    Snapshot(Snapshot),
+    /// One session changed state or gain.
+    SessionChanged(SessionView),
+    /// A session closed (the game exited or released audio).
+    SessionEnded {
+        /// The session that ended.
+        session: u64,
+    },
+    /// Live meter values for the session in focus, about 15 per second while the panel is open.
+    Meter(MeterFrame),
+}
+
+/// Messages from the interface to the engine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ToEngine {
+    /// First message on every connection.
+    Hello {
+        /// The interface's protocol version.
+        protocol: u16,
+    },
+    /// Start or stop live meter frames (sent while the panel is visible).
+    WatchMeters {
+        /// Whether frames should flow.
+        enabled: bool,
+    },
+    /// Change the reference loudness for every game.
+    SetReference {
+        /// New reference, in LUFS.
+        lufs: f32,
+    },
+    /// Change one game's fine tuning.
+    SetAdjustment {
+        /// The game to tune.
+        game: GameKey,
+        /// Fine tuning, in dB.
+        db: f32,
+    },
+    /// Measure a game again on its next session.
+    Remeasure {
+        /// The game to measure.
+        game: GameKey,
+    },
+    /// Never touch this game's volume.
+    Ignore {
+        /// The game to ignore.
+        game: GameKey,
+    },
+    /// Manage this game's volume again.
+    Unignore {
+        /// The game to manage.
+        game: GameKey,
+    },
+    /// Stop protecting for a while.
+    Pause {
+        /// How long, in minutes.
+        minutes: u32,
+    },
+    /// Resume protecting before a pause ends.
+    Resume,
+}
+
+/// The engine's full state as the interface sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    /// The reference loudness, in LUFS.
+    pub reference_lufs: f32,
+    /// When protection resumes, in Unix milliseconds, if paused.
+    pub paused_until_ms: Option<u64>,
+    /// Sessions open right now, the one in focus first.
+    pub sessions: Vec<SessionView>,
+}
+
+/// One session, ready to display.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionView {
+    /// The session id.
+    pub id: u64,
+    /// The owning game.
+    pub game: GameKey,
+    /// The game's display name.
+    pub title: String,
+    /// What Stapes is doing with this session.
+    pub state: SessionState,
+    /// The gain applied in the mixer, in dB.
+    pub gain_db: f32,
+    /// The game's measured or known loudness, in LUFS.
+    pub loudness_lufs: Option<f32>,
+    /// Where the profile came from.
+    pub source: ProfileSourceView,
+}
+
+/// What Stapes is doing with a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SessionState {
+    /// Holding the game at its gain.
+    Protecting,
+    /// Measuring an unknown game behind the blind shield.
+    Measuring {
+        /// Time measured so far, in milliseconds.
+        elapsed_ms: u32,
+    },
+    /// Gliding to the computed gain after a measurement.
+    Adjusting,
+    /// The player chose to leave this app alone.
+    Ignored,
+    /// Protection is paused.
+    Paused,
+}
+
+/// Where a profile came from, as shown under the game's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ProfileSourceView {
+    /// The community database.
+    Community {
+        /// Number of measurements behind the profile.
+        measurements: u32,
+    },
+    /// Measured on this computer.
+    Measured,
+    /// The player's fine tuning is applied on top of a profile.
+    Adjusted,
+    /// Nothing known yet.
+    Unknown,
+}
+
+/// Meter values for one instant.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeterFrame {
+    /// The session being metered.
+    pub session: u64,
+    /// The game's own loudness before Stapes, in LUFS (momentary).
+    pub input_lufs: f32,
+    /// The loudness after the applied gain, in LUFS.
+    pub output_lufs: f32,
+}
+
+/// Why a line could not be turned into a message.
+#[derive(Debug, thiserror::Error)]
+#[error("invalid message: {0}")]
+pub struct DecodeError(#[from] serde_json::Error);
+
+/// Encodes a message as one line of JSON, ending in `\n`.
+///
+/// # Errors
+///
+/// Fails only if a value cannot be represented in JSON (a non-finite float).
+pub fn encode<T: Serialize>(message: &T) -> Result<String, serde_json::Error> {
+    let mut line = serde_json::to_string(message)?;
+    line.push('\n');
+    Ok(line)
+}
+
+/// Decodes one line of JSON into a message.
+///
+/// # Errors
+///
+/// Fails when the line is not valid JSON or not a known message.
+pub fn decode<'a, T: Deserialize<'a>>(line: &'a str) -> Result<T, DecodeError> {
+    Ok(serde_json::from_str(line.trim_end())?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_survive_a_round_trip() {
+        let message = ToUi::SessionChanged(SessionView {
+            id: 7,
+            game: GameKey("steam:730".into()),
+            title: "Counter-Strike 2".into(),
+            state: SessionState::Measuring { elapsed_ms: 14_000 },
+            gain_db: -12.0,
+            loudness_lufs: None,
+            source: ProfileSourceView::Unknown,
+        });
+        let line = encode(&message).unwrap();
+        assert!(line.ends_with('\n'));
+        assert_eq!(decode::<ToUi>(&line).unwrap(), message);
+    }
+
+    #[test]
+    fn wire_format_is_camel_case_and_tagged() {
+        let line = encode(&ToEngine::SetAdjustment { game: GameKey("steam:730".into()), db: -1.5 }).unwrap();
+        assert_eq!(line, "{\"type\":\"setAdjustment\",\"game\":\"steam:730\",\"db\":-1.5}\n");
+    }
+
+    #[test]
+    fn unknown_messages_are_rejected() {
+        assert!(decode::<ToEngine>("{\"type\":\"format\",\"drive\":\"C\"}").is_err());
+    }
+}
