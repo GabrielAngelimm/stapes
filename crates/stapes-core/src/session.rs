@@ -120,19 +120,16 @@ impl Session {
         now: Duration,
     ) -> (Self, Vec<Effect>) {
         let loudness = profile.map(|p| p.loudness);
-        let (phase, gain, effects) = match loudness {
-            Some(loudness) => {
-                let gain = policy.gain_for(loudness, adjustment);
-                (Phase::Holding, gain, vec![Effect::SetGain(gain)])
-            }
-            None => {
-                let gain = policy.blind_shield();
-                (
-                    Phase::Measuring { since: now },
-                    gain,
-                    vec![Effect::SetGain(gain), Effect::StartMeasuring],
-                )
-            }
+        let (phase, gain, effects) = if let Some(loudness) = loudness {
+            let gain = policy.gain_for(loudness, adjustment);
+            (Phase::Holding, gain, vec![Effect::SetGain(gain)])
+        } else {
+            let gain = policy.blind_shield();
+            (
+                Phase::Measuring { since: now },
+                gain,
+                vec![Effect::SetGain(gain), Effect::StartMeasuring],
+            )
         };
         let session = Self { id, game, phase, gain, loudness, adjustment, policy, timing };
         (session, effects)
