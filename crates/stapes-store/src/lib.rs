@@ -12,7 +12,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use stapes_core::{Adjustment, Decibels, GameId, LoudnessProfile, Lufs, Reference};
 
 /// Schema migrations, applied in order. Index `n` upgrades from version `n` to `n + 1`.
-const MIGRATIONS: &[&str] = &[r"
+const MIGRATIONS: &[&str] = &[
+    r"
     CREATE TABLE profiles (
         game         TEXT    NOT NULL,
         source       TEXT    NOT NULL CHECK (source IN ('measured', 'community')),
@@ -37,7 +38,16 @@ const MIGRATIONS: &[&str] = &[r"
         original   REAL    NOT NULL,
         changed_at INTEGER NOT NULL DEFAULT (unixepoch())
     );
-"];
+",
+    r"
+    CREATE TABLE seen (
+        game      TEXT    PRIMARY KEY,
+        title     TEXT    NOT NULL,
+        gain      REAL    NOT NULL,
+        last_seen INTEGER NOT NULL
+    );
+",
+];
 
 const REFERENCE_KEY: &str = "reference_lufs";
 
@@ -74,6 +84,19 @@ impl GameProfiles {
     pub fn preferred(&self) -> Option<LoudnessProfile> {
         LoudnessProfile::preferred(self.measured, self.community)
     }
+}
+
+/// A game Stapes managed recently, for the "Recentes" list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeenGame {
+    /// The game.
+    pub game: GameId,
+    /// Its display name.
+    pub title: String,
+    /// The gain it had the last time it played.
+    pub gain: Decibels,
+    /// When it was last seen, in Unix milliseconds.
+    pub last_seen_ms: u64,
 }
 
 /// An app whose original volume Stapes must be able to restore.
@@ -340,6 +363,64 @@ impl Store {
         Ok(())
     }
 
+    /// Remembers that a game played just now, with the gain it had.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn record_seen(
+        &self,
+        game: &GameId,
+        title: &str,
+        gain: Decibels,
+        now_ms: u64,
+    ) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT INTO seen (game, title, gain, last_seen) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (game) DO UPDATE SET
+                 title = excluded.title, gain = excluded.gain, last_seen = excluded.last_seen",
+            params![
+                game.to_string(),
+                title,
+                f64::from(gain.get()),
+                i64::try_from(now_ms).unwrap_or(i64::MAX)
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The games seen most recently, newest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn recent(&self, limit: usize) -> Result<Vec<SeenGame>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT game, title, gain, last_seen FROM seen ORDER BY last_seen DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, f64>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })?;
+        let mut games = Vec::new();
+        for row in rows {
+            let (key, title, gain, last_seen) = row?;
+            if let Ok(game) = key.parse() {
+                games.push(SeenGame {
+                    game,
+                    title,
+                    gain: decibels(gain),
+                    last_seen_ms: u64::try_from(last_seen).unwrap_or(0),
+                });
+            }
+        }
+        Ok(games)
+    }
+
     /// Records an app's volume before Stapes changes it.
     ///
     /// Only the first recording counts: later calls for the same executable
@@ -543,6 +624,26 @@ mod tests {
         assert_eq!(store.journal().unwrap().len(), 1);
         store.forget_original(exe).unwrap();
         assert!(store.original(exe).unwrap().is_none());
+    }
+
+    #[test]
+    fn recent_games_are_newest_first_and_updated_in_place() {
+        let store = store();
+        let r6 = GameId::Steam(SteamAppId::new(359_550));
+        store
+            .record_seen(&cs2(), "Counter-Strike 2", Decibels::new(-5.0), 1_000)
+            .unwrap();
+        store
+            .record_seen(&r6, "Rainbow Six Siege", Decibels::new(-8.6), 2_000)
+            .unwrap();
+        store
+            .record_seen(&cs2(), "Counter-Strike 2", Decibels::new(-4.5), 3_000)
+            .unwrap();
+        let recent = store.recent(5).unwrap();
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0].game, cs2());
+        assert!(close(recent[0].gain.get(), -4.5));
+        assert_eq!(store.recent(1).unwrap().len(), 1);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "tools/*"]
+members = ["crates/*", "tools/*", "apps/ui/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,7 @@ stapes-ipc = { path = "crates/stapes-ipc" }
 stapes-loudness = { path = "crates/stapes-loudness" }
 stapes-store = { path = "crates/stapes-store" }
 stapes-steam = { path = "crates/stapes-steam" }
+stapes-win = { path = "crates/stapes-win" }
 
 # Terceiros: toda dependência nova entra aqui, com versão, para o workspace inteiro usar a mesma
 ctrlc = "3.5"

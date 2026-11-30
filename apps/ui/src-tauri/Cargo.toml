@@ -1,0 +1,22 @@
+[package]
+name = "stapes-ui"
+description = "A interface do Stapes: a janela Tauri que mostra o painel da bandeja. Só existe enquanto está aberta."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "stapes-ui"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+stapes-ipc.workspace = true
+tauri = { version = "2", features = [] }
+
+[lints]
+workspace = true

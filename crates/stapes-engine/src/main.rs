@@ -6,17 +6,20 @@
 //! interface: it is driven by its log.
 //!
 //! ```text
-//! stapes-engine [--manage <game.exe>]... [--no-steam] [--data-dir <dir>]
+//! stapes-engine [--manage <game.exe>]... [--no-steam] [--no-tray] [--data-dir <dir>]
 //!               [--measure-seconds 20] [--run-for <seconds>] [--verbose]
 //! stapes-engine --list-games
 //! ```
 
 mod events;
 mod fast_path;
+mod ipc;
 mod knowledge;
 mod measure;
 mod orchestrator;
+mod shell;
 mod steam;
+mod view;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -28,6 +31,7 @@ use stapes_audio_win::{Com, SessionWatcher};
 use stapes_core::{ExecutableName, Timing};
 use stapes_steam::Catalog;
 use stapes_store::Store;
+use stapes_win::tray::Tray;
 
 use crate::events::EngineEvent;
 use crate::knowledge::Knowledge;
@@ -40,8 +44,9 @@ struct Args {
     measure_for: Duration,
     run_for: Option<Duration>,
     use_steam: bool,
+    use_tray: bool,
     list_games: bool,
-    verbose: bool,
+    log_level: &'static str,
 }
 
 impl Args {
@@ -52,8 +57,9 @@ impl Args {
             measure_for: Timing::default().measure_for,
             run_for: None,
             use_steam: true,
+            use_tray: true,
             list_games: false,
-            verbose: false,
+            log_level: "info",
         };
         let mut raw = std::env::args().skip(1);
         while let Some(arg) = raw.next() {
@@ -74,8 +80,9 @@ impl Args {
                     args.run_for = Some(Duration::from_secs(seconds(&value("--run-for")?)?));
                 }
                 "--no-steam" => args.use_steam = false,
+                "--no-tray" => args.use_tray = false,
                 "--list-games" => args.list_games = true,
-                "--verbose" => args.verbose = true,
+                "--verbose" => args.log_level = "debug",
                 other => return Err(format!("unknown option {other}")),
             }
         }
@@ -103,7 +110,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let level = if args.verbose { "debug" } else { "info" };
+    let level = args.log_level;
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new(level))
         .with_target(false)
@@ -117,6 +124,27 @@ fn main() -> ExitCode {
         Err(message) => {
             tracing::error!("{message}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Shows the tray icon. The engine keeps working without it if the shell refuses.
+fn start_tray(data_dir: &std::path::Path, events: &mpsc::Sender<EngineEvent>) -> Option<Tray> {
+    let icons = match shell::tray_icons(data_dir) {
+        Ok(icons) => icons,
+        Err(error) => {
+            tracing::warn!(%error, "could not prepare the tray icons");
+            return None;
+        }
+    };
+    let events = events.clone();
+    match Tray::spawn(icons, move |event| {
+        let _ = events.send(EngineEvent::Tray(event));
+    }) {
+        Ok(tray) => Some(tray),
+        Err(error) => {
+            tracing::warn!(%error, "tray icon unavailable");
+            None
         }
     }
 }
@@ -195,7 +223,13 @@ fn run(args: Args) -> Result<(), String> {
         "watching for games; Ctrl+C stops and restores volumes"
     );
 
-    Orchestrator::new(store, knowledge, events_tx, epoch).run(&events_rx);
+    let ui = ipc::start(&events_tx);
+    let tray = if args.use_tray {
+        start_tray(&data_dir, &events_tx)
+    } else {
+        None
+    };
+    Orchestrator::new(store, knowledge, events_tx, epoch, ui, tray).run(&events_rx);
     drop(watcher);
     Ok(())
 }

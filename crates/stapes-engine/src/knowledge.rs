@@ -115,6 +115,20 @@ impl Knowledge {
         id
     }
 
+    /// Records the player's new fine tuning for a game.
+    pub(crate) fn set_adjustment(&mut self, game: &GameId, adjustment: Adjustment) {
+        if adjustment == Adjustment::NONE {
+            self.adjustments.remove(game);
+        } else {
+            self.adjustments.insert(game.clone(), adjustment);
+        }
+    }
+
+    /// Replaces the gain rules (the player changed the reference).
+    pub(crate) fn set_policy(&mut self, policy: GainPolicy) {
+        self.policy = policy;
+    }
+
     /// Records a profile measured on this computer.
     pub(crate) fn record_measured(&mut self, game: &GameId, profile: LoudnessProfile) {
         self.profiles.entry(game.clone()).or_default().measured = Some(profile);

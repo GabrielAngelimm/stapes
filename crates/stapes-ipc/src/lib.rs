@@ -1,6 +1,6 @@
 //! The contract between the engine and the interface.
 //!
-//! The two processes talk over a local named pipe, one JSON message per line.
+//! The two processes talk over two local one-way named pipes, one JSON message per line.
 //! These types are the wire format only: they are plain data, versioned by
 //! [`PROTOCOL_VERSION`], and deliberately separate from the domain types in
 //! `stapes-core` so the core can evolve without breaking the interface.
@@ -13,8 +13,14 @@ use serde::{Deserialize, Serialize};
 /// Bumped whenever a message changes in a way an older peer cannot read.
 pub const PROTOCOL_VERSION: u16 = 1;
 
-/// The pipe both processes connect to. Scoped to the current Windows session.
-pub const PIPE_NAME: &str = r"\\.\pipe\stapes-engine";
+/// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
+///
+/// Two one-way pipes instead of one duplex pipe: Windows serializes synchronous
+/// reads and writes on the same handle, so a waiting read would block every write.
+pub const EVENTS_PIPE: &str = r"\\.\pipe\stapes-engine-events";
+
+/// Pipe the interface writes to and the engine reads: one [`ToEngine`] message per line.
+pub const COMMANDS_PIPE: &str = r"\\.\pipe\stapes-engine-commands";
 
 /// A game's stable key on the wire: `steam:<appid>` or `exe:<name>`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -47,6 +53,8 @@ pub enum ToUi {
     },
     /// Live meter values for the session in focus, about 15 per second while the panel is open.
     Meter(MeterFrame),
+    /// The player clicked the tray icon: show the panel (the interface may be hidden but alive).
+    ShowPanel,
 }
 
 /// Messages from the interface to the engine.
@@ -113,6 +121,24 @@ pub struct Snapshot {
     pub paused_until_ms: Option<u64>,
     /// Sessions open right now, the one in focus first.
     pub sessions: Vec<SessionView>,
+    /// Games seen recently that are not open now, most recent first.
+    pub recent: Vec<RecentGame>,
+}
+
+/// A game seen recently, for the "Recentes" list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentGame {
+    /// The game.
+    pub game: GameKey,
+    /// The game's display name.
+    pub title: String,
+    /// The gain it had the last time it played, in dB.
+    pub gain_db: f32,
+    /// Where its profile came from.
+    pub source: ProfileSourceView,
+    /// When it was last seen, in Unix milliseconds.
+    pub last_seen_ms: u64,
 }
 
 /// One session, ready to display.
@@ -129,6 +155,8 @@ pub struct SessionView {
     pub state: SessionState,
     /// The gain applied in the mixer, in dB.
     pub gain_db: f32,
+    /// The player's fine tuning, already included in `gain_db`.
+    pub adjustment_db: f32,
     /// The game's measured or known loudness, in LUFS.
     pub loudness_lufs: Option<f32>,
     /// Where the profile came from.
@@ -228,6 +256,7 @@ mod tests {
             title: "Counter-Strike 2".into(),
             state: SessionState::Measuring { elapsed_ms: 14_000 },
             gain_db: -12.0,
+            adjustment_db: 0.0,
             loudness_lufs: None,
             source: ProfileSourceView::Unknown,
         });

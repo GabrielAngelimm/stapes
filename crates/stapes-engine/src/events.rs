@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use stapes_audio_win::AudioSession;
 use stapes_core::{Effect, Lufs, Session, SessionId};
+use stapes_ipc::ToEngine;
+use stapes_win::tray::TrayEvent;
 
 use crate::knowledge::GameIdentity;
 
@@ -36,6 +38,21 @@ pub(crate) enum EngineEvent {
         /// The reading, already corrected for the gain applied while measuring.
         result: Result<Option<Lufs>, String>,
     },
+    /// Live loudness of the session the panel shows.
+    Meter {
+        /// The metered session.
+        session: SessionId,
+        /// The game's own loudness.
+        input: Lufs,
+        /// What reaches the player after Stapes' gain.
+        output: Lufs,
+    },
+    /// The interface connected to the events pipe.
+    UiConnected,
+    /// The interface sent a command.
+    Command(ToEngine),
+    /// The player used the tray icon.
+    Tray(TrayEvent),
     /// Stop: restore every volume and exit.
     Shutdown,
 }

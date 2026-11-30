@@ -2,7 +2,8 @@
 //!
 //! It receives events, asks the pure core what to do, and executes the
 //! resulting effects against Windows and the database. Only this thread
-//! touches session state, so the domain needs no locks.
+//! touches session state, so the domain needs no locks. It also keeps the
+//! interface and the tray icon in step with what it manages.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -10,17 +11,23 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use stapes_audio_win::AudioSession;
-use stapes_core::{Effect, Session, SessionId};
+use stapes_core::{Adjustment, Decibels, Effect, GameId, Lufs, Reference, Session, SessionId};
+use stapes_ipc::{MeterFrame, PROTOCOL_VERSION, RecentGame, Snapshot, ToEngine, ToUi};
 use stapes_store::Store;
+use stapes_win::tray::{Tray, TrayEvent, TrayState};
 
 use crate::events::{EngineEvent, Opened};
+use crate::ipc::UiOutbox;
 use crate::knowledge::{GameIdentity, Knowledge};
-use crate::measure::Measurement;
+use crate::measure::{LiveMeter, Measurement};
+use crate::{shell, view};
 
 /// How often timed phases (the gain ramp) advance.
 const TICK: Duration = Duration::from_millis(66);
 /// How often closed sessions are swept.
 const SWEEP_EVERY: Duration = Duration::from_secs(1);
+/// How many recent games the panel lists.
+const RECENT_GAMES: usize = 3;
 
 /// One session the engine manages.
 struct Tracked {
@@ -39,6 +46,11 @@ pub(crate) struct Orchestrator {
     epoch: Instant,
     tracked: HashMap<SessionId, Tracked>,
     last_sweep: Instant,
+    ui: UiOutbox,
+    tray: Option<Tray>,
+    tray_state: Option<TrayState>,
+    watching_meters: bool,
+    live_meter: Option<(SessionId, LiveMeter)>,
 }
 
 impl Orchestrator {
@@ -47,6 +59,8 @@ impl Orchestrator {
         knowledge: Arc<Mutex<Knowledge>>,
         events: Sender<EngineEvent>,
         epoch: Instant,
+        ui: UiOutbox,
+        tray: Option<Tray>,
     ) -> Self {
         Self {
             store,
@@ -55,16 +69,31 @@ impl Orchestrator {
             epoch,
             tracked: HashMap::new(),
             last_sweep: Instant::now(),
+            ui,
+            tray,
+            tray_state: None,
+            watching_meters: false,
+            live_meter: None,
         }
     }
 
     /// Processes events until [`EngineEvent::Shutdown`], then restores every volume.
     pub(crate) fn run(mut self, events: &Receiver<EngineEvent>) {
+        self.update_tray();
         loop {
             match events.recv_timeout(TICK) {
-                Ok(EngineEvent::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(EngineEvent::Shutdown | EngineEvent::Tray(TrayEvent::Quit))
+                | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(EngineEvent::Opened(opened)) => self.on_opened(*opened),
                 Ok(EngineEvent::Measured { session, result }) => self.on_measured(session, result),
+                Ok(EngineEvent::Meter {
+                    session,
+                    input,
+                    output,
+                }) => self.on_meter(session, input, output),
+                Ok(EngineEvent::UiConnected) => self.on_ui_connected(),
+                Ok(EngineEvent::Command(command)) => self.on_command(command),
+                Ok(EngineEvent::Tray(TrayEvent::Open)) => self.on_tray_open(),
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.tick();
@@ -75,6 +104,8 @@ impl Orchestrator {
     fn now(&self) -> Duration {
         self.epoch.elapsed()
     }
+
+    // ----- Sessions ---------------------------------------------------------------------------
 
     fn on_opened(&mut self, opened: Opened) {
         let Opened {
@@ -98,6 +129,7 @@ impl Orchestrator {
             known = session.loudness().is_some(),
             "game opened audio",
         );
+        self.remember_seen(&identity, session.gain());
         let id = session.id();
         let mut tracked = Tracked {
             audio,
@@ -110,9 +142,11 @@ impl Orchestrator {
             self.execute(&mut tracked, effect);
         }
         self.tracked.insert(id, tracked);
+        self.refresh_live_meter();
+        self.publish();
     }
 
-    fn on_measured(&mut self, id: SessionId, result: Result<Option<stapes_core::Lufs>, String>) {
+    fn on_measured(&mut self, id: SessionId, result: Result<Option<Lufs>, String>) {
         let now = self.now();
         let Some(mut tracked) = self.tracked.remove(&id) else {
             return;
@@ -126,10 +160,7 @@ impl Orchestrator {
             }
             Ok(None) => {
                 tracked.measurement = None;
-                tracing::info!(
-                    game = %tracked.identity.title,
-                    "no sound while measuring; staying behind the blind shield",
-                );
+                tracing::info!(game = %tracked.identity.title, "no sound while measuring; staying behind the blind shield");
             }
             Err(error) => {
                 tracked.measurement = None;
@@ -137,14 +168,17 @@ impl Orchestrator {
             }
         }
         self.tracked.insert(id, tracked);
+        self.publish();
     }
 
     fn tick(&mut self) {
         let now = self.now();
         let ids: Vec<SessionId> = self.tracked.keys().copied().collect();
+        let mut changed = false;
         for id in ids {
             if let Some(mut tracked) = self.tracked.remove(&id) {
                 for effect in tracked.session.tick(now) {
+                    changed = true;
                     self.execute(&mut tracked, effect);
                 }
                 self.tracked.insert(id, tracked);
@@ -152,23 +186,35 @@ impl Orchestrator {
         }
         if self.last_sweep.elapsed() >= SWEEP_EVERY {
             self.last_sweep = Instant::now();
-            self.sweep_closed();
+            changed |= self.sweep_closed();
+        }
+        if changed {
+            self.publish();
         }
     }
 
     /// Forgets sessions whose game closed. Their journal entry stays: the game
     /// keeps Stapes' gain in the Windows mixer until Stapes restores it.
-    fn sweep_closed(&mut self) {
-        self.tracked.retain(|_, tracked| {
-            let open = !tracked.audio.is_expired();
-            if !open {
+    fn sweep_closed(&mut self) -> bool {
+        let closed: Vec<SessionId> = self
+            .tracked
+            .iter()
+            .filter(|(_, tracked)| tracked.audio.is_expired())
+            .map(|(id, _)| *id)
+            .collect();
+        for id in &closed {
+            if let Some(tracked) = self.tracked.remove(id) {
                 if let Some(measurement) = &tracked.measurement {
                     measurement.stop();
                 }
+                self.remember_seen(&tracked.identity, tracked.session.gain());
                 tracing::info!(game = %tracked.identity.title, "game closed audio");
             }
-            open
-        });
+        }
+        if !closed.is_empty() {
+            self.refresh_live_meter();
+        }
+        !closed.is_empty()
     }
 
     fn execute(&self, tracked: &mut Tracked, effect: Effect) {
@@ -207,8 +253,219 @@ impl Orchestrator {
         }
     }
 
+    fn remember_seen(&self, identity: &GameIdentity, gain: Decibels) {
+        if let Err(error) =
+            self.store
+                .record_seen(&identity.game, &identity.title, gain, view::now_ms())
+        {
+            tracing::warn!(%error, "could not record the game as seen");
+        }
+    }
+
+    // ----- Interface ----------------------------------------------------------------------------
+
+    fn on_ui_connected(&mut self) {
+        tracing::info!("interface connected");
+        self.ui.send(&ToUi::Hello {
+            protocol: PROTOCOL_VERSION,
+            engine_version: env!("CARGO_PKG_VERSION").to_owned(),
+        });
+        self.publish();
+    }
+
+    fn on_tray_open(&self) {
+        if self.ui.connected() {
+            self.ui.send(&ToUi::ShowPanel);
+        } else {
+            shell::launch_interface();
+        }
+    }
+
+    fn on_command(&mut self, command: ToEngine) {
+        match command {
+            ToEngine::Hello { protocol } if protocol != PROTOCOL_VERSION => {
+                tracing::warn!(
+                    interface = protocol,
+                    engine = PROTOCOL_VERSION,
+                    "interface speaks another protocol version"
+                );
+            }
+            ToEngine::Hello { .. } => {}
+            ToEngine::WatchMeters { enabled } => {
+                self.watching_meters = enabled;
+                self.refresh_live_meter();
+            }
+            ToEngine::SetAdjustment { game, db } => self.set_adjustment(&game.0, db),
+            ToEngine::SetReference { lufs } => self.set_reference(lufs),
+            other => tracing::info!(command = ?other, "command not available yet in this version"),
+        }
+    }
+
+    fn set_adjustment(&mut self, key: &str, db: f32) {
+        let Ok(game) = key.parse::<GameId>() else {
+            tracing::warn!(key, "fine tuning for an unknown game key");
+            return;
+        };
+        let adjustment = Adjustment::new(Decibels::new(db));
+        if let Err(error) = self.store.set_adjustment(&game, adjustment) {
+            tracing::error!(%error, "could not save the fine tuning");
+        }
+        if let Ok(mut knowledge) = self.knowledge.lock() {
+            knowledge.set_adjustment(&game, adjustment);
+        }
+        let ids: Vec<SessionId> = self
+            .tracked
+            .iter()
+            .filter(|(_, t)| t.session.game() == &game)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            if let Some(mut tracked) = self.tracked.remove(&id) {
+                for effect in tracked.session.set_adjustment(adjustment) {
+                    self.execute(&mut tracked, effect);
+                }
+                tracing::info!(game = %tracked.identity.title, adjustment = %adjustment.get(), gain = %tracked.session.gain(), "fine tuning applied");
+                self.tracked.insert(id, tracked);
+            }
+        }
+        self.publish();
+    }
+
+    fn set_reference(&mut self, lufs: f32) {
+        let reference = Reference::new(Lufs::new(lufs));
+        if let Err(error) = self.store.set_reference(reference) {
+            tracing::error!(%error, "could not save the reference");
+        }
+        let policy = self.knowledge.lock().ok().map(|mut knowledge| {
+            let policy = knowledge.policy().with_reference(reference);
+            knowledge.set_policy(policy);
+            policy
+        });
+        let Some(policy) = policy else { return };
+        let ids: Vec<SessionId> = self.tracked.keys().copied().collect();
+        for id in ids {
+            if let Some(mut tracked) = self.tracked.remove(&id) {
+                for effect in tracked.session.set_policy(policy) {
+                    self.execute(&mut tracked, effect);
+                }
+                self.tracked.insert(id, tracked);
+            }
+        }
+        self.publish();
+    }
+
+    fn on_meter(&self, session: SessionId, input: Lufs, output: Lufs) {
+        if self.watching_meters {
+            self.ui.send(&ToUi::Meter(MeterFrame {
+                session: session.get(),
+                input_lufs: input.get(),
+                output_lufs: output.get(),
+            }));
+        }
+    }
+
+    /// The session the panel shows: the one opened most recently.
+    fn focused(&self) -> Option<SessionId> {
+        self.tracked.keys().copied().max()
+    }
+
+    /// Keeps exactly one live meter running, on the focused session, while the panel watches.
+    fn refresh_live_meter(&mut self) {
+        let wanted = if self.watching_meters {
+            self.focused()
+        } else {
+            None
+        };
+        if self.live_meter.as_ref().map(|(id, _)| *id) == wanted {
+            return;
+        }
+        if let Some((_, meter)) = self.live_meter.take() {
+            meter.stop();
+        }
+        if let Some(id) = wanted
+            && let Some(tracked) = self.tracked.get(&id)
+        {
+            self.live_meter = Some((
+                id,
+                LiveMeter::start(id, tracked.audio.clone(), self.events.clone()),
+            ));
+        }
+    }
+
+    /// Sends the full state to the interface and updates the tray icon.
+    fn publish(&mut self) {
+        self.update_tray();
+        if !self.ui.connected() {
+            return;
+        }
+        let now = self.now();
+        let Ok(knowledge) = self.knowledge.lock() else {
+            return;
+        };
+        let mut open: Vec<&Tracked> = self.tracked.values().collect();
+        open.sort_by_key(|t| core::cmp::Reverse(t.session.id()));
+        let sessions = open
+            .iter()
+            .map(|t| {
+                let game = t.session.game();
+                view::session(
+                    &t.session,
+                    &t.identity.title,
+                    knowledge.adjustment(game),
+                    knowledge.profile(game),
+                    now,
+                )
+            })
+            .collect();
+        let recent = self
+            .store
+            .recent(RECENT_GAMES + open.len())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|seen| !open.iter().any(|t| t.session.game() == &seen.game))
+            .take(RECENT_GAMES)
+            .map(|seen| RecentGame {
+                source: view::source(
+                    knowledge.adjustment(&seen.game),
+                    knowledge.profile(&seen.game),
+                ),
+                game: stapes_ipc::GameKey(seen.game.to_string()),
+                title: seen.title,
+                gain_db: seen.gain.get(),
+                last_seen_ms: seen.last_seen_ms,
+            })
+            .collect();
+        let reference_lufs = knowledge.policy().reference().get().get();
+        drop(knowledge);
+        self.ui.send(&ToUi::Snapshot(Snapshot {
+            reference_lufs,
+            paused_until_ms: None,
+            sessions,
+            recent,
+        }));
+    }
+
+    fn update_tray(&mut self) {
+        let state = if self.tracked.is_empty() {
+            TrayState::Idle
+        } else {
+            TrayState::Protecting
+        };
+        if self.tray_state != Some(state) {
+            if let Some(tray) = &self.tray {
+                tray.set_state(state);
+            }
+            self.tray_state = Some(state);
+        }
+    }
+
+    // ----- Shutdown -----------------------------------------------------------------------------
+
     /// Puts every managed game back to the volume it had before Stapes.
-    fn shutdown(self) {
+    fn shutdown(mut self) {
+        if let Some((_, meter)) = self.live_meter.take() {
+            meter.stop();
+        }
         let mut restored = 0_usize;
         for tracked in self.tracked.values() {
             if let Some(measurement) = &tracked.measurement {

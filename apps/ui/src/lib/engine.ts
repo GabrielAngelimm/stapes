@@ -1,8 +1,11 @@
 // A ponte entre a interface e o motor.
-// As telas só conhecem `EngineLink`: no app, ela fala com o motor pelo IPC;
-// no navegador, durante o desenvolvimento, usa dados de exemplo.
+// As telas só conhecem `EngineLink`: no app, `PipeEngine` fala com o motor pelo IPC;
+// no navegador, durante o desenvolvimento, `SampleEngine` usa dados de exemplo.
 
-import type { MeterFrame, Snapshot, ToEngine } from "./protocol";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+import { PROTOCOL_VERSION, type MeterFrame, type Snapshot, type ToEngine, type ToUi } from "./protocol";
 import { sampleMeter, sampleSnapshot } from "./sample";
 
 export interface EngineHandlers {
@@ -14,6 +17,46 @@ export interface EngineLink {
   /** Começa a receber o estado do motor. Devolve a função que para. */
   connect(handlers: EngineHandlers): () => void;
   send(message: ToEngine): void;
+  /** Avisa quando o jogador clicou no ícone da bandeja. Devolve a função que para. */
+  onShowPanel(callback: () => void): () => void;
+}
+
+/** O motor de verdade, pelos pipes que a parte Rust da interface repassa como eventos. */
+export class PipeEngine implements EngineLink {
+  #showCallbacks = new Set<() => void>();
+  #listening = listen<string>("engine", (event) => {
+    const message = JSON.parse(event.payload) as ToUi;
+    if (message.type === "showPanel") this.#showCallbacks.forEach((callback) => callback());
+    this.#dispatch?.(message);
+  });
+  #dispatch: ((message: ToUi) => void) | null = null;
+
+  connect(handlers: EngineHandlers): () => void {
+    this.#dispatch = (message) => {
+      if (message.type === "snapshot") handlers.snapshot(message);
+      else if (message.type === "meter") handlers.meter(message);
+    };
+    this.send({ type: "hello", protocol: PROTOCOL_VERSION });
+    return () => {
+      this.#dispatch = null;
+    };
+  }
+
+  send(message: ToEngine): void {
+    invoke("send_to_engine", { message: JSON.stringify(message) }).catch((error: unknown) => {
+      console.warn("Stapes: comando não entregue ao motor", error);
+    });
+  }
+
+  onShowPanel(callback: () => void): () => void {
+    this.#showCallbacks.add(callback);
+    return () => this.#showCallbacks.delete(callback);
+  }
+
+  /** Para de ouvir o motor (a interface vai fechar). */
+  async close(): Promise<void> {
+    (await this.#listening)();
+  }
 }
 
 /** Motor de mentira para desenvolver as telas no navegador. */
@@ -46,5 +89,9 @@ export class SampleEngine implements EngineLink {
       };
       this.#handlers?.snapshot(this.#snapshot);
     }
+  }
+
+  onShowPanel(): () => void {
+    return () => {};
   }
 }
