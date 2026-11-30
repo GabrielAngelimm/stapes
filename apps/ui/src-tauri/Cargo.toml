@@ -19,5 +19,13 @@ stapes-ipc.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 
+[features]
+default = ["custom-protocol"]
+# Embeds the built interface (`apps/ui/dist`) in the executable. Without it, Tauri loads the
+# Vite dev server (`devUrl`) instead, and the windows stay blank whenever it is not running.
+# On by default because the app is built with cargo directly; turn it off with
+# `--no-default-features` only to work against `npm run dev` with hot reload.
+custom-protocol = ["tauri/custom-protocol"]
+
 [lints]
 workspace = true

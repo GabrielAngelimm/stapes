@@ -75,7 +75,19 @@ O jogador relatou que o menu abriu sem o estouro de sempre e terminou num volume
 
 Observação: com a referência padrão (−21 LUFS), o RE5 só perdeu 0,9 dB. A sensação de "jogo alto" depende da referência de cada jogador, que será escolhida ouvindo um som de teste na primeira execução (fase 3).
 
-Placar da pergunta 1: **2 de 2 jogos protegidos** (R6 com o probe, RE5 com o motor). Faltam 8 jogos para fechar o critério.
+#### For Honor (2026-11-30), com o motor e a bandeja
+
+Primeira abertura do jogo com o Stapes. O Ubisoft Connect abre antes e não é tocado, porque não é um jogo da Steam.
+
+| Momento | Evento |
+| --- | --- |
+| 23:34:43,429 | Sessão de `forhonor.exe` aberta; escudo cego (−12 dB) aplicado em 0,85 ms |
+| 23:35:17 | Medido em −27,0 LUFS; perfil salvo |
+| 23:36:22 | Segunda sessão de áudio do jogo, já conhecida: 0 dB em 0,30 ms |
+
+O For Honor é mais baixo que a referência: chegar a −21 LUFS pediria +6 dB, e o Stapes nunca passa do volume original do jogo. Ele ficou em 0 dB, e o jogador ouviu o volume normal. Com o DAC FiiO ligado desde o começo, o motor viu uma saída de áudio (`devices=1`); a troca de saída com o motor já rodando segue sem teste.
+
+Placar da pergunta 1: **3 de 3 jogos protegidos** (R6 com o probe, RE5 e For Honor com o motor). Faltam 7 jogos para fechar o critério.
 
 ### Pergunta 3: anti-cheat
 

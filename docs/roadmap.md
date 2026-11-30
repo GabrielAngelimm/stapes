@@ -28,7 +28,7 @@ Pronto quando:
 - [x] Matar o motor no meio de uma partida e abri-lo de novo retoma o jogo aberto. _Teste mudo, 2026-11-29._
 - [x] Encerrar o motor normalmente devolve o volume original, mesmo depois de um travamento. _Teste mudo, 2026-11-29: 0,25 → 1,00._
 - [x] Um jogo novo é medido e termina no volume certo. _Resident Evil 5, 2026-11-29: escudo em 0,28 ms, medido em −20,1 LUFS, rampa até −0,9 dB; o jogador ouviu o menu num volume normal, sem o estouro de sempre._
-- [ ] Um jogo conhecido abre já no volume certo, com um jogo de verdade. _A regra está coberta pelos testes do núcleo._
+- [x] Um jogo conhecido abre já no volume certo, com um jogo de verdade. _For Honor, 2026-11-30: a segunda sessão de áudio do jogo já abriu com o perfil medido, em 0 dB, em 0,30 ms._
 - [x] O orçamento de desempenho do motor parado é cumprido. _2026-11-29: 0,000% de CPU e 11,9 MB em 30 s._
 - [ ] O orçamento com um jogo protegido e durante a medição é cumprido.
 
@@ -39,8 +39,8 @@ Pronto quando:
 Pronto quando:
 
 - [ ] As telas batem com o design system nos dois temas. _Tema escuro conferido no app nativo em 2026-11-30; falta o claro._
-- [x] O painel abre dentro do orçamento. _2026-11-30: 402 a 446 ms na primeira abertura, 30 ms aquecido, 112,7 MB com a WebView2 ([medições](architecture/performance-budget.md#medido))._
-- [ ] O aviso não aparece por cima de jogo em tela cheia. _Implementado com o estado de notificação do Windows; falta testar com um jogo._
+- [ ] O painel abre dentro do orçamento. _2026-11-30: 30 ms aquecido e 98,8 MB com a WebView2, mas a primeira abertura ficou entre 401 e 477 ms, no limite dos 450 ms ([medições](architecture/performance-budget.md#medido))._
+- [ ] O aviso aparece quando um jogo abre em janela e não aparece por cima de jogo em tela cheia. _Implementado com o estado de notificação do Windows. No teste com o For Honor a janela do aviso abriu em branco (o build carregava o servidor de desenvolvimento); corrigido, falta repetir com um jogo._
 
 Também feito nesta fase: ícone com três estados, instância única do motor e da interface, abrir com o Windows, log em arquivo com rotação, troca de saída de áudio sem reiniciar o motor, e aviso no painel quando nenhum jogo da Steam é encontrado.
 

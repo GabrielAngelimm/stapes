@@ -25,20 +25,25 @@ O Stapes só é usado se ninguém perceber que ele está ligado. Estes números 
 
 ### Medido
 
-2026-11-30, Windows 11, sem jogo aberto, interface em release. O painel conta como aberto quando a janela fica visível já com o estado do motor.
+2026-11-30, Windows 11, sem jogo aberto, interface em release com a página embutida. O painel conta como aberto quando a janela fica visível já com o estado do motor.
 
 | Situação | Medido | Orçamento |
 | --- | --- | --- |
-| Primeira abertura do painel | 402 a 446 ms (10 aberturas; a primeira do dia, com o disco frio, 576 ms) | < 450 ms |
-| Abertura com a interface aquecida | 29 a 31 ms | < 100 ms |
-| Memória enquanto aberta | 112,7 MB privados, somando os 7 processos da WebView2 | < 120 MB |
-| CPU com o painel aberto e parado | 0,47% de um núcleo | n/a |
-| Motor parado | 13,7 MB | < 15 MB |
+| Primeira abertura do painel | 401 a 477 ms em 8 aberturas, metade abaixo de 420 ms | < 450 ms: **no limite** |
+| Abertura com a interface aquecida | 29 a 30 ms | < 100 ms |
+| Memória enquanto aberta | 98,8 MB privados, somando os 7 processos da WebView2 | < 120 MB |
+| CPU com o painel aberto e parado | 2,97% de um núcleo, nos 10 s depois de abrir | n/a |
+| Motor parado, antes de qualquer jogo | 13,7 MB | < 15 MB |
+| Motor parado, depois de medir um jogo | 21,0 MB (5,4 MB privados) | < 15 MB: **estourado** |
+
+O estouro do motor vem das bibliotecas de áudio do Windows carregadas para a captura: continuam mapeadas depois que a medição termina. São páginas compartilhadas, mas o orçamento conta o working set. Fica para o ajuste fino de desempenho (módulo 19), junto com a primeira abertura do painel, que precisa de folga.
+
+Medições anteriores, de 2026-11-29, foram descartadas: sem a feature `custom-protocol`, o executável carregava a página do servidor de desenvolvimento do Vite, que não é o que o jogador recebe. Depois que o PC reiniciou e o servidor não estava mais no ar, as janelas passaram a abrir em branco, e foi assim que o erro apareceu.
 
 Duas escolhas seguram esses números:
 
 - **Cada janela nasce quando é usada.** O painel e o aviso são janelas separadas, e cada WebView custa cerca de 45 ms na abertura e dezenas de MB. Abrir o painel não cria a janela do aviso, e vice-versa.
-- **A WebView2 roda sem GPU** (`--disable-gpu`). O processo de GPU sozinho somava uns 70 MB, e desenhar por software uma janela de 360 px é barato. Com a GPU, eram 181 MB. Falta conferir os 60 quadros/s do medidor com um jogo tocando: se cair, a troca volta para a mesa.
+- **A WebView2 roda sem GPU** (`--disable-gpu`). O processo de GPU sozinho somava uns 70 MB, e desenhar por software uma janela de 360 px é barato. Falta conferir os 60 quadros/s do medidor com um jogo tocando: se cair, a troca volta para a mesa.
 
 A medição é feita com scripts em PowerShell: o cronômetro vai do início do processo até a janela do painel ficar visível, e a memória soma a árvore de processos da interface.
 

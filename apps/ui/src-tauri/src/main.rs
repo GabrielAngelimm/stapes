@@ -174,8 +174,13 @@ fn show_panel(app: &AppHandle) {
     }
 }
 
+/// Held while a window is being created, so two requests for the same window (a double
+/// click on the tray icon, two games opening at once) cannot build it twice.
+static OPENING: Mutex<()> = Mutex::new(());
+
 /// Creates a window from its entry in `tauri.conf.json`, unless it exists already.
 fn open_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
+    let _opening = OPENING.lock().map_err(|e| e.to_string())?;
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
