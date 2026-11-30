@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "flyout",
+        "create": false,
         "title": "Stapes",
         "width": 360,
         "height": 520,
@@ -22,7 +23,27 @@
         "alwaysOnTop": true,
         "shadow": true,
         "visible": false,
-        "backgroundColor": "#1a1d20"
+        "backgroundColor": "#1a1d20",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-background-networking --disable-component-update --disable-sync"
+      },
+      {
+        "label": "notice",
+        "create": false,
+        "title": "Stapes",
+        "width": 360,
+        "height": 96,
+        "decorations": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "skipTaskbar": true,
+        "alwaysOnTop": true,
+        "shadow": true,
+        "visible": false,
+        "focus": false,
+        "focusable": false,
+        "backgroundColor": "#1a1d20",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-background-networking --disable-component-update --disable-sync"
       }
     ],
     "security": {

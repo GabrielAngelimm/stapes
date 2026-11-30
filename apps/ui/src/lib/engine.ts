@@ -48,7 +48,8 @@ export class PipeEngine implements EngineLink {
       if (message.type === "snapshot") handlers.snapshot(message);
       else if (message.type === "meter") handlers.meter(message);
     };
-    this.send({ type: "hello", protocol: PROTOCOL_VERSION });
+    // O motor responde ao hello com o estado completo: só pergunta quando já está ouvindo.
+    void this.#listening.then(() => this.send({ type: "hello", protocol: PROTOCOL_VERSION }));
     return () => {
       this.#dispatch = null;
     };
@@ -65,16 +66,22 @@ export class PipeEngine implements EngineLink {
     return () => this.#showCallbacks.delete(callback);
   }
 
+  /** Inclui o aviso que chegou enquanto esta janela ainda carregava (foi ele que a criou). */
   onGameOpened(callback: (session: SessionView) => void): () => void {
     this.#openedCallbacks.add(callback);
+    void this.#listening
+      .then(() => invoke<string | null>("take_latest_notice"))
+      .then((line) => {
+        const message = line ? (JSON.parse(line) as ToUi) : null;
+        if (message?.type === "gameOpened" && this.#openedCallbacks.has(callback)) callback(message);
+      });
     return () => this.#openedCallbacks.delete(callback);
   }
-
 }
 
 /** Motor de mentira para desenvolver as telas no navegador. */
 export class SampleEngine implements EngineLink {
-  #snapshot = sampleSnapshot(Date.now());
+  #snapshot = sampleSnapshot(Date.now(), new URLSearchParams(location.search).has("sem-steam"));
   #handlers: EngineHandlers | null = null;
 
   connect(handlers: EngineHandlers): () => void {

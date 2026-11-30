@@ -19,14 +19,17 @@
   } from "../lib/format";
   import type { MeterFrame, Snapshot } from "../lib/protocol";
 
-  let { engine }: { engine: EngineLink } = $props();
+  let { engine, onsnapshot }: { engine: EngineLink; onsnapshot?: () => void } = $props();
 
   let snapshot = $state<Snapshot | null>(null);
   let meter = $state<MeterFrame | null>(null);
 
   $effect(() => {
     const disconnect = engine.connect({
-      snapshot: (next) => (snapshot = next),
+      snapshot: (next) => {
+        snapshot = next;
+        onsnapshot?.();
+      },
       meter: (frame) => (meter = frame),
     });
     engine.send({ type: "watchMeters", enabled: true });
@@ -89,7 +92,15 @@
     </section>
   {:else}
     <section class="st-now empty">
-      <p class="body muted">Nenhum jogo tocando. O próximo que abrir já entra no volume certo.</p>
+      {#if snapshot && snapshot.steamGames === 0}
+        <!-- Sem a Steam, o Stapes não sabe quais programas são jogos: melhor dizer do que parecer ligado. -->
+        <div>
+          <p class="body">Nenhum jogo da Steam encontrado neste PC.</p>
+          <p class="caption muted">Por enquanto, o Stapes protege os jogos instalados pela Steam.</p>
+        </div>
+      {:else}
+        <p class="body muted">Nenhum jogo tocando. O próximo que abrir já entra no volume certo.</p>
+      {/if}
     </section>
   {/if}
 
@@ -138,6 +149,9 @@
   }
   .empty p {
     margin: 0;
+  }
+  .empty p + p {
+    margin-top: 2px;
   }
   .ref {
     color: var(--ink);

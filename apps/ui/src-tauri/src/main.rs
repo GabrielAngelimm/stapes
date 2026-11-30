@@ -4,7 +4,11 @@
 //! to its content, hidden when it loses focus) and the launch notice (shown
 //! for a few seconds when a game opens, never taking focus from the game).
 //! The process exists only while needed (ADR 0001): the engine starts it on
-//! demand, and it exits after ten minutes with nothing on screen.
+//! demand, and it exits after ten minutes with nothing on screen. Each window
+//! is created the first time it is needed, since every web view costs startup
+//! time and memory: opening the panel does not pay for the notice. For the same
+//! reason the web views run without GPU (`additionalBrowserArgs` in
+//! `tauri.conf.json`): see `docs/architecture/performance-budget.md`.
 //!
 //! The Rust side is a thin bridge: it forwards each line the engine writes on
 //! the events pipe to the web views as an `engine` event, and writes commands
@@ -21,8 +25,16 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use stapes_ipc::{COMMANDS_PIPE, EVENTS_PIPE};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow};
+use stapes_ipc::{COMMANDS_PIPE, EVENTS_PIPE, ToUi};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+/// The tray panel's window, as labeled in `tauri.conf.json`.
+const FLYOUT: &str = "flyout";
+/// The launch notice's window, as labeled in `tauri.conf.json`.
+const NOTICE: &str = "notice";
 
 /// Gap between a window and the screen edges, in logical pixels.
 const EDGE_GAP: f64 = 12.0;
@@ -39,14 +51,15 @@ const NOTICE_FLAG: &str = "--notice";
 #[derive(Default)]
 struct Commands(Mutex<Option<File>>);
 
-/// Whether this process was started for the panel or only for a launch notice.
+/// The latest launch notice, kept for a notice window whose page was still loading when it
+/// arrived (an event emitted before the page listens is lost).
+#[derive(Default)]
+struct LatestNotice(Mutex<Option<String>>);
+
+/// The latest launch notice, for the notice window to show once its page is ready.
 #[tauri::command]
-fn launch_mode() -> &'static str {
-    if std::env::args().any(|arg| arg == NOTICE_FLAG) {
-        "notice"
-    } else {
-        "panel"
-    }
+fn take_latest_notice(latest: State<'_, LatestNotice>) -> Option<String> {
+    latest.0.lock().ok().and_then(|mut line| line.take())
 }
 
 /// Sizes a window to its content and places it above the notification area.
@@ -79,7 +92,7 @@ fn place_window(window: WebviewWindow, height: f64) -> Result<(), String> {
         ))
         .map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
-    if window.label() == "flyout" {
+    if window.label() == FLYOUT {
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -117,7 +130,7 @@ fn bridge_events(app: AppHandle) {
             if let Ok(pipe) = File::open(EVENTS_PIPE) {
                 for line in BufReader::new(pipe).lines() {
                     let Ok(line) = line else { break };
-                    if app.emit("engine", line).is_err() {
+                    if route(&app, line).is_err() {
                         return;
                     }
                 }
@@ -126,6 +139,65 @@ fn bridge_events(app: AppHandle) {
             // Wait after a lost connection too, not only after a failed one: reconnecting
             // instantly in a loop would spin the CPU if the engine keeps closing the pipe.
             thread::sleep(RECONNECT_AFTER);
+        }
+    });
+}
+
+/// Delivers one line from the engine, creating the window it is for if needed.
+fn route(app: &AppHandle, line: String) -> tauri::Result<()> {
+    match stapes_ipc::decode::<ToUi>(&line) {
+        Ok(ToUi::ShowPanel) => {
+            show_panel(app);
+            Ok(())
+        }
+        Ok(ToUi::GameOpened(_)) => {
+            if let Ok(mut latest) = app.state::<LatestNotice>().0.lock() {
+                *latest = Some(line.clone());
+            }
+            if app.get_webview_window(NOTICE).is_none() {
+                // The new window's page picks the notice up with `take_latest_notice`.
+                open_window_later(app, NOTICE);
+                return Ok(());
+            }
+            app.emit_to(NOTICE, "engine", line)
+        }
+        _ => app.emit("engine", line),
+    }
+}
+
+/// Shows the panel: tells its page to, or creates its window, which shows itself when ready.
+fn show_panel(app: &AppHandle) {
+    if app.get_webview_window(FLYOUT).is_some() {
+        let _ = app.emit_to(FLYOUT, "engine", r#"{"type":"showPanel"}"#);
+    } else {
+        open_window_later(app, FLYOUT);
+    }
+}
+
+/// Creates a window from its entry in `tauri.conf.json`, unless it exists already.
+fn open_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
+    if let Some(window) = app.get_webview_window(label) {
+        return Ok(window);
+    }
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == label)
+        .ok_or_else(|| format!("the {label} window is missing from tauri.conf.json"))?;
+    WebviewWindowBuilder::from_config(app, config)
+        .and_then(WebviewWindowBuilder::build)
+        .map_err(|e| e.to_string())
+}
+
+/// Creates a window off the calling thread: building one on the event loop's own thread
+/// (where the single-instance callback runs) would deadlock on Windows.
+fn open_window_later(app: &AppHandle, label: &'static str) {
+    let app = app.clone();
+    thread::spawn(move || {
+        if let Err(error) = open_window(&app, label) {
+            eprintln!("Stapes interface could not open the {label} window: {error}");
         }
     });
 }
@@ -164,23 +236,24 @@ fn main() {
         // notice reaches the running interface through the pipe.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if !args.iter().any(|arg| arg == NOTICE_FLAG) {
-                let _ = app.emit("engine", r#"{"type":"showPanel"}"#);
+                show_panel(app);
             }
         }))
         .manage(Commands::default())
+        .manage(LatestNotice::default())
         .invoke_handler(tauri::generate_handler![
-            launch_mode,
             place_window,
-            send_to_engine
+            send_to_engine,
+            take_latest_notice
         ])
         .setup(|app| {
-            for label in ["flyout", "notice"] {
-                if app.get_webview_window(label).is_none() {
-                    return Err(
-                        format!("the {label} window is missing from tauri.conf.json").into(),
-                    );
-                }
-            }
+            // Started only for a notice, the engine sends it once the notice window says hello.
+            let first = if std::env::args().any(|arg| arg == NOTICE_FLAG) {
+                NOTICE
+            } else {
+                FLYOUT
+            };
+            open_window(app.handle(), first)?;
             bridge_events(app.handle().clone());
             exit_when_idle(app.handle().clone());
             Ok(())

@@ -19,13 +19,14 @@ use windows::Win32::UI::Shell::{
     NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
-    DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, GetSystemMetrics, HICON,
-    HWND_MESSAGE, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW, MF_SEPARATOR, MF_STRING, MSG,
-    PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
-    SM_CYSMICON, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_RIGHTALIGN, TPM_RIGHTBUTTON,
-    TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND,
-    WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
+    ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
+    DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos,
+    GetMessageW, GetSystemMetrics, HICON, HWND_MESSAGE, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW,
+    MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+    RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_BOTTOMALIGN,
+    TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP,
+    WM_RBUTTONUP, WNDCLASSW,
 };
 use windows_core::{HSTRING, PCWSTR, w};
 
@@ -241,6 +242,16 @@ fn emit(event: TrayEvent) {
     });
 }
 
+/// The player asked for the panel. Windows lets only the process that received the click
+/// bring a window to the front: hand that right on, so the interface (another process) can
+/// show its panel focused, and the panel hides again when the player clicks elsewhere.
+fn open() {
+    // SAFETY: a plain Win32 call with no pointers. It fails only when this process has no
+    // foreground right to give, and then the panel simply opens without focus.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    emit(TrayEvent::Open);
+}
+
 fn show_menu(window: HWND) {
     // SAFETY: a popup menu built, shown and destroyed on this thread. SetForegroundWindow is
     // required so the menu closes when the player clicks elsewhere.
@@ -278,7 +289,7 @@ extern "system" fn window_proc(
         WM_TRAY => {
             // With the default icon version, the low word of lparam is the mouse message.
             match u32::try_from(lparam.0 & 0xFFFF).unwrap_or(0) {
-                WM_LBUTTONUP => emit(TrayEvent::Open),
+                WM_LBUTTONUP => open(),
                 WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(window),
                 _ => {}
             }
@@ -295,7 +306,7 @@ extern "system" fn window_proc(
         }
         WM_COMMAND => {
             match wparam.0 & 0xFFFF {
-                MENU_OPEN => emit(TrayEvent::Open),
+                MENU_OPEN => open(),
                 MENU_QUIT => emit(TrayEvent::Quit),
                 _ => {}
             }

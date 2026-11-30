@@ -36,7 +36,13 @@ Pronto quando:
 
 Ícone com os três estados, painel da bandeja e aviso de abertura, ligados ao motor por IPC.
 
-Pronto quando: as telas batem com o design system nos dois temas; o painel abre dentro do orçamento; o aviso não aparece por cima de jogo em tela cheia.
+Pronto quando:
+
+- [ ] As telas batem com o design system nos dois temas. _Tema escuro conferido no app nativo em 2026-11-30; falta o claro._
+- [x] O painel abre dentro do orçamento. _2026-11-30: 402 a 446 ms na primeira abertura, 30 ms aquecido, 112,7 MB com a WebView2 ([medições](architecture/performance-budget.md#medido))._
+- [ ] O aviso não aparece por cima de jogo em tela cheia. _Implementado com o estado de notificação do Windows; falta testar com um jogo._
+
+Também feito nesta fase: ícone com três estados, instância única do motor e da interface, abrir com o Windows, log em arquivo com rotação, troca de saída de áudio sem reiniciar o motor, e aviso no painel quando nenhum jogo da Steam é encontrado.
 
 ## Fase 3: janela principal
 

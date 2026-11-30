@@ -89,3 +89,5 @@ O arquivo de exemplos de calibração do método não estava disponível no repo
 | 2026-11-29 | 5. Captura por processo + EBU R128 | 9 | 9 | Inclui achar e corrigir a corrupção de heap do `PROPVARIANT`; falta o teste com som |
 | 2026-11-29 | 7. Banco local e diário | 3 | 3 | |
 | 2026-11-29 | 8. Motor (sem bandeja e atalhos) | 7 | 6 | Teste de ponta a ponta mudo, com travamento simulado |
+| 2026-11-30 | 9. IPC: pipes, reconexão, versão | 5 | ≈4 | Contagem aproximada. A corrida do estado na conexão só apareceu ao medir o painel |
+| 2026-11-30 | 10 a 12. Base da interface, painel e aviso | 19 | ≈16 | Contagem aproximada. Inclui janelas sob demanda, o foco no clique da bandeja e a WebView2 sem GPU |

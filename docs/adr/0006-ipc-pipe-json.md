@@ -9,7 +9,11 @@ Os dois processos ([ADR 0001](0001-dois-processos.md)) trocam poucas mensagens: 
 
 ## Decisão
 
-Named pipe local `\\.\pipe\stapes-engine`, restrito à sessão do usuário. Uma mensagem JSON por linha, com os tipos de `stapes-ipc`. Os dois lados mandam `Hello` com `PROTOCOL_VERSION` ao conectar.
+Dois named pipes locais de mão única, restritos à sessão do usuário: `\\.\pipe\stapes-engine-events` (motor → interface) e `\\.\pipe\stapes-engine-commands` (interface → motor). Uma mensagem JSON por linha, com os tipos de `stapes-ipc`.
+
+A conversa começa pela interface: cada janela manda `Hello` com `PROTOCOL_VERSION` quando já está ouvindo, e o motor responde com o próprio `Hello`, o retrato completo do estado e, se houver, o aviso de abertura que estava esperando.
+
+_Revisado em 2026-11-30._ A primeira versão mandava o estado no instante em que o pipe conectava. A página da janela ainda estava carregando nesse instante, então o retrato se perdia e o painel abria sem os jogos recentes. Responder ao `Hello` elimina essa corrida.
 
 ## Alternativas consideradas
 

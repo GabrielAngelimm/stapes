@@ -125,6 +125,10 @@ pub struct Snapshot {
     pub sessions: Vec<SessionView>,
     /// Games seen recently that are not open now, most recent first.
     pub recent: Vec<RecentGame>,
+    /// How many installed Steam games the engine recognizes. Zero means Steam was
+    /// not found, so the panel explains why no game is being protected.
+    #[serde(default)]
+    pub steam_games: u32,
 }
 
 /// A game seen recently, for the "Recentes" list.

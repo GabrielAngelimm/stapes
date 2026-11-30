@@ -116,7 +116,8 @@ impl Orchestrator {
                     input,
                     output,
                 }) => self.on_meter(session, input, output),
-                Ok(EngineEvent::UiConnected) => self.on_ui_connected(),
+                // The state goes out when a window says hello (`on_ui_hello`), not on connect.
+                Ok(EngineEvent::UiConnected) => tracing::info!("interface connected"),
                 Ok(EngineEvent::Command(command)) => self.on_command(command),
                 Ok(EngineEvent::Tray(TrayEvent::Open)) => self.on_tray_open(),
                 Ok(EngineEvent::DevicesChanged) => {
@@ -346,8 +347,10 @@ impl Orchestrator {
 
     // ----- Interface ----------------------------------------------------------------------------
 
-    fn on_ui_connected(&mut self) {
-        tracing::info!("interface connected");
+    /// A window of the interface is ready to listen: it gets the full state, and the launch
+    /// notice that started the interface, if any. Sending on connect instead would race the
+    /// window's page, which is still loading when the pipe opens.
+    fn on_ui_hello(&mut self) {
         self.ui.send(&ToUi::Hello {
             protocol: PROTOCOL_VERSION,
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -375,7 +378,7 @@ impl Orchestrator {
                     "interface speaks another protocol version"
                 );
             }
-            ToEngine::Hello { .. } => {}
+            ToEngine::Hello { .. } => self.on_ui_hello(),
             ToEngine::WatchMeters { enabled } => {
                 self.watching_meters = enabled;
                 self.refresh_live_meter();
@@ -521,12 +524,14 @@ impl Orchestrator {
             })
             .collect();
         let reference_lufs = knowledge.policy().reference().get().get();
+        let steam_games = u32::try_from(knowledge.catalog_size()).unwrap_or(u32::MAX);
         drop(knowledge);
         self.ui.send(&ToUi::Snapshot(Snapshot {
             reference_lufs,
             paused_until_ms: None,
             sessions,
             recent,
+            steam_games,
         }));
     }
 

@@ -23,6 +23,25 @@ O Stapes só é usado se ninguém perceber que ele está ligado. Estes números 
 | Memória enquanto aberta | < 120 MB (WebView2 incluído) |
 | Memória depois de 10 min sem uso | 0: o processo é encerrado |
 
+### Medido
+
+2026-11-30, Windows 11, sem jogo aberto, interface em release. O painel conta como aberto quando a janela fica visível já com o estado do motor.
+
+| Situação | Medido | Orçamento |
+| --- | --- | --- |
+| Primeira abertura do painel | 402 a 446 ms (10 aberturas; a primeira do dia, com o disco frio, 576 ms) | < 450 ms |
+| Abertura com a interface aquecida | 29 a 31 ms | < 100 ms |
+| Memória enquanto aberta | 112,7 MB privados, somando os 7 processos da WebView2 | < 120 MB |
+| CPU com o painel aberto e parado | 0,47% de um núcleo | n/a |
+| Motor parado | 13,7 MB | < 15 MB |
+
+Duas escolhas seguram esses números:
+
+- **Cada janela nasce quando é usada.** O painel e o aviso são janelas separadas, e cada WebView custa cerca de 45 ms na abertura e dezenas de MB. Abrir o painel não cria a janela do aviso, e vice-versa.
+- **A WebView2 roda sem GPU** (`--disable-gpu`). O processo de GPU sozinho somava uns 70 MB, e desenhar por software uma janela de 360 px é barato. Com a GPU, eram 181 MB. Falta conferir os 60 quadros/s do medidor com um jogo tocando: se cair, a troca volta para a mesa.
+
+A medição é feita com scripts em PowerShell: o cronômetro vai do início do processo até a janela do painel ficar visível, e a memória soma a árvore de processos da interface.
+
 ## Disco e rede
 
 - Instalador menor que 10 MB.
@@ -34,5 +53,6 @@ O Stapes só é usado se ninguém perceber que ele está ligado. Estes números 
 - O motor não tem loop de varredura: ele dorme até uma notificação do Windows chegar.
 - A captura de áudio existe só enquanto um jogo é medido, e só para aquele processo.
 - O medidor só envia quadros enquanto o painel está visível (`WatchMeters`).
+- As janelas da interface são criadas sob demanda, nunca todas na abertura.
 - Nada de runtime assíncrono no motor: threads dedicadas e canais.
 - Toda dependência nova entra com justificativa no PR. Tamanho do binário é verificado no CI a partir da fase 1.

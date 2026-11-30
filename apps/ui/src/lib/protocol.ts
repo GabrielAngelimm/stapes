@@ -45,6 +45,8 @@ export interface Snapshot {
   pausedUntilMs: number | null;
   sessions: SessionView[];
   recent: RecentGame[];
+  /** Quantos jogos da Steam o motor reconhece. Zero: a Steam não foi encontrada. */
+  steamGames: number;
 }
 
 export interface MeterFrame {

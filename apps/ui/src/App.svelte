@@ -9,6 +9,8 @@
 
   /** Quanto tempo o aviso de abertura fica na tela. */
   const NOTICE_FOR_MS = 4000;
+  /** Quanto o painel espera pelo estado do motor antes de aparecer mesmo assim. */
+  const FIRST_STATE_WAIT_MS = 300;
 
   const native = isTauri();
   // No app, o motor de verdade; no navegador (desenvolvimento), dados de exemplo.
@@ -19,42 +21,54 @@
   let panel = $state<HTMLElement | null>(null);
   let notice = $state<SessionView | null>(null);
   let referenceLufs = $state(-21);
+  /** O painel já tem o que mostrar: o estado do motor chegou, ou cansou de esperar. */
+  let ready = $state(false);
+  let panelVisible = false;
 
   /** Ajusta a janela ao conteúdo e a posiciona acima do relógio. */
   const place = (element: HTMLElement) =>
     invoke("place_window", { height: Math.ceil(element.getBoundingClientRect().height) });
 
-  // Painel: aparece ao abrir (salvo se o motor abriu a interface só para um aviso), reaparece
-  // quando o ícone da bandeja é clicado e se esconde ao perder o foco.
+  const showPanel = () => {
+    if (!panel) return;
+    panelVisible = true;
+    void place(panel);
+  };
+
+  // Painel: a janela só é criada quando o painel deve aparecer. Ela aparece quando chega o
+  // estado do motor (sem piscar uma tela vazia), reaparece a cada clique na bandeja e se
+  // esconde ao perder o foco.
   $effect(() => {
-    if (!native || view !== "flyout" || !panel) return;
-    const element = panel;
+    if (!native || view !== "flyout") return;
     const window = getCurrentWindow();
-    let visible = false;
-
-    const show = () => {
-      visible = true;
-      void place(element);
-    };
-    const resize = new ResizeObserver(() => {
-      if (visible) void place(element);
-    });
-    resize.observe(element);
-    void invoke<string>("launch_mode").then((mode) => {
-      if (mode === "panel") show();
-    });
-
-    const stopShow = engine.onShowPanel(show);
+    const waited = setTimeout(() => (ready = true), FIRST_STATE_WAIT_MS);
+    const stopShow = engine.onShowPanel(showPanel);
     const stopFocus = window.onFocusChanged(({ payload: focused }) => {
-      if (focused || !visible) return;
-      visible = false;
+      if (focused || !panelVisible) return;
+      panelVisible = false;
       void window.hide();
     });
     return () => {
-      resize.disconnect();
+      clearTimeout(waited);
       stopShow();
       void stopFocus.then((stop) => stop());
     };
+  });
+
+  // Primeira vez: aparece assim que estiver pronto.
+  $effect(() => {
+    if (native && view === "flyout" && ready && panel) showPanel();
+  });
+
+  // O painel acompanha o tamanho do conteúdo enquanto está na tela.
+  $effect(() => {
+    if (!native || view !== "flyout" || !panel) return;
+    const element = panel;
+    const resize = new ResizeObserver(() => {
+      if (panelVisible) void place(element);
+    });
+    resize.observe(element);
+    return () => resize.disconnect();
   });
 
   // Aviso: mostra o jogo que acabou de abrir por alguns segundos, sem tirar o foco do jogo.
@@ -95,7 +109,7 @@
     </div>
   {:else}
     <div bind:this={panel}>
-      <Flyout {engine} />
+      <Flyout {engine} onsnapshot={() => (ready = true)} />
     </div>
   {/if}
 </main>

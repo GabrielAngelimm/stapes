@@ -5,7 +5,9 @@ import type { MeterFrame, Snapshot } from "./protocol";
 
 const hour = 60 * 60 * 1000;
 
-export function sampleSnapshot(now: number): Snapshot {
+/** Com `?sem-steam` na URL, simula um PC sem a Steam: nenhum jogo aberto nem reconhecido. */
+export function sampleSnapshot(now: number, withoutSteam = false): Snapshot {
+  if (withoutSteam) return { referenceLufs: -21, pausedUntilMs: null, sessions: [], recent: [], steamGames: 0 };
   return {
     referenceLufs: -21,
     pausedUntilMs: null,
@@ -26,6 +28,7 @@ export function sampleSnapshot(now: number): Snapshot {
       { game: "steam:304390", title: "FOR HONOR", gainDb: -1.2, source: { kind: "adjusted" }, lastSeenMs: now - 3 * 24 * hour },
       { game: "steam:2661300", title: "Grounded 2", gainDb: 0, source: { kind: "community", measurements: 312 }, lastSeenMs: now - 5 * 24 * hour },
     ],
+    steamGames: 12,
   };
 }
 
