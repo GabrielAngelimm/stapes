@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use stapes_audio_win::AudioSession;
+use stapes_audio_win::{AudioSession, SessionWatcher};
 use stapes_core::{Adjustment, Decibels, Effect, GameId, Lufs, Reference, Session, SessionId};
 use stapes_ipc::{MeterFrame, PROTOCOL_VERSION, RecentGame, Snapshot, ToEngine, ToUi};
 use stapes_store::Store;
@@ -26,8 +26,14 @@ use crate::{shell, view};
 const TICK: Duration = Duration::from_millis(66);
 /// How often closed sessions are swept.
 const SWEEP_EVERY: Duration = Duration::from_secs(1);
+/// How long to wait after an output change before rescanning: Windows announces one
+/// physical change as several events.
+const RESCAN_AFTER: Duration = Duration::from_millis(750);
 /// How many recent games the panel lists.
 const RECENT_GAMES: usize = 3;
+
+/// Builds a fresh session watcher over the current outputs.
+pub(crate) type WatchSessions = Box<dyn Fn() -> Result<SessionWatcher, String>>;
 
 /// One session the engine manages.
 struct Tracked {
@@ -51,6 +57,9 @@ pub(crate) struct Orchestrator {
     tray_state: Option<TrayState>,
     watching_meters: bool,
     live_meter: Option<(SessionId, LiveMeter)>,
+    sessions: Option<SessionWatcher>,
+    watch_sessions: Option<WatchSessions>,
+    rescan_at: Option<Instant>,
 }
 
 impl Orchestrator {
@@ -74,7 +83,21 @@ impl Orchestrator {
             tray_state: None,
             watching_meters: false,
             live_meter: None,
+            sessions: None,
+            watch_sessions: None,
+            rescan_at: None,
         }
+    }
+
+    /// Hands over the session watcher and how to rebuild it when outputs change.
+    pub(crate) fn with_session_watcher(
+        mut self,
+        sessions: SessionWatcher,
+        rebuild: WatchSessions,
+    ) -> Self {
+        self.sessions = Some(sessions);
+        self.watch_sessions = Some(rebuild);
+        self
     }
 
     /// Processes events until [`EngineEvent::Shutdown`], then restores every volume.
@@ -94,6 +117,9 @@ impl Orchestrator {
                 Ok(EngineEvent::UiConnected) => self.on_ui_connected(),
                 Ok(EngineEvent::Command(command)) => self.on_command(command),
                 Ok(EngineEvent::Tray(TrayEvent::Open)) => self.on_tray_open(),
+                Ok(EngineEvent::DevicesChanged) => {
+                    self.rescan_at = Some(Instant::now() + RESCAN_AFTER);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.tick();
@@ -184,12 +210,29 @@ impl Orchestrator {
                 self.tracked.insert(id, tracked);
             }
         }
+        if self.rescan_at.is_some_and(|at| Instant::now() >= at) {
+            self.rescan_at = None;
+            self.rescan_outputs();
+        }
         if self.last_sweep.elapsed() >= SWEEP_EVERY {
             self.last_sweep = Instant::now();
             changed |= self.sweep_closed();
         }
         if changed {
             self.publish();
+        }
+    }
+
+    /// Watches the outputs as they are now. Managed sessions carry on untouched; sessions on
+    /// a new output (or opened while none existed) are picked up.
+    fn rescan_outputs(&mut self) {
+        let Some(rebuild) = &self.watch_sessions else {
+            return;
+        };
+        drop(self.sessions.take());
+        match rebuild() {
+            Ok(watcher) => self.sessions = Some(watcher),
+            Err(error) => tracing::warn!(%error, "could not watch the new audio outputs"),
         }
     }
 
@@ -208,6 +251,9 @@ impl Orchestrator {
                     measurement.stop();
                 }
                 self.remember_seen(&tracked.identity, tracked.session.gain());
+                if let Ok(mut knowledge) = self.knowledge.lock() {
+                    knowledge.release_session(tracked.audio.instance_id());
+                }
                 tracing::info!(game = %tracked.identity.title, "game closed audio");
             }
         }

@@ -363,6 +363,35 @@ impl Store {
         Ok(())
     }
 
+    /// A yes/no preference, or `default` if the player never changed it.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn flag(&self, key: &str, default: bool) -> Result<bool, StoreError> {
+        let value: Option<String> = self
+            .connection
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        Ok(value.map_or(default, |v| v == "1"))
+    }
+
+    /// Stores a yes/no preference.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn set_flag(&self, key: &str, value: bool) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, if value { "1" } else { "0" }],
+        )?;
+        Ok(())
+    }
+
     /// Remembers that a game played just now, with the gain it had.
     ///
     /// # Errors
@@ -597,6 +626,14 @@ mod tests {
         assert_eq!(store.ignored().unwrap(), vec![cs2()]);
         store.set_ignored(&cs2(), false).unwrap();
         assert!(store.ignored().unwrap().is_empty());
+    }
+
+    #[test]
+    fn flags_default_until_set() {
+        let store = store();
+        assert!(store.flag("start_with_windows", true).unwrap());
+        store.set_flag("start_with_windows", false).unwrap();
+        assert!(!store.flag("start_with_windows", true).unwrap());
     }
 
     #[test]

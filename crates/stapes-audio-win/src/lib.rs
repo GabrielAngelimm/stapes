@@ -12,6 +12,7 @@
 mod activation;
 mod capture;
 mod com;
+mod devices;
 mod error;
 mod notification;
 mod process;
@@ -20,6 +21,7 @@ mod watcher;
 
 pub use capture::{CAPTURE_CHANNELS, CAPTURE_SAMPLE_RATE, Packet, ProcessCapture};
 pub use com::Com;
+pub use devices::DeviceWatcher;
 pub use error::AudioError;
 pub use process::executable_path;
 pub use session::AudioSession;

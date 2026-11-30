@@ -51,6 +51,8 @@ pub(crate) enum EngineEvent {
     UiConnected,
     /// The interface sent a command.
     Command(ToEngine),
+    /// An audio output appeared, disappeared or became the default.
+    DevicesChanged,
     /// The player used the tray icon.
     Tray(TrayEvent),
     /// Stop: restore every volume and exit.

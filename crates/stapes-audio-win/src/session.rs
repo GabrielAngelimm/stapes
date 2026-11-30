@@ -6,6 +6,7 @@ use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AudioSessionStateExpired, IAudioSessionControl, IAudioSessionControl2, ISimpleAudioVolume,
 };
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows_core::Interface;
 
 use crate::error::{AudioError, Context};
@@ -18,6 +19,7 @@ pub struct AudioSession {
     volume: ISimpleAudioVolume,
     meter: IAudioMeterInformation,
     process_id: u32,
+    instance_id: String,
 }
 
 // SAFETY: every `AudioSession` is created and used only on threads that joined the COM
@@ -40,12 +42,29 @@ impl AudioSession {
         // SAFETY: `control` is a live session control obtained above.
         let process_id =
             unsafe { control.GetProcessId() }.context("IAudioSessionControl2::GetProcessId")?;
+        // SAFETY: `control` is live; Windows allocates the string, which is copied and then
+        // freed with CoTaskMemFree as the API requires.
+        let instance_id = unsafe {
+            let raw = control
+                .GetSessionInstanceIdentifier()
+                .context("IAudioSessionControl2::GetSessionInstanceIdentifier")?;
+            let text = raw.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(raw.0.cast_const().cast()));
+            text
+        };
         Ok(Self {
             control,
             volume,
             meter,
             process_id,
+            instance_id,
         })
+    }
+
+    /// Identifies this session uniquely among all open sessions, across devices.
+    #[must_use]
+    pub fn instance_id(&self) -> &str {
+        &self.instance_id
     }
 
     /// The process that owns the session.

@@ -33,6 +33,7 @@ pub(crate) struct Knowledge {
     policy: GainPolicy,
     timing: Timing,
     next_session: u64,
+    managed_sessions: HashSet<String>,
 }
 
 impl Knowledge {
@@ -52,6 +53,7 @@ impl Knowledge {
             policy: GainPolicy::new(store.reference()?),
             timing,
             next_session: 1,
+            managed_sessions: HashSet::new(),
         })
     }
 
@@ -113,6 +115,18 @@ impl Knowledge {
         let id = SessionId::new(self.next_session);
         self.next_session += 1;
         id
+    }
+
+    /// Claims a session (by its Windows instance id) for management. Returns `false` if it
+    /// is already managed, so a session reported twice (after a device rescan, for example)
+    /// is not started over.
+    pub(crate) fn claim_session(&mut self, instance: &str) -> bool {
+        self.managed_sessions.insert(instance.to_owned())
+    }
+
+    /// Releases a session that closed.
+    pub(crate) fn release_session(&mut self, instance: &str) {
+        self.managed_sessions.remove(instance);
     }
 
     /// Records the player's new fine tuning for a game.
@@ -213,6 +227,16 @@ mod tests {
                 .profile(&cs2)
                 .is_some_and(|p| (p.loudness.get() - -14.0).abs() < 1e-4)
         );
+    }
+
+    #[test]
+    fn a_session_is_claimed_once_until_released() {
+        let mut knowledge = knowledge();
+        assert!(knowledge.claim_session("session-a"));
+        assert!(!knowledge.claim_session("session-a"));
+        assert!(knowledge.claim_session("session-b"));
+        knowledge.release_session("session-a");
+        assert!(knowledge.claim_session("session-a"));
     }
 
     #[test]
