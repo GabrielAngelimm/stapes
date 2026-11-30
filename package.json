@@ -12,6 +12,7 @@
   "scripts": {
     "tokens": "npm run build --workspace @stapes/design-tokens",
     "ui:dev": "npm run tokens && npm run dev --workspace @stapes/ui",
+    "ui:build": "npm run tokens && npm run build --workspace @stapes/ui",
     "ui:check": "npm run tokens && npm run check --workspace @stapes/ui && npm run test --workspace @stapes/ui"
   }
 }

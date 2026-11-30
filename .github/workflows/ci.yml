@@ -21,6 +21,16 @@ jobs:
       - name: Instalar a toolchain de rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      # A interface é embutida no stapes-ui na compilação (feature custom-protocol): o Rust
+      # precisa de apps/ui/dist pronto antes do clippy e dos testes.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Gerar a interface
+        run: |
+          npm ci
+          npm run ui:build
       - name: Formatação
         run: cargo fmt --all --check
       # Lints e testes rodam mesmo se a formatação falhar: um run mostra todos os problemas.
@@ -49,4 +59,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ui:check
-      - run: npm run build --workspace @stapes/ui
+      - run: npm run ui:build
