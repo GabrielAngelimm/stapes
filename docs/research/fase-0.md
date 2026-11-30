@@ -43,8 +43,33 @@ cargo run --release -p stapes-probe -- --report docs\research\fase-0-jogos.csv
 
 Critério de pronto: volume aplicado antes do primeiro som em pelo menos 9 de 10 jogos.
 
-Resultado: _a preencher._
+#### Rainbow Six Siege (2026-11-29)
+
+Aberto pela Steam, do zero, com Discord e o overlay do Discord ligados. Relatório bruto: [`fase-0-r6.csv`](fase-0-r6.csv).
+
+| Sessão | Volume aplicado | Primeiro som | Protegida |
+| --- | --- | --- | --- |
+| rainbowsix.exe | 0,39 ms | 20.623 ms | sim |
+| svchost.exe | 0,34 ms | 590 ms | sim (não deveria ter sido tocado) |
+| discordhookhelper.exe | 0,44 ms | nenhum em 30 s | n/a |
+| discordhookhelper64.exe | 0,38 ms | nenhum em 30 s | n/a |
+
+Os 4 volumes foram restaurados ao valor original com o jogo ainda aberto. O jogo seguiu normalmente depois do teste.
+
+**O que aprendemos com o R6**
+
+- **Jogos abrem o áudio muito antes de tocar.** O R6 criou a sessão no começo do carregamento e só emitiu som 20,6 s depois. A folga real é de segundos, não de milissegundos: o caso sintético era o pior caso de verdade.
+- **Processos que não são jogos também abrem sessões.** Um `svchost.exe` do Windows e os ajudantes do overlay do Discord (`discordhookhelper.exe`, `discordhookhelper64.exe`) abriram áudio durante a partida. O probe passou a ignorá-los. No motor, a regra é a inversa: ele só age sobre executáveis que o catálogo de jogos reconhece (`Catalog::owner_of`), nunca sobre "tudo menos uma lista".
+- **O volume preso é um risco real.** Se o jogo fecha antes de o probe restaurar o volume, o Windows guarda o valor alterado para a próxima abertura. Isso confirma a necessidade do diário de volumes ([ADR 0005](../adr/0005-banco-local-e-diario.md)), que restaura pelo executável e não pela sessão.
+
+Placar da pergunta 1: **1 de 1 jogo protegido.** Faltam 9 jogos para fechar o critério.
+
+### Pergunta 3: anti-cheat
+
+| Jogo | Anti-cheat | Resultado |
+| --- | --- | --- |
+| Rainbow Six Siege | BattlEye | Nenhum aviso ou expulsão relatado com o probe aberto |
 
 ## Perguntas 2 a 5
 
-_Ainda não testadas._ A pergunta 3 (anti-cheat) é respondida na mesma rodada 2: anote qualquer aviso, expulsão ou erro do anti-cheat enquanto o probe estiver aberto.
+Perguntas 2, 4 e 5 ainda não testadas. A pergunta 3 (anti-cheat) segue sendo respondida a cada jogo da rodada 2: anote qualquer aviso, expulsão ou erro do anti-cheat enquanto o probe estiver aberto.

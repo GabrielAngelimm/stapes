@@ -9,12 +9,18 @@ use std::time::{Duration, Instant};
 use stapes_audio_win::{AudioSession, Com, executable_path};
 use stapes_core::{Decibels, ExecutableName};
 
-/// Apps the probe never touches: chat, music and browsers the player is using.
+/// Apps the probe never touches: chat, music and browsers the player is using, the Discord
+/// overlay helpers that open sessions inside games, and Windows service hosts.
+///
+/// The real engine does the opposite: it only acts on executables a game catalog recognizes.
+/// This deny list exists because the probe deliberately watches everything.
 const IGNORED: &[&str] = &[
     "brave.exe",
     "chrome.exe",
     "claude.exe",
     "discord.exe",
+    "discordhookhelper.exe",
+    "discordhookhelper64.exe",
     "firefox.exe",
     "ms-teams.exe",
     "msedge.exe",
@@ -22,6 +28,7 @@ const IGNORED: &[&str] = &[
     "slack.exe",
     "spotify.exe",
     "steamwebhelper.exe",
+    "svchost.exe",
     "teams.exe",
     "whatsapp.exe",
 ];
