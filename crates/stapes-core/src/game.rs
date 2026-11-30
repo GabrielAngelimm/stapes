@@ -89,6 +89,43 @@ impl fmt::Display for GameId {
     }
 }
 
+/// The text was not a game key (`steam:<appid>` or `exe:<name>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseGameIdError(String);
+
+impl fmt::Display for ParseGameIdError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is not a game key (expected `steam:<appid>` or `exe:<name>`)",
+            self.0
+        )
+    }
+}
+
+impl core::error::Error for ParseGameIdError {}
+
+impl core::str::FromStr for GameId {
+    type Err = ParseGameIdError;
+
+    /// Parses the key produced by [`GameId`]'s `Display`.
+    fn from_str(key: &str) -> Result<Self, Self::Err> {
+        let invalid = || ParseGameIdError(key.to_owned());
+        if let Some(id) = key.strip_prefix("steam:") {
+            return id
+                .parse()
+                .map(|id| Self::Steam(SteamAppId::new(id)))
+                .map_err(|_| invalid());
+        }
+        if let Some(name) = key.strip_prefix("exe:") {
+            return ExecutableName::from_path(name)
+                .map(Self::Executable)
+                .ok_or_else(invalid);
+        }
+        Err(invalid())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,6 +143,16 @@ mod tests {
     fn executable_name_rejects_empty_paths() {
         assert!(ExecutableName::from_path("").is_none());
         assert!(ExecutableName::from_path(r"C:\Games\").is_none());
+    }
+
+    #[test]
+    fn game_keys_round_trip() {
+        for key in ["steam:730", "exe:hades2.exe"] {
+            let game: GameId = key.parse().unwrap();
+            assert_eq!(game.to_string(), key);
+        }
+        assert!("steam:abc".parse::<GameId>().is_err());
+        assert!("epic:123".parse::<GameId>().is_err());
     }
 
     #[test]

@@ -11,9 +11,14 @@ publish.workspace = true
 name = "stapes-probe"
 path = "src/main.rs"
 
+[[bin]]
+name = "stapes-probe-loopback"
+path = "src/bin/stapes-probe-loopback.rs"
+
 [dependencies]
 stapes-audio-win.workspace = true
 stapes-core.workspace = true
+stapes-loudness.workspace = true
 
 [lints]
 workspace = true

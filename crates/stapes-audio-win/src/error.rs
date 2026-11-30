@@ -12,6 +12,18 @@ pub enum AudioError {
         #[source]
         source: windows_core::Error,
     },
+    /// An asynchronous call did not finish in time.
+    #[error("Windows audio call `{call}` did not finish in time")]
+    Timeout {
+        /// The API that timed out.
+        call: &'static str,
+    },
+    /// Windows reported success but returned nothing.
+    #[error("Windows returned no {what}")]
+    Missing {
+        /// What was expected.
+        what: &'static str,
+    },
 }
 
 /// Adds the name of the failing call to a Windows error.

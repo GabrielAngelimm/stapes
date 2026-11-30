@@ -4,7 +4,7 @@ use stapes_core::Decibels;
 use windows::Win32::Foundation::S_OK;
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
-    IAudioSessionControl, IAudioSessionControl2, ISimpleAudioVolume,
+    AudioSessionStateExpired, IAudioSessionControl, IAudioSessionControl2, ISimpleAudioVolume,
 };
 use windows_core::Interface;
 
@@ -60,6 +60,18 @@ impl AudioSession {
         // SAFETY: `control` is a live session control.
         let answer = unsafe { self.control.IsSystemSoundsSession() };
         answer == S_OK
+    }
+
+    /// Whether the app closed the session for good (it exited or released audio).
+    ///
+    /// A session that cannot be queried any more is treated as expired.
+    #[must_use]
+    pub fn is_expired(&self) -> bool {
+        // SAFETY: `control` is a live session control.
+        match unsafe { self.control.GetState() } {
+            Ok(state) => state == AudioSessionStateExpired,
+            Err(_) => true,
+        }
     }
 
     /// The session's volume as the mixer shows it, from 0.0 to 1.0.

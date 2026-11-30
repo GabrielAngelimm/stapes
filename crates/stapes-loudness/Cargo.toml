@@ -1,0 +1,16 @@
+[package]
+name = "stapes-loudness"
+description = "Medição de loudness EBU R128 / ITU-R BS.1770 sobre amostras de áudio. Puro, sem sistema operacional."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ebur128.workspace = true
+stapes-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

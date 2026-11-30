@@ -73,6 +73,33 @@ impl SessionWatcher {
     pub fn device_count(&self) -> usize {
         self.registrations.len()
     }
+
+    /// Sessions that were already open when watching started, on every watched device.
+    ///
+    /// The engine uses this after a restart to take back control of games that kept
+    /// running. Sessions that cannot be read are skipped.
+    #[must_use]
+    pub fn existing_sessions(&self) -> Vec<AudioSession> {
+        let mut sessions = Vec::new();
+        for (manager, _) in &self.registrations {
+            // SAFETY: `manager` is a live session manager.
+            let Ok(list) = (unsafe { manager.GetSessionEnumerator() }) else {
+                continue;
+            };
+            // SAFETY: `list` is a live session enumerator.
+            let count = unsafe { list.GetCount() }.unwrap_or(0);
+            for index in 0..count {
+                // SAFETY: `index` is below the enumerator's count.
+                let control = unsafe { list.GetSession(index) };
+                if let Ok(session) = control.and_then(|c| {
+                    AudioSession::from_control(&c).map_err(|_| windows_core::Error::empty())
+                }) {
+                    sessions.push(session);
+                }
+            }
+        }
+        sessions
+    }
 }
 
 impl Drop for SessionWatcher {
