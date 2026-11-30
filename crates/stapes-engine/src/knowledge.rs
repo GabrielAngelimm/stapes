@@ -1,0 +1,209 @@
+//! What the engine knows about games, kept in memory for the fast path.
+//!
+//! The session notification runs on a Windows thread and must decide the
+//! volume within a fraction of a millisecond, so it never touches the
+//! database. It reads this in-memory copy instead; the orchestrator keeps it
+//! in sync with the store.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use stapes_core::{
+    Adjustment, ExecutableName, GainPolicy, GameId, LoudnessProfile, SessionId, Timing,
+};
+use stapes_steam::Catalog;
+use stapes_store::{GameProfiles, Store, StoreError};
+
+/// A recognized game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct GameIdentity {
+    /// The game's stable id.
+    pub(crate) game: GameId,
+    /// The name to show and log.
+    pub(crate) title: String,
+}
+
+/// The engine's in-memory view of games, profiles and settings.
+pub(crate) struct Knowledge {
+    catalog: Catalog,
+    managed_executables: Vec<ExecutableName>,
+    profiles: HashMap<GameId, GameProfiles>,
+    adjustments: HashMap<GameId, Adjustment>,
+    ignored: HashSet<GameId>,
+    policy: GainPolicy,
+    timing: Timing,
+    next_session: u64,
+}
+
+impl Knowledge {
+    /// Loads everything the fast path needs from the store.
+    pub(crate) fn load(
+        store: &Store,
+        catalog: Catalog,
+        managed_executables: Vec<ExecutableName>,
+        timing: Timing,
+    ) -> Result<Self, StoreError> {
+        Ok(Self {
+            catalog,
+            managed_executables,
+            profiles: store.all_profiles()?.into_iter().collect(),
+            adjustments: store.all_adjustments()?.into_iter().collect(),
+            ignored: store.ignored()?.into_iter().collect(),
+            policy: GainPolicy::new(store.reference()?),
+            timing,
+            next_session: 1,
+        })
+    }
+
+    /// The game that owns an executable, if Stapes should manage it.
+    ///
+    /// Only Steam games and executables the player added are recognized:
+    /// everything else (system services, overlays, launchers) is left alone.
+    pub(crate) fn identify(&self, executable: &str) -> Option<GameIdentity> {
+        if let Some(entry) = self.catalog.owner_of(Path::new(executable)) {
+            return Some(GameIdentity {
+                game: GameId::Steam(entry.app_id),
+                title: entry.name.clone(),
+            });
+        }
+        let name = ExecutableName::from_path(executable)?;
+        self.managed_executables
+            .contains(&name)
+            .then(|| GameIdentity {
+                title: name.as_str().to_owned(),
+                game: GameId::Executable(name),
+            })
+    }
+
+    /// Whether the player told Stapes to leave this game alone.
+    pub(crate) fn is_ignored(&self, game: &GameId) -> bool {
+        self.ignored.contains(game)
+    }
+
+    /// The profile to use for a game, if any.
+    pub(crate) fn profile(&self, game: &GameId) -> Option<LoudnessProfile> {
+        self.profiles.get(game).and_then(GameProfiles::preferred)
+    }
+
+    /// The player's fine tuning for a game.
+    pub(crate) fn adjustment(&self, game: &GameId) -> Adjustment {
+        self.adjustments
+            .get(game)
+            .copied()
+            .unwrap_or(Adjustment::NONE)
+    }
+
+    /// The gain rules in effect.
+    pub(crate) const fn policy(&self) -> GainPolicy {
+        self.policy
+    }
+
+    /// The phase durations in effect.
+    pub(crate) const fn timing(&self) -> Timing {
+        self.timing
+    }
+
+    /// How many Steam games the catalog knows.
+    pub(crate) fn catalog_size(&self) -> usize {
+        self.catalog.entries().len()
+    }
+
+    /// Hands out a fresh session id.
+    pub(crate) fn next_session_id(&mut self) -> SessionId {
+        let id = SessionId::new(self.next_session);
+        self.next_session += 1;
+        id
+    }
+
+    /// Records a profile measured on this computer.
+    pub(crate) fn record_measured(&mut self, game: &GameId, profile: LoudnessProfile) {
+        self.profiles.entry(game.clone()).or_default().measured = Some(profile);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use stapes_core::{Lufs, SteamAppId};
+    use stapes_steam::{AppManifest, LibraryFolder};
+
+    use super::*;
+
+    fn knowledge() -> Knowledge {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .save_community(&GameId::Steam(SteamAppId::new(730)), Lufs::new(-16.0), 9870)
+            .unwrap();
+        let libraries = vec![LibraryFolder {
+            path: PathBuf::from(r"D:\SteamLibrary"),
+            apps: vec![SteamAppId::new(730)],
+        }];
+        let manifests = vec![AppManifest {
+            app_id: SteamAppId::new(730),
+            name: "Counter-Strike 2".into(),
+            install_dir: "Counter-Strike Global Offensive".into(),
+        }];
+        let managed = vec![ExecutableName::from_path("MyGame.exe").unwrap()];
+        Knowledge::load(
+            &store,
+            Catalog::new(&libraries, &manifests),
+            managed,
+            Timing::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn recognizes_steam_games_by_folder() {
+        let identity = knowledge()
+            .identify(r"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe")
+            .unwrap();
+        assert_eq!(identity.game, GameId::Steam(SteamAppId::new(730)));
+        assert_eq!(identity.title, "Counter-Strike 2");
+    }
+
+    #[test]
+    fn recognizes_executables_the_player_added() {
+        let identity = knowledge().identify(r"C:\Games\MyGame\MyGame.exe").unwrap();
+        assert_eq!(identity.title, "mygame.exe");
+    }
+
+    #[test]
+    fn leaves_everything_else_alone() {
+        let knowledge = knowledge();
+        assert!(
+            knowledge
+                .identify(r"C:\Windows\System32\svchost.exe")
+                .is_none()
+        );
+        assert!(
+            knowledge
+                .identify(r"C:\Users\x\AppData\Local\Discord\discordhookhelper64.exe")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn serves_profiles_loaded_from_the_store() {
+        let mut knowledge = knowledge();
+        let cs2 = GameId::Steam(SteamAppId::new(730));
+        assert!(
+            knowledge
+                .profile(&cs2)
+                .is_some_and(|p| (p.loudness.get() - -16.0).abs() < 1e-4)
+        );
+        knowledge.record_measured(&cs2, LoudnessProfile::measured(Lufs::new(-14.0)));
+        assert!(
+            knowledge
+                .profile(&cs2)
+                .is_some_and(|p| (p.loudness.get() - -14.0).abs() < 1e-4)
+        );
+    }
+
+    #[test]
+    fn session_ids_are_unique() {
+        let mut knowledge = knowledge();
+        assert_ne!(knowledge.next_session_id(), knowledge.next_session_id());
+    }
+}

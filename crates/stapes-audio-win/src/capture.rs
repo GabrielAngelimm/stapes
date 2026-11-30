@@ -75,7 +75,9 @@ impl ProcessCapture {
                 },
             },
         };
-        let variant = PROPVARIANT {
+        // ManuallyDrop: windows-rs drops a PROPVARIANT with PropVariantClear, which would hand
+        // the blob pointer (our stack `params`) to CoTaskMemFree and corrupt the heap.
+        let variant = ManuallyDrop::new(PROPVARIANT {
             Anonymous: PROPVARIANT_0 {
                 Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
                     vt: VT_BLOB,
@@ -91,7 +93,7 @@ impl ProcessCapture {
                     },
                 }),
             },
-        };
+        });
 
         let (done_tx, done_rx) = mpsc::sync_channel(1);
         let handler = completion_handler(done_tx);
@@ -101,7 +103,7 @@ impl ProcessCapture {
             ActivateAudioInterfaceAsync(
                 VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
                 &IAudioClient::IID,
-                Some(&raw const variant),
+                Some(&raw const *variant),
                 &handler,
             )
         }

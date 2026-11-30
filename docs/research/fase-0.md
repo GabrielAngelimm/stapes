@@ -72,4 +72,14 @@ Placar da pergunta 1: **1 de 1 jogo protegido.** Faltam 9 jogos para fechar o cr
 
 ## Perguntas 2 a 5
 
-Perguntas 2, 4 e 5 ainda não testadas. A pergunta 3 (anti-cheat) segue sendo respondida a cada jogo da rodada 2: anote qualquer aviso, expulsão ou erro do anti-cheat enquanto o probe estiver aberto.
+## Pergunta 2: a captura ouve o jogo antes ou depois do volume?
+
+O experimento está pronto em `stapes-probe-loopback`. Ele mede um som estável a 0 dB e a −12 dB e compara. **Ainda não foi rodado**, porque precisa tocar um som audível: só será feito com o OK explícito do jogador, sem fone na cabeça.
+
+Enquanto isso, o motor assume que a captura ouve o jogo **depois** do volume e corrige a leitura pelo ganho aplicado durante a medição (`CAPTURE_HEARS_SESSION_VOLUME` em `stapes-engine/src/measure.rs`). Se o experimento mostrar o contrário, basta trocar essa constante.
+
+**Bug encontrado no caminho (2026-11-29).** A primeira versão da captura corrompia o heap (`0xC0000374`). O `windows-rs` libera um `PROPVARIANT` com `PropVariantClear` ao sair do escopo, e isso entregava ao `CoTaskMemFree` o ponteiro para os parâmetros da ativação, que vivem na pilha. A correção é manter o `PROPVARIANT` em `ManuallyDrop`; o motivo está comentado no código.
+
+## Perguntas 4 e 5
+
+Ainda não testadas. A pergunta 3 (anti-cheat) segue sendo respondida a cada jogo da rodada 2: anote qualquer aviso, expulsão ou erro do anti-cheat enquanto o probe estiver aberto.

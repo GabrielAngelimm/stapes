@@ -61,11 +61,11 @@ stapes/
 │  ├─ stapes-core/                domínio puro: unidades, regras de ganho, sessões
 │  ├─ stapes-steam/               leitura de libraryfolders.vdf e appmanifest_*.acf
 │  ├─ stapes-ipc/                 mensagens motor ⇄ interface
-│  ├─ stapes-audio-win/           WASAPI: sessões, volume, medidor (captura por processo na fase 1)
-│  ├─ stapes-loudness/            (fase 1) medição EBU R128 sobre amostras de áudio
-│  ├─ stapes-store/               (fase 1) SQLite: perfis, ajustes, diário de volumes
+│  ├─ stapes-audio-win/           WASAPI: sessões, volume, medidor, captura por processo
+│  ├─ stapes-loudness/            medição EBU R128 sobre amostras de áudio
+│  ├─ stapes-store/               SQLite: perfis, ajustes, diário de volumes
 │  ├─ stapes-community/           (fase 4) cliente da API da comunidade
-│  └─ stapes-engine/              (fase 1) executável: compõe tudo, bandeja, atalhos
+│  └─ stapes-engine/              executável: compõe tudo (bandeja e atalhos na fase 2)
 ├─ apps/
 │  └─ ui/                         (fase 2) Tauri 2 + Svelte 5 + TypeScript
 ├─ packages/

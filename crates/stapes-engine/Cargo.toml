@@ -1,0 +1,27 @@
+[package]
+name = "stapes-engine"
+description = "O motor do Stapes: fica ligado, reconhece jogos, aplica o volume antes do primeiro som, mede jogos desconhecidos e nunca deixa um volume preso."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "stapes-engine"
+path = "src/main.rs"
+
+[dependencies]
+ctrlc.workspace = true
+stapes-audio-win.workspace = true
+stapes-core.workspace = true
+stapes-loudness.workspace = true
+stapes-steam.workspace = true
+stapes-store.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+windows-registry.workspace = true
+
+[lints]
+workspace = true

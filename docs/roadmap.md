@@ -22,7 +22,14 @@ Saída: um relatório em `docs/research/fase-0.md` e, se a pergunta 1 falhar, um
 
 Detecta jogos, aplica o volume, mede, salva e restaura. Ainda sem interface; controlado por log.
 
-Pronto quando: um jogo conhecido abre já no volume certo; um jogo novo passa pelo escudo cego e termina no volume certo; matar o processo do motor no meio de uma partida e abri-lo de novo devolve o volume original; o orçamento de desempenho do motor é cumprido.
+Pronto quando:
+
+- [x] Um jogo desconhecido abre atrás do escudo cego (−12 dB), em menos de 1 ms. _Teste mudo, 2026-11-29: 0,26 ms._
+- [x] Matar o motor no meio de uma partida e abri-lo de novo retoma o jogo aberto. _Teste mudo, 2026-11-29._
+- [x] Encerrar o motor normalmente devolve o volume original, mesmo depois de um travamento. _Teste mudo, 2026-11-29: 0,25 → 1,00._
+- [ ] Um jogo novo é medido e termina no volume certo. Depende da pergunta 2 da fase 0 (teste com som, só com o OK do jogador).
+- [ ] Um jogo conhecido abre já no volume certo, com um jogo de verdade. _A regra está coberta pelos testes do núcleo._
+- [ ] O orçamento de desempenho do motor é cumprido, medido com o Monitor de Recursos.
 
 ## Fase 2: bandeja
 

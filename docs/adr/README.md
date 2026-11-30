@@ -12,5 +12,6 @@ Cada decisão de arquitetura que é cara de desfazer ganha um registro curto: o 
 | [0006](0006-ipc-pipe-json.md) | IPC por named pipe com JSON por linha | Aceito |
 | [0007](0007-banco-da-comunidade.md) | Banco da comunidade em Cloudflare Workers + D1 | Aceito |
 | [0008](0008-sem-injecao.md) | Nenhuma injeção, só APIs públicas de áudio | Aceito |
+| [0009](0009-decisao-na-thread-do-windows.md) | Decidir o primeiro volume na thread de notificação do Windows | Aceito |
 
 Modelo para um novo registro: [`template.md`](template.md).

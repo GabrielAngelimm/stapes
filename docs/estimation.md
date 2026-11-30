@@ -85,4 +85,7 @@ O arquivo de exemplos de calibração do método não estava disponível no repo
 | 2026-11-29 | 2. Núcleo | 3 | 2 | |
 | 2026-11-29 | 3. Steam (parsers, sem registro) | 4 | 2 | |
 | 2026-11-29 | 9. IPC (só os tipos) | 5 | 1 | Falta o transporte por pipe |
-| 2026-11-29 | 4. Protótipo da fase 0 (pergunta 1, som sintético) | 16 | 8 | O código COM compilou de primeira; faltam as rodadas com jogos |
+| 2026-11-29 | 4. Protótipo da fase 0 (pergunta 1, som sintético e R6) | 16 | 10 | O código COM compilou de primeira |
+| 2026-11-29 | 5. Captura por processo + EBU R128 | 9 | 9 | Inclui achar e corrigir a corrupção de heap do `PROPVARIANT`; falta o teste com som |
+| 2026-11-29 | 7. Banco local e diário | 3 | 3 | |
+| 2026-11-29 | 8. Motor (sem bandeja e atalhos) | 7 | 6 | Teste de ponta a ponta mudo, com travamento simulado |
