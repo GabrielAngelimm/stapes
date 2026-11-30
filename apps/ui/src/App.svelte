@@ -52,7 +52,7 @@
 
 <main class:stage={!native} class:native>
   <div bind:this={panel}>
-    <Flyout {engine} onopen={() => {}} />
+    <Flyout {engine} />
   </div>
 </main>
 

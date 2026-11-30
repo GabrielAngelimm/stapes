@@ -5,7 +5,6 @@
 <script lang="ts">
   import FineTune from "../lib/components/FineTune.svelte";
   import GameRow from "../lib/components/GameRow.svelte";
-  import Icon from "../lib/components/Icon.svelte";
   import Cover from "../lib/components/Cover.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
   import Mark from "../lib/components/Mark.svelte";
@@ -20,7 +19,7 @@
   } from "../lib/format";
   import type { MeterFrame, Snapshot } from "../lib/protocol";
 
-  let { engine, onopen }: { engine: EngineLink; onopen: () => void } = $props();
+  let { engine }: { engine: EngineLink } = $props();
 
   let snapshot = $state<Snapshot | null>(null);
   let meter = $state<MeterFrame | null>(null);
@@ -49,15 +48,10 @@
     <span class="heading brand">Stapes</span>
     <span class="grow"></span>
     <StatusText text={status.text} tone={status.tone} />
-    <button class="st-btn st-btn--icon st-btn--quiet st-btn--sm" type="button" aria-label="Pausar por 1 hora"
-      onclick={() => engine.send({ type: "pause", minutes: 60 })}><Icon name="pause" /></button>
-    <button class="st-btn st-btn--icon st-btn--quiet st-btn--sm" type="button" aria-label="Ajustes" onclick={onopen}
-      ><Icon name="sliders" /></button>
   </header>
 
   <div class="st-section">
     <span class="label">Agora</span>
-    <span class="caption muted"><kbd class="st-kbd">Ctrl</kbd> <kbd class="st-kbd">Alt</kbd> <kbd class="st-kbd">↓</kbd> baixa 3 dB</span>
   </div>
 
   {#if now}
@@ -81,11 +75,16 @@
       />
       <div class="tune">
         <span class="caption muted">Ajuste fino</span>
-        <FineTune
-          value={now.adjustmentDb}
-          label={`Ajuste fino de ${now.title}`}
-          onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
-        />
+        {#if now.loudnessLufs === null}
+          <!-- O ajuste fino só vale depois que o motor sabe o volume do jogo. -->
+          <span class="caption muted">Disponível depois da medição</span>
+        {:else}
+          <FineTune
+            value={now.adjustmentDb}
+            label={`Ajuste fino de ${now.title}`}
+            onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
+          />
+        {/if}
       </div>
     </section>
   {:else}
@@ -110,7 +109,6 @@
 
   <footer class="st-flyout__foot">
     <span class="caption muted">Referência <span class="readout ref">{formatLufs(snapshot?.referenceLufs ?? -21)}</span></span>
-    <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={onopen}>Abrir <Icon name="open" /></button>
   </footer>
 </div>
 
@@ -144,8 +142,5 @@
   .ref {
     color: var(--ink);
     font-size: 13px;
-  }
-  kbd {
-    font-family: var(--font-mono);
   }
 </style>
