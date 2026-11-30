@@ -61,7 +61,7 @@ stapes/
 │  ├─ stapes-core/                domínio puro: unidades, regras de ganho, sessões
 │  ├─ stapes-steam/               leitura de libraryfolders.vdf e appmanifest_*.acf
 │  ├─ stapes-ipc/                 mensagens motor ⇄ interface
-│  ├─ stapes-audio-win/           (fase 0) WASAPI: sessões, volume, captura por processo
+│  ├─ stapes-audio-win/           WASAPI: sessões, volume, medidor (captura por processo na fase 1)
 │  ├─ stapes-loudness/            (fase 1) medição EBU R128 sobre amostras de áudio
 │  ├─ stapes-store/               (fase 1) SQLite: perfis, ajustes, diário de volumes
 │  ├─ stapes-community/           (fase 4) cliente da API da comunidade
@@ -74,11 +74,12 @@ stapes/
 ├─ services/
 │  └─ community-api/              (fase 4) Cloudflare Workers + D1
 ├─ tools/
-│  └─ probe/                      (fase 0) protótipo de linha de comando para medir os riscos
+│  └─ probe/                      protótipo da fase 0: volume aplicado antes do primeiro som?
 └─ docs/
    ├─ architecture/               este documento, desempenho
    ├─ adr/                        registros de decisão
    ├─ engineering.md              padrões de código, testes, commits
+   ├─ research/                   resultados dos protótipos
    ├─ roadmap.md                  fases e critérios de pronto
    └─ estimation.md               estimativa em rodadas de agente
 ```

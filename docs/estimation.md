@@ -77,4 +77,12 @@ O método mede o trabalho do agente com você revisando. Estes itens são tempo 
 
 ## Calibração
 
-O arquivo de exemplos de calibração do método não estava disponível no repositório dele no momento desta estimativa. As tabelas acima ainda não foram comparadas com rodadas reais. Ao fim de cada fase, registre aqui as rodadas gastas de verdade, para que a estimativa das próximas fases fique mais precisa.
+O arquivo de exemplos de calibração do método não estava disponível no repositório dele no momento desta estimativa. Por isso, as rodadas reais de cada fase são registradas aqui e usadas para corrigir as próximas.
+
+| Data | Módulo | Estimado | Real | Observação |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | 1. Fundação, ferramentas e CI | 2 | 6 | Formatação e lints só puderam ser verificados no CI antes de o Rust estar instalado |
+| 2026-11-29 | 2. Núcleo | 3 | 2 | |
+| 2026-11-29 | 3. Steam (parsers, sem registro) | 4 | 2 | |
+| 2026-11-29 | 9. IPC (só os tipos) | 5 | 1 | Falta o transporte por pipe |
+| 2026-11-29 | 4. Protótipo da fase 0 (pergunta 1, som sintético) | 16 | 8 | O código COM compilou de primeira; faltam as rodadas com jogos |

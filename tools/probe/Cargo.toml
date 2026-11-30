@@ -1,0 +1,19 @@
+[package]
+name = "stapes-probe"
+description = "Protótipo da fase 0: mede se o Stapes consegue baixar o volume de um jogo antes do primeiro som."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "stapes-probe"
+path = "src/main.rs"
+
+[dependencies]
+stapes-audio-win.workspace = true
+stapes-core.workspace = true
+
+[lints]
+workspace = true

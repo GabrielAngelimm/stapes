@@ -18,6 +18,8 @@ Stapes é um app de bandeja do Windows que deixa todos os jogos no mesmo volume 
 | `crates/stapes-core` | Domínio puro: unidades de áudio, regras de ganho, ciclo de vida de cada sessão |
 | `crates/stapes-steam` | Leitura dos arquivos da Steam e descoberta de qual jogo é dono de um executável |
 | `crates/stapes-ipc` | Mensagens entre o motor e a interface |
+| `crates/stapes-audio-win` | Áudio do Windows: sessões do mixer, volume e medidor. Único crate com `unsafe` |
+| `tools/probe` | Protótipo da fase 0: mede se o volume chega antes do primeiro som |
 | `packages/design-tokens` | Tokens do design system convertidos em CSS e TypeScript |
 | `packages/ui-kit` | CSS dos componentes: medidor, botões, toggle, estados |
 | `docs` | Arquitetura, decisões, roteiro, padrões |
