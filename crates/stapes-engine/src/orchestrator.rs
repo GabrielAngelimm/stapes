@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use stapes_audio_win::{AudioSession, SessionWatcher};
 use stapes_core::{Adjustment, Decibels, Effect, GameId, Lufs, Reference, Session, SessionId};
-use stapes_ipc::{MeterFrame, PROTOCOL_VERSION, RecentGame, Snapshot, ToEngine, ToUi};
+use stapes_ipc::{MeterFrame, PROTOCOL_VERSION, RecentGame, SessionView, Snapshot, ToEngine, ToUi};
 use stapes_store::Store;
 use stapes_win::tray::{Tray, TrayEvent, TrayState};
 
@@ -60,6 +60,7 @@ pub(crate) struct Orchestrator {
     sessions: Option<SessionWatcher>,
     watch_sessions: Option<WatchSessions>,
     rescan_at: Option<Instant>,
+    pending_notice: Option<SessionView>,
 }
 
 impl Orchestrator {
@@ -86,6 +87,7 @@ impl Orchestrator {
             sessions: None,
             watch_sessions: None,
             rescan_at: None,
+            pending_notice: None,
         }
     }
 
@@ -142,6 +144,7 @@ impl Orchestrator {
             original,
             pending,
             latency,
+            fresh,
         } = opened;
         if let Some(original) = original
             && let Err(error) = self.store.remember_original(&executable, original)
@@ -167,9 +170,42 @@ impl Orchestrator {
         for effect in pending {
             self.execute(&mut tracked, effect);
         }
+        let notice = fresh.then(|| self.view_of(&tracked));
         self.tracked.insert(id, tracked);
         self.refresh_live_meter();
         self.publish();
+        if let Some(view) = notice {
+            self.show_notice(view);
+        }
+    }
+
+    /// The interface's view of one tracked session.
+    fn view_of(&self, tracked: &Tracked) -> SessionView {
+        let game = tracked.session.game();
+        let (adjustment, profile) = self.knowledge.lock().map_or((Adjustment::NONE, None), |k| {
+            (k.adjustment(game), k.profile(game))
+        });
+        view::session(
+            &tracked.session,
+            &tracked.identity.title,
+            adjustment,
+            profile,
+            self.now(),
+        )
+    }
+
+    /// Shows the launch notice, unless a full-screen game or Focus Assist means "do not disturb".
+    fn show_notice(&mut self, view: SessionView) {
+        if stapes_win::notifications::player_is_busy() {
+            tracing::debug!(game = %view.title, "player is busy; skipping the launch notice");
+            return;
+        }
+        if self.ui.connected() {
+            self.ui.send(&ToUi::GameOpened(view));
+        } else {
+            self.pending_notice = Some(view);
+            shell::launch_interface_for_notice();
+        }
     }
 
     fn on_measured(&mut self, id: SessionId, result: Result<Option<Lufs>, String>) {
@@ -317,6 +353,9 @@ impl Orchestrator {
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
         });
         self.publish();
+        if let Some(notice) = self.pending_notice.take() {
+            self.ui.send(&ToUi::GameOpened(notice));
+        }
     }
 
     fn on_tray_open(&self) {

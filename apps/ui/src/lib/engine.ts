@@ -5,7 +5,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { PROTOCOL_VERSION, type MeterFrame, type Snapshot, type ToEngine, type ToUi } from "./protocol";
+import {
+  PROTOCOL_VERSION,
+  type MeterFrame,
+  type SessionView,
+  type Snapshot,
+  type ToEngine,
+  type ToUi,
+} from "./protocol";
 import { sampleMeter, sampleSnapshot } from "./sample";
 
 export interface EngineHandlers {
@@ -19,14 +26,19 @@ export interface EngineLink {
   send(message: ToEngine): void;
   /** Avisa quando o jogador clicou no ícone da bandeja. Devolve a função que para. */
   onShowPanel(callback: () => void): () => void;
+  /** Avisa quando um jogo abriu o áudio e o Stapes ajustou o volume. Devolve a função que para. */
+  onGameOpened(callback: (session: SessionView) => void): () => void;
 }
 
 /** O motor de verdade, pelos pipes que a parte Rust da interface repassa como eventos. */
 export class PipeEngine implements EngineLink {
   #showCallbacks = new Set<() => void>();
+  #openedCallbacks = new Set<(session: SessionView) => void>();
+  // Ouve o motor durante toda a vida da janela (a interface só existe enquanto é usada).
   #listening = listen<string>("engine", (event) => {
     const message = JSON.parse(event.payload) as ToUi;
     if (message.type === "showPanel") this.#showCallbacks.forEach((callback) => callback());
+    if (message.type === "gameOpened") this.#openedCallbacks.forEach((callback) => callback(message));
     this.#dispatch?.(message);
   });
   #dispatch: ((message: ToUi) => void) | null = null;
@@ -53,10 +65,11 @@ export class PipeEngine implements EngineLink {
     return () => this.#showCallbacks.delete(callback);
   }
 
-  /** Para de ouvir o motor (a interface vai fechar). */
-  async close(): Promise<void> {
-    (await this.#listening)();
+  onGameOpened(callback: (session: SessionView) => void): () => void {
+    this.#openedCallbacks.add(callback);
+    return () => this.#openedCallbacks.delete(callback);
   }
+
 }
 
 /** Motor de mentira para desenvolver as telas no navegador. */
@@ -93,5 +106,12 @@ export class SampleEngine implements EngineLink {
 
   onShowPanel(): () => void {
     return () => {};
+  }
+
+  /** No navegador, mostra o aviso do jogo de exemplo logo depois de abrir. */
+  onGameOpened(callback: (session: SessionView) => void): () => void {
+    const session = this.#snapshot.sessions[0];
+    const timer = setTimeout(() => session && callback(session), 300);
+    return () => clearTimeout(timer);
   }
 }

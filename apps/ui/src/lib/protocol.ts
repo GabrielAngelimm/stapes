@@ -59,7 +59,8 @@ export type ToUi =
   | ({ type: "sessionChanged" } & SessionView)
   | { type: "sessionEnded"; session: number }
   | ({ type: "meter" } & MeterFrame)
-  | { type: "showPanel" };
+  | { type: "showPanel" }
+  | ({ type: "gameOpened" } & SessionView);
 
 export type ToEngine =
   | { type: "hello"; protocol: number }

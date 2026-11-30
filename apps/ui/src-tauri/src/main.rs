@@ -1,12 +1,13 @@
 //! The Stapes interface process.
 //!
-//! A frameless window that shows the tray panel just above the notification
-//! area, sized to its content, and hides when it loses focus. It exists only
-//! while the player uses it (ADR 0001): the engine starts it on demand, and it
-//! exits after a while hidden.
+//! Two frameless windows above the notification area: the tray panel (sized
+//! to its content, hidden when it loses focus) and the launch notice (shown
+//! for a few seconds when a game opens, never taking focus from the game).
+//! The process exists only while needed (ADR 0001): the engine starts it on
+//! demand, and it exits after ten minutes with nothing on screen.
 //!
 //! The Rust side is a thin bridge: it forwards each line the engine writes on
-//! the events pipe to the web view as an `engine` event, and writes commands
+//! the events pipe to the web views as an `engine` event, and writes commands
 //! from the web view to the commands pipe (ADR 0006).
 
 // Release builds are a windowed app; debug builds keep a console for logs.
@@ -18,34 +19,51 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use stapes_ipc::{COMMANDS_PIPE, EVENTS_PIPE};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow};
 
-/// Gap between the panel and the screen edges, in logical pixels.
+/// Gap between a window and the screen edges, in logical pixels.
 const EDGE_GAP: f64 = 12.0;
-/// The panel's width, as in the design system.
-const PANEL_WIDTH: f64 = 360.0;
+/// Width of the panel and the notice, as in the design system.
+const WINDOW_WIDTH: f64 = 360.0;
 /// How long to wait before trying the engine's pipe again.
 const RECONNECT_AFTER: Duration = Duration::from_millis(500);
+/// With nothing on screen for this long, the interface exits and frees its memory.
+const IDLE_EXIT_AFTER: Duration = Duration::from_secs(10 * 60);
+/// Command-line flag the engine passes when it starts the interface only for a notice.
+const NOTICE_FLAG: &str = "--notice";
 
 /// The open commands pipe, if connected.
 #[derive(Default)]
 struct Commands(Mutex<Option<File>>);
 
-/// Sizes the panel to its content, places it above the notification area and shows it.
+/// Whether this process was started for the panel or only for a launch notice.
 #[tauri::command]
-fn place_panel(window: WebviewWindow, height: f64) -> Result<(), String> {
+fn launch_mode() -> &'static str {
+    if std::env::args().any(|arg| arg == NOTICE_FLAG) {
+        "notice"
+    } else {
+        "panel"
+    }
+}
+
+/// Sizes a window to its content and places it above the notification area.
+///
+/// The panel is also focused (it hides when it loses focus); the notice is
+/// shown without ever taking focus, so a game that is starting keeps it.
+#[tauri::command]
+fn place_window(window: WebviewWindow, height: f64) -> Result<(), String> {
     window
-        .set_size(LogicalSize::new(PANEL_WIDTH, height))
+        .set_size(LogicalSize::new(WINDOW_WIDTH, height))
         .map_err(|e| e.to_string())?;
 
     let monitor = window
         .current_monitor()
         .map_err(|e| e.to_string())?
         .or(window.primary_monitor().map_err(|e| e.to_string())?)
-        .ok_or("no monitor to show the panel on")?;
+        .ok_or("no monitor to show the window on")?;
     let area = monitor.work_area();
     let size = window.outer_size().map_err(|e| e.to_string())?;
     let gap = physical(EDGE_GAP * monitor.scale_factor());
@@ -61,7 +79,10 @@ fn place_panel(window: WebviewWindow, height: f64) -> Result<(), String> {
         ))
         .map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
-    window.set_focus().map_err(|e| e.to_string())
+    if window.label() == "flyout" {
+        window.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Sends one JSON command line to the engine, connecting first if needed.
@@ -89,13 +110,7 @@ fn send_to_engine(commands: State<'_, Commands>, message: String) -> Result<(), 
     Err("lost the connection to the Stapes engine".to_owned())
 }
 
-/// Ends the interface process (the panel was hidden long enough).
-#[tauri::command]
-fn quit_interface(app: AppHandle) {
-    app.exit(0);
-}
-
-/// Forwards every line the engine writes to the web view, reconnecting if the engine restarts.
+/// Forwards every line the engine writes to the web views, reconnecting if the engine restarts.
 fn bridge_events(app: AppHandle) {
     thread::spawn(move || {
         loop {
@@ -115,6 +130,26 @@ fn bridge_events(app: AppHandle) {
     });
 }
 
+/// Exits once no window has been visible for [`IDLE_EXIT_AFTER`].
+fn exit_when_idle(app: AppHandle) {
+    thread::spawn(move || {
+        let mut hidden_since = Instant::now();
+        loop {
+            thread::sleep(Duration::from_secs(15));
+            let anything_visible = app
+                .webview_windows()
+                .values()
+                .any(|window| window.is_visible().unwrap_or(false));
+            if anything_visible {
+                hidden_since = Instant::now();
+            } else if hidden_since.elapsed() >= IDLE_EXIT_AFTER {
+                app.exit(0);
+                return;
+            }
+        }
+    });
+}
+
 /// Rounds a logical measurement scaled to physical pixels.
 #[allow(clippy::cast_possible_truncation)]
 fn physical(value: f64) -> i32 {
@@ -124,22 +159,30 @@ fn physical(value: f64) -> i32 {
 
 fn main() {
     let result = tauri::Builder::default()
-        // One panel only: a second launch (another tray click while starting, for example)
-        // shows the existing panel and exits, instead of fighting it for the engine's pipe.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            let _ = app.emit("engine", r#"{"type":"showPanel"}"#);
+        // One interface only: a second launch shows the existing panel and exits, instead of
+        // fighting it for the engine's pipe. A second launch for a notice does nothing: the
+        // notice reaches the running interface through the pipe.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == NOTICE_FLAG) {
+                let _ = app.emit("engine", r#"{"type":"showPanel"}"#);
+            }
         }))
         .manage(Commands::default())
         .invoke_handler(tauri::generate_handler![
-            place_panel,
-            send_to_engine,
-            quit_interface
+            launch_mode,
+            place_window,
+            send_to_engine
         ])
         .setup(|app| {
-            bridge_events(app.handle().clone());
-            if app.get_webview_window("flyout").is_none() {
-                return Err("the flyout window is missing from tauri.conf.json".into());
+            for label in ["flyout", "notice"] {
+                if app.get_webview_window(label).is_none() {
+                    return Err(
+                        format!("the {label} window is missing from tauri.conf.json").into(),
+                    );
+                }
             }
+            bridge_events(app.handle().clone());
+            exit_when_idle(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!());

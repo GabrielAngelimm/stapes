@@ -196,12 +196,12 @@ fn session_watcher_factory(
             let knowledge = Arc::clone(&knowledge);
             let events = events.clone();
             SessionWatcher::start(move |audio, created_at| {
-                fast_path::on_session(&knowledge, &events, audio, created_at, epoch);
+                fast_path::on_session(&knowledge, &events, audio, created_at, epoch, true);
             })
             .map_err(|e| e.to_string())?
         };
         for audio in watcher.existing_sessions() {
-            fast_path::on_session(&knowledge, &events, audio, Instant::now(), epoch);
+            fast_path::on_session(&knowledge, &events, audio, Instant::now(), epoch, false);
         }
         tracing::info!(devices = watcher.device_count(), "watching audio outputs");
         Ok(watcher)

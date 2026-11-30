@@ -25,6 +25,8 @@ pub(crate) struct Opened {
     pub(crate) pending: Vec<Effect>,
     /// Time from Windows reporting the session to the gain being applied.
     pub(crate) latency: Duration,
+    /// Whether the game opened audio just now (not found already open at startup or rescan).
+    pub(crate) fresh: bool,
 }
 
 /// Messages to the orchestrator.

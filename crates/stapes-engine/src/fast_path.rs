@@ -21,6 +21,7 @@ pub(crate) fn on_session(
     audio: AudioSession,
     created_at: Instant,
     epoch: Instant,
+    fresh: bool,
 ) {
     if audio.process_id() == 0 || audio.is_system_sounds() {
         return;
@@ -71,6 +72,7 @@ pub(crate) fn on_session(
         original,
         pending,
         latency,
+        fresh,
     };
     let _ = events.send(EngineEvent::Opened(Box::new(opened)));
 }

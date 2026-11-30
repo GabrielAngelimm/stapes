@@ -55,6 +55,8 @@ pub enum ToUi {
     Meter(MeterFrame),
     /// The player clicked the tray icon: show the panel (the interface may be hidden but alive).
     ShowPanel,
+    /// A game just opened audio and Stapes set its volume: show the launch notice.
+    GameOpened(SessionView),
 }
 
 /// Messages from the interface to the engine.

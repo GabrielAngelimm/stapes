@@ -72,11 +72,20 @@ fn interface_path() -> Option<PathBuf> {
 
 /// Starts the interface process. It shows the panel as soon as it connects.
 pub(crate) fn launch_interface() {
+    start_interface(&[]);
+}
+
+/// Starts the interface without opening the panel, to show a launch notice.
+pub(crate) fn launch_interface_for_notice() {
+    start_interface(&["--notice"]);
+}
+
+fn start_interface(args: &[&str]) {
     let Some(path) = interface_path() else {
         tracing::warn!("stapes-ui.exe was not found next to the engine; cannot show the panel");
         return;
     };
-    match Command::new(&path).spawn() {
+    match Command::new(&path).args(args).spawn() {
         Ok(child) => tracing::info!(pid = child.id(), "interface started"),
         Err(error) => tracing::error!(%error, "could not start the interface"),
     }
