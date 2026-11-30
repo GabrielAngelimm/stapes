@@ -99,18 +99,18 @@ fn quit_interface(app: AppHandle) {
 fn bridge_events(app: AppHandle) {
     thread::spawn(move || {
         loop {
-            match File::open(EVENTS_PIPE) {
-                Ok(pipe) => {
-                    for line in BufReader::new(pipe).lines() {
-                        let Ok(line) = line else { break };
-                        if app.emit("engine", line).is_err() {
-                            return;
-                        }
+            if let Ok(pipe) = File::open(EVENTS_PIPE) {
+                for line in BufReader::new(pipe).lines() {
+                    let Ok(line) = line else { break };
+                    if app.emit("engine", line).is_err() {
+                        return;
                     }
-                    let _ = app.emit("engine-lost", ());
                 }
-                Err(_) => thread::sleep(RECONNECT_AFTER),
+                let _ = app.emit("engine-lost", ());
             }
+            // Wait after a lost connection too, not only after a failed one: reconnecting
+            // instantly in a loop would spin the CPU if the engine keeps closing the pipe.
+            thread::sleep(RECONNECT_AFTER);
         }
     });
 }
@@ -124,6 +124,11 @@ fn physical(value: f64) -> i32 {
 
 fn main() {
     let result = tauri::Builder::default()
+        // One panel only: a second launch (another tray click while starting, for example)
+        // shows the existing panel and exits, instead of fighting it for the engine's pipe.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let _ = app.emit("engine", r#"{"type":"showPanel"}"#);
+        }))
         .manage(Commands::default())
         .invoke_handler(tauri::generate_handler![
             place_panel,

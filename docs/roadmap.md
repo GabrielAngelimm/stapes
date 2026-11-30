@@ -27,9 +27,10 @@ Pronto quando:
 - [x] Um jogo desconhecido abre atrás do escudo cego (−12 dB), em menos de 1 ms. _Teste mudo, 2026-11-29: 0,26 ms._
 - [x] Matar o motor no meio de uma partida e abri-lo de novo retoma o jogo aberto. _Teste mudo, 2026-11-29._
 - [x] Encerrar o motor normalmente devolve o volume original, mesmo depois de um travamento. _Teste mudo, 2026-11-29: 0,25 → 1,00._
-- [ ] Um jogo novo é medido e termina no volume certo. Depende da pergunta 2 da fase 0 (teste com som, só com o OK do jogador).
+- [x] Um jogo novo é medido e termina no volume certo. _Resident Evil 5, 2026-11-29: escudo em 0,28 ms, medido em −20,1 LUFS, rampa até −0,9 dB; o jogador ouviu o menu num volume normal, sem o estouro de sempre._
 - [ ] Um jogo conhecido abre já no volume certo, com um jogo de verdade. _A regra está coberta pelos testes do núcleo._
-- [ ] O orçamento de desempenho do motor é cumprido, medido com o Monitor de Recursos.
+- [x] O orçamento de desempenho do motor parado é cumprido. _2026-11-29: 0,000% de CPU e 11,9 MB em 30 s._
+- [ ] O orçamento com um jogo protegido e durante a medição é cumprido.
 
 ## Fase 2: bandeja
 

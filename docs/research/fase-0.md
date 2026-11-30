@@ -62,7 +62,20 @@ Os 4 volumes foram restaurados ao valor original com o jogo ainda aberto. O jogo
 - **Processos que não são jogos também abrem sessões.** Um `svchost.exe` do Windows e os ajudantes do overlay do Discord (`discordhookhelper.exe`, `discordhookhelper64.exe`) abriram áudio durante a partida. O probe passou a ignorá-los. No motor, a regra é a inversa: ele só age sobre executáveis que o catálogo de jogos reconhece (`Catalog::owner_of`), nunca sobre "tudo menos uma lista".
 - **O volume preso é um risco real.** Se o jogo fecha antes de o probe restaurar o volume, o Windows guarda o valor alterado para a próxima abertura. Isso confirma a necessidade do diário de volumes ([ADR 0005](../adr/0005-banco-local-e-diario.md)), que restaura pelo executável e não pela sessão.
 
-Placar da pergunta 1: **1 de 1 jogo protegido.** Faltam 9 jogos para fechar o critério.
+#### Resident Evil 5 (2026-11-29), já com o motor da fase 1
+
+Aberto pela Steam com o motor no modo normal. Do log do motor:
+
+| Momento | Evento |
+| --- | --- |
+| 02:53:30,825 | Sessão de `re5dx9.exe` aberta; escudo cego (−12 dB) aplicado em 0,28 ms |
+| 02:54:04 | Medido em −20,1 LUFS (música do menu); perfil salvo; rampa de 3 s até −0,9 dB |
+
+O jogador relatou que o menu abriu sem o estouro de sempre e terminou num volume normal. O probe não estava aberto, então o instante exato do primeiro som não foi registrado.
+
+Observação: com a referência padrão (−21 LUFS), o RE5 só perdeu 0,9 dB. A sensação de "jogo alto" depende da referência de cada jogador, que será escolhida ouvindo um som de teste na primeira execução (fase 3).
+
+Placar da pergunta 1: **2 de 2 jogos protegidos** (R6 com o probe, RE5 com o motor). Faltam 8 jogos para fechar o critério.
 
 ### Pergunta 3: anti-cheat
 
