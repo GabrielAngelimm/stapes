@@ -3,12 +3,15 @@
   "private": true,
   "description": "Monorepo do Stapes: motor em Rust, interface em Tauri, pacotes de design compartilhados.",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "tokens": "npm run build --workspace @stapes/design-tokens"
+    "tokens": "npm run build --workspace @stapes/design-tokens",
+    "ui:dev": "npm run tokens && npm run dev --workspace @stapes/ui",
+    "ui:check": "npm run tokens && npm run check --workspace @stapes/ui && npm run test --workspace @stapes/ui"
   }
 }

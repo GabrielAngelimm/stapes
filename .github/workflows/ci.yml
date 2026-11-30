@@ -38,12 +38,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
 
-  design-tokens:
-    name: Tokens de design
+  interface:
+    name: Interface (tokens, tipos, testes, build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm run tokens
+          cache: npm
+      - run: npm ci
+      - run: npm run ui:check
+      - run: npm run build --workspace @stapes/ui
