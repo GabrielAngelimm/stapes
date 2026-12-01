@@ -46,9 +46,32 @@ Também feito nesta fase: ícone com três estados, instância única do motor e
 
 ## Fase 3: janela principal
 
-Biblioteca, detalhe do jogo com gráfico, ajustes e a primeira execução com o som de teste.
+Biblioteca, detalhe do jogo com gráfico, ajustes e a primeira execução com o som de teste. As telas foram aprovadas em 2026-12-01 ([quadro de design](https://claude.ai/artifact/69dQiQB9MXL52kYUwieQQG)).
 
-Pronto quando: um usuário novo vai da instalação à primeira proteção em menos de 90 segundos sem ajuda.
+Decisões de produto, 2026-12-01:
+
+- **O Stapes só abaixa.** O ganho vale em cima do volume que o jogador deixou no mixer do Windows e nunca passa dele.
+- **Dois modos.** "Contra susto" é o padrão: baixa só os jogos que abrem bem acima da referência, e um jogo que o jogador já ajustou fica como está. "Nivelar todos" é opcional: mantém todos os jogos perto da referência e segue medindo durante a partida.
+
+| # | Módulo | Rodadas |
+| --- | --- | --- |
+| 3.1 | Janela principal: criada sob demanda, barra de título própria, navegação, tema | 4 |
+| 3.2 | Biblioteca: jogos da Steam pelo IPC, estados, filtros, busca, capas da biblioteca Steam | 5 |
+| 3.3 | Detalhe do jogo: fatos, ajuste fino sob o teto, medir de novo, "não é um jogo" | 3 |
+| 3.4 | Ajustes: os dois modos, referência, volume da primeira abertura, aviso, iniciar com o Windows, tema, atalhos globais | 7 |
+| 3.5 | Primeira execução: os quatro passos e o destaque do ícone na bandeja | 3 |
+| 3.6 | Som de teste: ruído rosa na referência, entrando baixo e subindo aos poucos | 5 |
+| 3.7 | Histórico de volume e o gráfico do detalhe | 6 |
+| 3.8 | Modo "Nivelar todos": medição leve durante a partida e ajuste lento | 6 |
+| 3.9 | Estados vazios, tema claro, teclado e leitor de tela, revisão com capturas de tela | 3 |
+
+O som de teste (3.6) só é ouvido com o OK explícito do jogador. O gráfico (3.7) depende de uma decisão: no modo "Contra susto" o motor não ouve o jogo depois da medição, para ficar leve, então o gráfico mostra a medição e as mudanças de ganho; a curva da partida inteira existe no modo "Nivelar todos".
+
+Pronto quando:
+
+- [ ] Um usuário novo vai da instalação à primeira proteção em menos de 90 segundos sem ajuda.
+- [ ] As telas batem com o quadro de design nos dois temas.
+- [ ] A janela principal fecha por inteiro quando o jogador a fecha, e o motor segue no orçamento.
 
 ## Fase 4: comunidade
 

@@ -62,6 +62,25 @@ Execução em ondas (vários agentes em paralelo):
 3. **Áudio espacial (Atmos, Sonic).** Pode exigir um caminho de medição separado.
 4. **Assinatura de código e aprovação da Valve.** Não consomem rodadas, mas consomem dias de calendário (ver abaixo).
 
+### Fase 3 em detalhe (2026-12-01)
+
+Feita depois das telas aprovadas, com o que as fases 1 e 2 ensinaram. A janela principal pede ao motor coisas que ele ainda não tem: a lista de jogos, o histórico de volume, os dois modos, atalhos globais e o som de teste.
+
+| # | Módulo | Base | Risco | Efetivas |
+| --- | --- | --- | --- | --- |
+| 3.1 | Janela principal: base, navegação, tema | 3 | 1,3 | 4 |
+| 3.2 | Biblioteca com capas da Steam | 4 | 1,3 | 5 |
+| 3.3 | Detalhe do jogo e ações | 3 | 1,0 | 3 |
+| 3.4 | Ajustes, modos e atalhos globais | 5 | 1,3 | 7 |
+| 3.5 | Primeira execução | 3 | 1,0 | 3 |
+| 3.6 | Som de teste | 3 | 1,5 | 5 |
+| 3.7 | Histórico de volume e gráfico | 4 | 1,5 | 6 |
+| 3.8 | Modo "Nivelar todos" | 4 | 1,5 | 6 |
+| 3.9 | Estados vazios, tema claro, acessibilidade, revisão visual | 3 | 1,0 | 3 |
+
+- Rodadas-base: 32; ajustadas ao risco: 42; integração: +5.
+- **Total: cerca de 47 rodadas.** A estimativa inicial (módulos 13 e 14, 11 rodadas) não previa os dois modos, o teto do mixer, o histórico de volume nem os atalhos globais.
+
 ## O que não está nas rodadas
 
 O método mede o trabalho do agente com você revisando. Estes itens são tempo seu ou de terceiros, e somam no calendário:
