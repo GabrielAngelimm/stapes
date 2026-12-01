@@ -1,5 +1,6 @@
 //! Which installed Steam game owns a given executable.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use stapes_core::SteamAppId;
@@ -18,10 +19,46 @@ pub struct CatalogEntry {
     pub install_path: PathBuf,
 }
 
+/// Steam's shared installers (DirectX, Visual C++): listed like a game, but not one.
+const STEAMWORKS_REDISTRIBUTABLES: SteamAppId = SteamAppId::new(228_980);
+
+/// Parts of executable names that mark a helper rather than the game itself: installers,
+/// uninstallers, crash reporters, anti-cheat services, launchers, overlays and embedded web
+/// views. Many of these ship with several games and with programs that are not games, so
+/// trusting them could turn down the wrong program. Lowercase.
+const HELPER_NAME_PARTS: &[&str] = &[
+    "activation",
+    "anticheat",
+    "beservice",
+    "cefsharp",
+    "checker",
+    "clean",
+    "crash",
+    "dump",
+    "firewall",
+    "helper",
+    "install",
+    "launcher",
+    "overlay",
+    "redist",
+    "runtime",
+    "setup",
+    "splash",
+    "support",
+    "touchup",
+    "unins",
+    "update",
+];
+
+/// Whole executable names too common to point at a single game. Lowercase.
+const GENERIC_EXECUTABLES: &[&str] = &["client.exe", "eos.exe", "game.exe", "server.exe"];
+
 /// Every installed Steam game, ready to answer "who owns this executable?".
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
     entries: Vec<CatalogEntry>,
+    /// Lowercase executable file name → index in `entries`, for names only one game has.
+    by_executable: HashMap<String, usize>,
 }
 
 impl Catalog {
@@ -46,21 +83,82 @@ impl Catalog {
             .collect();
         // Longest paths first, so a game nested inside another game's folder wins.
         entries.sort_by_key(|e| core::cmp::Reverse(e.install_path.as_os_str().len()));
-        Self { entries }
+        Self {
+            entries,
+            by_executable: HashMap::new(),
+        }
     }
 
-    /// The game whose install folder contains `executable`, if any.
+    /// Teaches the catalog the executables found inside each game's folder, as
+    /// `(game, file name)` pairs, so a game that runs a copy of its executable from
+    /// somewhere else is still recognized. Rainbow Six Siege does this: it runs
+    /// `RainbowSix.exe` from `%LOCALAPPDATA%\Ubisoft\r6s\multiexe`.
+    ///
+    /// A name counts only when exactly one game has it and it is not generic
+    /// (installers, crash reporters, anti-cheat services): a wrong match would turn
+    /// down a program that is not a game.
+    #[must_use]
+    pub fn with_executables(
+        mut self,
+        found: impl IntoIterator<Item = (SteamAppId, String)>,
+    ) -> Self {
+        // `None` marks a name that more than one game has.
+        let mut names: HashMap<String, Option<usize>> = HashMap::new();
+        for (app_id, name) in found {
+            let name = name.to_lowercase();
+            if app_id == STEAMWORKS_REDISTRIBUTABLES
+                || !is_executable(&name)
+                || GENERIC_EXECUTABLES.contains(&name.as_str())
+                || HELPER_NAME_PARTS.iter().any(|part| name.contains(part))
+            {
+                continue;
+            }
+            let Some(index) = self.entries.iter().position(|e| e.app_id == app_id) else {
+                continue;
+            };
+            names
+                .entry(name)
+                .and_modify(|owner| {
+                    if *owner != Some(index) {
+                        *owner = None;
+                    }
+                })
+                .or_insert(Some(index));
+        }
+        self.by_executable = names
+            .into_iter()
+            .filter_map(|(name, owner)| Some((name, owner?)))
+            .collect();
+        self
+    }
+
+    /// The game that owns `executable`, if any: the game whose install folder contains it,
+    /// or else the only game whose folder has an executable with the same file name.
     ///
     /// Comparison ignores case and separator style, as Windows does.
     #[must_use]
     pub fn owner_of(&self, executable: &Path) -> Option<&CatalogEntry> {
-        let executable = normalize(executable);
-        self.entries.iter().find(|entry| {
-            let folder = normalize(&entry.install_path);
-            executable
-                .strip_prefix(&folder)
-                .is_some_and(|rest| rest.starts_with('\\'))
-        })
+        let normalized = normalize(executable);
+        self.entries
+            .iter()
+            .find(|entry| {
+                let folder = normalize(&entry.install_path);
+                normalized
+                    .strip_prefix(&folder)
+                    .is_some_and(|rest| rest.starts_with('\\'))
+            })
+            .or_else(|| {
+                let name = executable.file_name()?.to_string_lossy().to_lowercase();
+                self.by_executable
+                    .get(&name)
+                    .map(|&index| &self.entries[index])
+            })
+    }
+
+    /// How many executable names point at a single game.
+    #[must_use]
+    pub fn known_executables(&self) -> usize {
+        self.by_executable.len()
     }
 
     /// All installed games.
@@ -68,6 +166,14 @@ impl Catalog {
     pub fn entries(&self) -> &[CatalogEntry] {
         &self.entries
     }
+}
+
+/// Whether a file name has the `.exe` extension, in any case.
+#[must_use]
+pub fn is_executable(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
 }
 
 /// Lowercase, backslash-separated, without a trailing separator.
@@ -134,6 +240,63 @@ mod tests {
             r"D:\SteamLibrary\steamapps\common\Tom Clancy's Rainbow Six Siege Tools\x.exe",
         );
         assert!(catalog().owner_of(exe).is_none());
+    }
+
+    fn with_executables(names: &[(u32, &str)]) -> Catalog {
+        catalog().with_executables(
+            names
+                .iter()
+                .map(|&(id, name)| (SteamAppId::new(id), name.to_owned())),
+        )
+    }
+
+    #[test]
+    fn a_copy_of_the_executable_outside_the_game_folder_is_recognized() {
+        let catalog = with_executables(&[(359_550, "RainbowSix.exe"), (730, "cs2.exe")]);
+        let exe = Path::new(r"C:\Users\player\AppData\Local\Ubisoft\r6s\multiexe\RainbowSix.exe");
+        assert_eq!(
+            catalog.owner_of(exe).map(|e| e.app_id),
+            Some(SteamAppId::new(359_550))
+        );
+    }
+
+    #[test]
+    fn a_name_two_games_share_is_not_trusted() {
+        let catalog = with_executables(&[(359_550, "Engine.exe"), (730, "engine.exe")]);
+        assert!(
+            catalog
+                .owner_of(Path::new(r"C:\Elsewhere\Engine.exe"))
+                .is_none()
+        );
+        assert_eq!(catalog.known_executables(), 0);
+    }
+
+    #[test]
+    fn generic_names_and_redistributables_are_never_trusted() {
+        let catalog = with_executables(&[
+            (359_550, "UbisoftConnectInstaller.exe"),
+            (359_550, "unins000.exe"),
+            (359_550, "RainbowSixHelper.exe"),
+            (1_812_620, "CefSharp.BrowserSubprocess.exe"),
+            (730, "CrashReportClient.exe"),
+            (730, "EpicWebHelper.exe"),
+            (359_550, "datapc64.forge"),
+            (228_980, "DXSETUP.exe"),
+            (228_980, "vcredist_x64.exe"),
+        ]);
+        assert_eq!(catalog.known_executables(), 0);
+    }
+
+    #[test]
+    fn the_folder_wins_over_the_name() {
+        let catalog = with_executables(&[(359_550, "cs2.exe")]);
+        let exe = Path::new(
+            r"C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe",
+        );
+        assert_eq!(
+            catalog.owner_of(exe).map(|e| e.app_id),
+            Some(SteamAppId::new(730))
+        );
     }
 
     #[test]

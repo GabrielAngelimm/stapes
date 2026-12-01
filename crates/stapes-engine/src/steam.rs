@@ -2,11 +2,18 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use stapes_steam::{AppManifest, Catalog, LibraryFolder};
+use stapes_core::SteamAppId;
+
+use stapes_steam::{AppManifest, Catalog, LibraryFolder, is_executable};
 
 /// Where Steam installs itself when the registry says nothing.
 const DEFAULT_STEAM_PATH: &str = r"C:\Program Files (x86)\Steam";
+
+/// How deep to look for executables inside a game's folder. Deep enough for
+/// layouts like Counter-Strike 2's `game\bin\win64\cs2.exe`.
+const EXECUTABLE_DEPTH: usize = 4;
 
 /// Why the Steam catalog could not be built.
 #[derive(Debug, thiserror::Error)]
@@ -36,7 +43,46 @@ pub(crate) fn load_catalog() -> Result<Catalog, SteamError> {
         fs::read_to_string(&list).map_err(|source| SteamError::Read { path: list, source })?;
     let libraries = LibraryFolder::parse_all(&contents)?;
     let manifests: Vec<AppManifest> = libraries.iter().flat_map(read_manifests).collect();
-    Ok(Catalog::new(&libraries, &manifests))
+    let catalog = Catalog::new(&libraries, &manifests);
+
+    let started = Instant::now();
+    let found: Vec<(SteamAppId, String)> = catalog
+        .entries()
+        .iter()
+        .flat_map(|entry| {
+            let mut names = Vec::new();
+            find_executables(&entry.install_path, EXECUTABLE_DEPTH, &mut names);
+            names.into_iter().map(move |name| (entry.app_id, name))
+        })
+        .collect();
+    let catalog = catalog.with_executables(found);
+    tracing::info!(
+        executables = catalog.known_executables(),
+        ms = started.elapsed().as_millis(),
+        "indexed game executables"
+    );
+    Ok(catalog)
+}
+
+/// The file names of the `.exe` files in `folder` and its subfolders, `depth` levels down.
+/// Folders that cannot be read are skipped.
+fn find_executables(folder: &Path, depth: usize, names: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if kind.is_dir() {
+            if depth > 1 {
+                find_executables(&entry.path(), depth - 1, names);
+            }
+        } else if is_executable(&name) {
+            names.push(name);
+        }
+    }
 }
 
 /// The Steam folder, from the registry, or the default install location.

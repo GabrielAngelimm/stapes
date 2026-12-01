@@ -14,7 +14,7 @@ pub mod library;
 pub mod manifest;
 pub mod vdf;
 
-pub use catalog::{Catalog, CatalogEntry};
+pub use catalog::{Catalog, CatalogEntry, is_executable};
 pub use library::{LibraryError, LibraryFolder};
 pub use manifest::{AppManifest, ManifestError};
 pub use vdf::{ParseError, Section, Value};
