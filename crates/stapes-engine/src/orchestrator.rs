@@ -420,6 +420,9 @@ impl Orchestrator {
                 self.publish_library();
             }
             ToEngine::SetAdjustment { game, db } => self.set_adjustment(&game.0, db),
+            ToEngine::Ignore { game } => self.set_ignored(&game.0, true),
+            ToEngine::Unignore { game } => self.set_ignored(&game.0, false),
+            ToEngine::Remeasure { game } => self.remeasure(&game.0),
             ToEngine::SetReference { lufs } => self.set_reference(lufs),
             other => tracing::info!(command = ?other, "command not available yet in this version"),
         }
@@ -453,6 +456,67 @@ impl Orchestrator {
             }
         }
         self.publish();
+        self.publish_library();
+    }
+
+    /// "Não é um jogo" and its undo. Ignoring a game that is playing gives it back the
+    /// player's own volume at once; protecting it again starts on its next session.
+    fn set_ignored(&mut self, key: &str, ignored: bool) {
+        let Ok(game) = key.parse::<GameId>() else {
+            tracing::warn!(key, "ignore for an unknown game key");
+            return;
+        };
+        if let Err(error) = self.store.set_ignored(&game, ignored) {
+            tracing::error!(%error, "could not save the ignored game");
+        }
+        if let Ok(mut knowledge) = self.knowledge.lock() {
+            knowledge.set_ignored(&game, ignored);
+        }
+        if ignored {
+            let ids: Vec<SessionId> = self
+                .tracked
+                .iter()
+                .filter(|(_, t)| t.session.game() == &game)
+                .map(|(id, _)| *id)
+                .collect();
+            for id in ids {
+                if let Some(tracked) = self.tracked.remove(&id) {
+                    self.let_go(&tracked);
+                    tracing::info!(game = %tracked.identity.title, "ignored; the player's volume is back");
+                }
+            }
+            self.refresh_live_meter();
+        }
+        self.publish();
+        self.publish_library();
+    }
+
+    /// Stops managing a session and gives it back the player's own mixer volume.
+    fn let_go(&self, tracked: &Tracked) {
+        if let Some(measurement) = &tracked.measurement {
+            measurement.stop();
+        }
+        if let Err(error) = tracked.ceiling.apply(&tracked.audio, Decibels::ZERO) {
+            tracing::warn!(game = %tracked.identity.title, %error, "could not give the volume back");
+        }
+        if let Ok(mut knowledge) = self.knowledge.lock() {
+            knowledge.release_session(tracked.audio.instance_id());
+        }
+    }
+
+    /// "Medir de novo": forgets this PC's measurement, so the next session measures again.
+    fn remeasure(&mut self, key: &str) {
+        let Ok(game) = key.parse::<GameId>() else {
+            tracing::warn!(key, "remeasure for an unknown game key");
+            return;
+        };
+        if let Err(error) = self.store.forget_measured(&game) {
+            tracing::error!(%error, "could not forget the measurement");
+        }
+        if let Ok(mut knowledge) = self.knowledge.lock() {
+            knowledge.forget_measured(&game);
+        }
+        tracing::info!(%game, "measurement forgotten; measuring again next time");
         self.publish_library();
     }
 

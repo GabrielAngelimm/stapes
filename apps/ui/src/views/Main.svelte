@@ -9,6 +9,7 @@
   import type { EngineLink } from "../lib/engine";
   import { describeState, formatLufs } from "../lib/format";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
+  import GameDetail from "./main/GameDetail.svelte";
   import LibraryView from "./main/LibraryView.svelte";
 
   let { engine, onready }: { engine: EngineLink; onready?: () => void } = $props();
@@ -32,6 +33,9 @@
     return disconnect;
   });
 
+  const selectedGame = $derived(games.find((g) => g.game === selected) ?? null);
+  const selectedSession = $derived(snapshot?.sessions.find((s) => s.game === selected));
+
   const status = $derived.by(() => {
     const session = snapshot?.sessions[0];
     if (session) return describeState(session.state);
@@ -39,9 +43,12 @@
   });
 </script>
 
+<!-- Esc fecha o detalhe, como qualquer painel lateral. -->
+<svelte:window onkeydown={(event) => event.key === "Escape" && (selected = null)} />
+
 <div class="win">
   <TitleBar onclose={() => engine.send({ type: "watchLibrary", enabled: false })} />
-  <div class="body">
+  <div class="body" class:with-detail={selectedGame}>
     <nav class="side" aria-label="Seções">
       <div class="nav">
         <button type="button" class="item" aria-current="page">
@@ -58,6 +65,15 @@
     </nav>
 
     <LibraryView {snapshot} {games} {meter} {selected} onselect={(game) => (selected = game)} />
+    {#if selectedGame}
+      <GameDetail
+        game={selectedGame}
+        session={selectedSession}
+        referenceLufs={snapshot?.referenceLufs ?? -21}
+        send={(message) => engine.send(message)}
+        onclose={() => (selected = null)}
+      />
+    {/if}
   </div>
 </div>
 
@@ -80,6 +96,9 @@
     display: grid;
     grid-template-columns: 196px minmax(0, 1fr);
     min-height: 0;
+  }
+  .body.with-detail {
+    grid-template-columns: 196px minmax(0, 1fr) 312px;
   }
 
   .side {

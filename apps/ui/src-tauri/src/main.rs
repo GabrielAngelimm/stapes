@@ -244,9 +244,32 @@ fn open_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         .iter()
         .find(|window| window.label == label)
         .ok_or_else(|| format!("the {label} window is missing from tauri.conf.json"))?;
-    WebviewWindowBuilder::from_config(app, config)
+    let window = WebviewWindowBuilder::from_config(app, config)
         .and_then(WebviewWindowBuilder::build)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if label == MAIN {
+        fit_to_screen(&window);
+    }
+    Ok(window)
+}
+
+/// Shrinks a window that is larger than the screen's work area (a small laptop screen, a
+/// remote desktop session) so its title bar and edges stay reachable, and centers it.
+fn fit_to_screen(window: &WebviewWindow) {
+    let Ok(Some(monitor)) = window.current_monitor() else {
+        return;
+    };
+    let area = monitor.work_area();
+    let Ok(size) = window.outer_size() else {
+        return;
+    };
+    let width = size.width.min(area.size.width * 96 / 100);
+    let height = size.height.min(area.size.height * 96 / 100);
+    if width == size.width && height == size.height {
+        return;
+    }
+    let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+    let _ = window.center();
 }
 
 /// Creates a window off the calling thread: building one on the event loop's own thread

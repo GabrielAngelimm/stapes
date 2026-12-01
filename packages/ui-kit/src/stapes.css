@@ -150,6 +150,7 @@ body {
   display: grid; place-items: center; border-radius: var(--radius-sm);
 }
 .st-step button:hover { background: var(--control-hover); color: var(--ink); }
+.st-step button:disabled { opacity: .35; cursor: default; background: transparent; color: var(--ink-muted); }
 .st-step output { padding: 0 var(--space-2); font: 500 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; }
 
 /* Slider de referência com capa de fader */

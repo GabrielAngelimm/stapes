@@ -135,7 +135,7 @@
 
     <div class="table">
       <div class="th label" aria-hidden="true">
-        <span>Jogo</span><span>Estado</span><span class="r">Medido</span><span class="r">Ganho</span>
+        <span>Jogo</span><span>Estado</span><span class="r measured">Medido</span><span class="r">Ganho</span>
       </div>
       <div class="rows" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} {onkeydown}>
         {#each visible as game (game.game)}
@@ -164,7 +164,7 @@
                 {state.text}
               {/if}
             </span>
-            <span class="readout-sm r muted">{game.loudnessLufs === null ? "—" : formatLufsValue(game.loudnessLufs)}</span>
+            <span class="readout-sm r muted measured">{game.loudnessLufs === null ? "—" : formatLufsValue(game.loudnessLufs)}</span>
             <span class="st-row__gain" class:gain={isCut(gain)} class:muted={!isCut(gain)}>
               {gain === null ? "—" : formatGain(gain)}
             </span>
@@ -257,11 +257,12 @@
     grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
     flex: 1;
+    container-type: inline-size;
   }
   .th,
   .tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 168px 64px 76px;
+    grid-template-columns: minmax(0, 1fr) minmax(112px, 168px) 64px 76px;
     gap: var(--space-3);
     align-items: center;
     padding: 0 10px;
@@ -298,6 +299,17 @@
     outline: 2px solid var(--focus);
     outline-offset: -2px;
     border-radius: var(--radius-sm);
+  }
+  /* Com o detalhe aberto numa tela pequena, o nome do jogo vale mais que a coluna "Medido",
+     que o detalhe já mostra. */
+  @container (width < 560px) {
+    .th,
+    .tr {
+      grid-template-columns: minmax(0, 1fr) minmax(96px, 148px) 76px;
+    }
+    .measured {
+      display: none;
+    }
   }
   .cell-name {
     display: flex;

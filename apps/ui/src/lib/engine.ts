@@ -110,6 +110,16 @@ export class SampleEngine implements EngineLink {
     if (message.type === "watchLibrary" && message.enabled) {
       setTimeout(() => this.#handlers?.library?.(this.#library), 120);
     }
+    if (message.type === "ignore" || message.type === "unignore" || message.type === "remeasure") {
+      this.#library = {
+        games: this.#library.games.map((g) => {
+          if (g.game !== message.game) return g;
+          if (message.type === "remeasure") return { ...g, loudnessLufs: null, gainDb: null, source: { kind: "unknown" } };
+          return { ...g, ignored: message.type === "ignore" };
+        }),
+      };
+      this.#handlers?.library?.(this.#library);
+    }
     if (message.type === "setAdjustment") {
       this.#snapshot = {
         ...this.#snapshot,

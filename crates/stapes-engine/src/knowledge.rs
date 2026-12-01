@@ -180,6 +180,22 @@ impl Knowledge {
     pub(crate) fn record_measured(&mut self, game: &GameId, profile: LoudnessProfile) {
         self.profiles.entry(game.clone()).or_default().measured = Some(profile);
     }
+
+    /// Forgets the measurement made on this computer: the game is measured again next time.
+    pub(crate) fn forget_measured(&mut self, game: &GameId) {
+        if let Some(profiles) = self.profiles.get_mut(game) {
+            profiles.measured = None;
+        }
+    }
+
+    /// Marks or unmarks a game as one Stapes leaves alone.
+    pub(crate) fn set_ignored(&mut self, game: &GameId, ignored: bool) {
+        if ignored {
+            self.ignored.insert(game.clone());
+        } else {
+            self.ignored.remove(game);
+        }
+    }
 }
 
 #[cfg(test)]

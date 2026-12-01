@@ -222,6 +222,20 @@ impl Store {
         Ok(())
     }
 
+    /// Forgets the loudness measured on this computer, so the game is measured again the
+    /// next time it opens. A community profile, if any, stays.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn forget_measured(&self, game: &GameId) -> Result<(), StoreError> {
+        self.connection.execute(
+            "DELETE FROM profiles WHERE game = ?1 AND source = 'measured'",
+            [game.to_string()],
+        )?;
+        Ok(())
+    }
+
     /// Caches a profile from the community database.
     ///
     /// # Errors
@@ -551,6 +565,20 @@ mod tests {
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    #[test]
+    fn a_forgotten_measurement_leaves_the_community_profile() {
+        let store = store();
+        store.save_measured(&cs2(), Lufs::new(-14.0)).unwrap();
+        store.save_community(&cs2(), Lufs::new(-16.0), 40).unwrap();
+        store.forget_measured(&cs2()).unwrap();
+        let profiles = store.profiles(&cs2()).unwrap();
+        assert_eq!(profiles.measured, None);
+        assert_eq!(
+            profiles.community,
+            Some(LoudnessProfile::community(Lufs::new(-16.0), 40))
+        );
     }
 
     #[test]
