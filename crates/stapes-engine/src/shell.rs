@@ -75,6 +75,11 @@ pub(crate) fn launch_interface() {
     start_interface(&[]);
 }
 
+/// Starts the interface on its main window.
+pub(crate) fn launch_interface_for_main() {
+    start_interface(&["--main"]);
+}
+
 /// Starts the interface without opening the panel, to show a launch notice.
 pub(crate) fn launch_interface_for_notice() {
     start_interface(&["--notice"]);

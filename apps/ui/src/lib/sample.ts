@@ -1,7 +1,7 @@
 // Dados de exemplo para desenvolver a interface no navegador, sem o motor.
 // Nunca são mostrados no app de verdade: lá, tudo vem do motor pelo IPC.
 
-import type { MeterFrame, Snapshot } from "./protocol";
+import type { Library, LibraryGame, MeterFrame, Snapshot } from "./protocol";
 
 const hour = 60 * 60 * 1000;
 
@@ -29,6 +29,38 @@ export function sampleSnapshot(now: number, withoutSteam = false): Snapshot {
       { game: "steam:2661300", title: "Grounded 2", gainDb: 0, source: { kind: "community", measurements: 312 }, lastSeenMs: now - 5 * 24 * hour },
     ],
     steamGames: 12,
+  };
+}
+
+/** A biblioteca de exemplo: os mesmos jogos do painel e alguns nunca abertos. */
+export function sampleLibrary(now: number, withoutSteam = false): Library {
+  if (withoutSteam) return { games: [] };
+  const day = 24 * hour;
+  const game = (overrides: Partial<LibraryGame> & Pick<LibraryGame, "game" | "title">): LibraryGame => ({
+    ignored: false,
+    loudnessLufs: null,
+    gainDb: null,
+    adjustmentDb: 0,
+    source: { kind: "unknown" },
+    lastSeenMs: null,
+    cover: null,
+    ...overrides,
+  });
+  return {
+    games: [
+      game({ game: "steam:359550", title: "Tom Clancy's Rainbow Six Siege", loudnessLufs: -12.4, gainDb: -8.6, source: { kind: "community", measurements: 2418 }, lastSeenMs: now }),
+      game({ game: "steam:1422450", title: "Deadlock", loudnessLufs: -16, gainDb: -5, source: { kind: "measured" }, lastSeenMs: now - 26 * hour }),
+      game({ game: "steam:304390", title: "FOR HONOR", loudnessLufs: -19.8, gainDb: -1.2, adjustmentDb: 0, source: { kind: "measured" }, lastSeenMs: now - 3 * day }),
+      game({ game: "steam:2661300", title: "Grounded 2", loudnessLufs: -24.5, gainDb: 0, source: { kind: "community", measurements: 312 }, lastSeenMs: now - 5 * day }),
+      game({ game: "steam:21690", title: "Resident Evil 5", lastSeenMs: now - 6 * day }),
+      game({ game: "steam:730", title: "Counter-Strike 2" }),
+      game({ game: "steam:1245620", title: "ELDEN RING" }),
+      game({ game: "steam:553850", title: "HELLDIVERS™ 2" }),
+      game({ game: "steam:1145350", title: "Hades II" }),
+      game({ game: "steam:1326470", title: "Sons Of The Forest" }),
+      game({ game: "steam:815370", title: "Green Hell" }),
+      game({ game: "steam:1812620", title: "DSX", ignored: true, lastSeenMs: now - 2 * day }),
+    ],
   };
 }
 

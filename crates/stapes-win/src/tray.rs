@@ -62,8 +62,10 @@ impl TrayState {
 /// Something the player did with the icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
-    /// Left click, or "Abrir o Stapes" in the menu.
+    /// Left click: show the panel.
     Open,
+    /// "Abrir o Stapes" in the menu: show the main window.
+    OpenWindow,
     /// "Sair e devolver os volumes" in the menu.
     Quit,
 }
@@ -245,11 +247,11 @@ fn emit(event: TrayEvent) {
 /// The player asked for the panel. Windows lets only the process that received the click
 /// bring a window to the front: hand that right on, so the interface (another process) can
 /// show its panel focused, and the panel hides again when the player clicks elsewhere.
-fn open() {
+fn open(event: TrayEvent) {
     // SAFETY: a plain Win32 call with no pointers. It fails only when this process has no
     // foreground right to give, and then the panel simply opens without focus.
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-    emit(TrayEvent::Open);
+    emit(event);
 }
 
 fn show_menu(window: HWND) {
@@ -289,7 +291,7 @@ extern "system" fn window_proc(
         WM_TRAY => {
             // With the default icon version, the low word of lparam is the mouse message.
             match u32::try_from(lparam.0 & 0xFFFF).unwrap_or(0) {
-                WM_LBUTTONUP => open(),
+                WM_LBUTTONUP => open(TrayEvent::Open),
                 WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(window),
                 _ => {}
             }
@@ -306,7 +308,7 @@ extern "system" fn window_proc(
         }
         WM_COMMAND => {
             match wparam.0 & 0xFFFF {
-                MENU_OPEN => open(),
+                MENU_OPEN => open(TrayEvent::OpenWindow),
                 MENU_QUIT => emit(TrayEvent::Quit),
                 _ => {}
             }

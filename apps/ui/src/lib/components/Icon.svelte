@@ -1,6 +1,17 @@
 <!-- Ícones do Stapes: grade de 16px, traço 1.5, pontas retas, sempre em currentColor. -->
 <script lang="ts" module>
-  export type IconName = "sliders" | "pause" | "plus" | "minus" | "open" | "refresh";
+  export type IconName =
+    | "sliders"
+    | "pause"
+    | "plus"
+    | "minus"
+    | "open"
+    | "refresh"
+    | "library"
+    | "search"
+    | "close"
+    | "maximize"
+    | "restore";
 
   const PATHS: Record<IconName, string> = {
     sliders: "M2 4.5h12M2 11.5h12M5.5 2.5v4M10.5 9.5v4",
@@ -9,6 +20,11 @@
     minus: "M3.5 8h9",
     open: "M9.5 3H13v3.5M13 3 7.5 8.5M11 10v3H3V5h3",
     refresh: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5",
+    library: "M3 3v10M6.5 3v10M9.8 3.6l2.9 9",
+    search: "M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5",
+    close: "m4.5 4.5 7 7M11.5 4.5l-7 7",
+    maximize: "M4.5 4.5h7v7h-7z",
+    restore: "M4.5 6.5h5v5h-5zM6.5 6.5v-2h5v5h-2",
   };
 </script>
 

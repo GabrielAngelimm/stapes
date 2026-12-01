@@ -5,6 +5,7 @@
   import { PipeEngine, SampleEngine, type EngineLink } from "./lib/engine";
   import type { SessionView } from "./lib/protocol";
   import Flyout from "./views/Flyout.svelte";
+  import Main from "./views/Main.svelte";
   import Notice from "./views/Notice.svelte";
 
   /** Quanto tempo o aviso de abertura fica na tela. */
@@ -15,8 +16,14 @@
   const native = isTauri();
   // No app, o motor de verdade; no navegador (desenvolvimento), dados de exemplo.
   const engine: EngineLink = native ? new PipeEngine() : new SampleEngine();
-  // Cada janela nativa mostra uma vista; no navegador, `#notice` abre a vista do aviso.
-  const view = native ? getCurrentWindow().label : location.hash === "#notice" ? "notice" : "flyout";
+  // Cada janela nativa mostra uma vista; no navegador, `#notice` e `#main` abrem as outras.
+  const view = native
+    ? getCurrentWindow().label
+    : location.hash === "#notice"
+      ? "notice"
+      : location.hash === "#main"
+        ? "main"
+        : "flyout";
 
   let panel = $state<HTMLElement | null>(null);
   let notice = $state<SessionView | null>(null);
@@ -94,12 +101,29 @@
     };
   });
 
+  // Janela principal: aparece quando a biblioteca chega (ou cansou de esperar), sem piscar vazia.
+  let mainShown = false;
+  const showMain = () => {
+    if (!native || mainShown) return;
+    mainShown = true;
+    const window = getCurrentWindow();
+    void window.show().then(() => window.setFocus());
+  };
+  $effect(() => {
+    if (view !== "main") return;
+    const waited = setTimeout(showMain, FIRST_STATE_WAIT_MS);
+    return () => clearTimeout(waited);
+  });
+
   // Quando o aviso termina de renderizar, a janela toma o tamanho dele e aparece.
   $effect(() => {
     if (native && view === "notice" && notice && panel) void place(panel);
   });
 </script>
 
+{#if view === "main"}
+  <Main {engine} onready={showMain} />
+{:else}
 <main class:stage={!native} class:native>
   {#if view === "notice"}
     <div bind:this={panel}>
@@ -113,6 +137,7 @@
     </div>
   {/if}
 </main>
+{/if}
 
 <style>
   .stage {

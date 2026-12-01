@@ -3,6 +3,8 @@
 //! Two frameless windows above the notification area: the tray panel (sized
 //! to its content, hidden when it loses focus) and the launch notice (shown
 //! for a few seconds when a game opens, never taking focus from the game).
+//! And the main window, with the library and settings, which closes for good
+//! when the player closes it.
 //! The process exists only while needed (ADR 0001): the engine starts it on
 //! demand, and it exits after ten minutes with nothing on screen. Each window
 //! is created the first time it is needed, since every web view costs startup
@@ -25,7 +27,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use stapes_ipc::{COMMANDS_PIPE, EVENTS_PIPE, ToUi};
+use stapes_ipc::{COMMANDS_PIPE, EVENTS_PIPE, Library, ToUi};
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow,
     WebviewWindowBuilder,
@@ -35,6 +37,8 @@ use tauri::{
 const FLYOUT: &str = "flyout";
 /// The launch notice's window, as labeled in `tauri.conf.json`.
 const NOTICE: &str = "notice";
+/// The main window, as labeled in `tauri.conf.json`.
+const MAIN: &str = "main";
 
 /// Gap between a window and the screen edges, in logical pixels.
 const EDGE_GAP: f64 = 12.0;
@@ -46,6 +50,10 @@ const RECONNECT_AFTER: Duration = Duration::from_millis(500);
 const IDLE_EXIT_AFTER: Duration = Duration::from_secs(10 * 60);
 /// Command-line flag the engine passes when it starts the interface only for a notice.
 const NOTICE_FLAG: &str = "--notice";
+/// Command-line flag for starting the interface on its main window.
+const MAIN_FLAG: &str = "--main";
+/// The only kinds of file the library's covers may be.
+const COVER_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
 
 /// The open commands pipe, if connected.
 #[derive(Default)]
@@ -96,6 +104,12 @@ fn place_window(window: WebviewWindow, height: f64) -> Result<(), String> {
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Opens the main window, or brings it to the front.
+#[tauri::command]
+fn open_main(app: AppHandle) {
+    show_main(&app);
 }
 
 /// Sends one JSON command line to the engine, connecting first if needed.
@@ -150,6 +164,14 @@ fn route(app: &AppHandle, line: String) -> tauri::Result<()> {
             show_panel(app);
             Ok(())
         }
+        Ok(ToUi::ShowMain) => {
+            show_main(app);
+            Ok(())
+        }
+        Ok(ToUi::Library(library)) => {
+            allow_covers(app, &library);
+            app.emit_to(MAIN, "engine", line)
+        }
         Ok(ToUi::GameOpened(_)) => {
             if let Ok(mut latest) = app.state::<LatestNotice>().0.lock() {
                 *latest = Some(line.clone());
@@ -171,6 +193,37 @@ fn show_panel(app: &AppHandle) {
         let _ = app.emit_to(FLYOUT, "engine", r#"{"type":"showPanel"}"#);
     } else {
         open_window_later(app, FLYOUT);
+    }
+}
+
+/// Shows the main window: brings it to the front, or creates it (its page shows it when ready).
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    } else {
+        open_window_later(app, MAIN);
+    }
+}
+
+/// Lets the main window load each game's cover from Steam's cache: only the image files the
+/// engine listed, never their folders.
+fn allow_covers(app: &AppHandle, library: &Library) {
+    let scope = app.asset_protocol_scope();
+    for cover in library
+        .games
+        .iter()
+        .filter_map(|game| game.cover.as_deref())
+    {
+        let path = std::path::Path::new(cover);
+        let image = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| COVER_EXTENSIONS.iter().any(|ok| e.eq_ignore_ascii_case(ok)));
+        if image && path.is_absolute() {
+            let _ = scope.allow_file(path);
+        }
     }
 }
 
@@ -240,13 +293,16 @@ fn main() {
         // fighting it for the engine's pipe. A second launch for a notice does nothing: the
         // notice reaches the running interface through the pipe.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if !args.iter().any(|arg| arg == NOTICE_FLAG) {
+            if args.iter().any(|arg| arg == MAIN_FLAG) {
+                show_main(app);
+            } else if !args.iter().any(|arg| arg == NOTICE_FLAG) {
                 show_panel(app);
             }
         }))
         .manage(Commands::default())
         .manage(LatestNotice::default())
         .invoke_handler(tauri::generate_handler![
+            open_main,
             place_window,
             send_to_engine,
             take_latest_notice
@@ -255,6 +311,8 @@ fn main() {
             // Started only for a notice, the engine sends it once the notice window says hello.
             let first = if std::env::args().any(|arg| arg == NOTICE_FLAG) {
                 NOTICE
+            } else if std::env::args().any(|arg| arg == MAIN_FLAG) {
+                MAIN
             } else {
                 FLYOUT
             };

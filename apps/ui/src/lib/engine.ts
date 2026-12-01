@@ -7,17 +7,20 @@ import { listen } from "@tauri-apps/api/event";
 
 import {
   PROTOCOL_VERSION,
+  type Library,
   type MeterFrame,
   type SessionView,
   type Snapshot,
   type ToEngine,
   type ToUi,
 } from "./protocol";
-import { sampleMeter, sampleSnapshot } from "./sample";
+import { sampleLibrary, sampleMeter, sampleSnapshot } from "./sample";
 
 export interface EngineHandlers {
   snapshot: (snapshot: Snapshot) => void;
   meter: (frame: MeterFrame) => void;
+  /** Só a janela principal pede a biblioteca (`watchLibrary`). */
+  library?: (library: Library) => void;
 }
 
 export interface EngineLink {
@@ -47,6 +50,7 @@ export class PipeEngine implements EngineLink {
     this.#dispatch = (message) => {
       if (message.type === "snapshot") handlers.snapshot(message);
       else if (message.type === "meter") handlers.meter(message);
+      else if (message.type === "library") handlers.library?.(message);
     };
     // O motor responde ao hello com o estado completo: só pergunta quando já está ouvindo.
     void this.#listening.then(() => this.send({ type: "hello", protocol: PROTOCOL_VERSION }));
@@ -55,10 +59,13 @@ export class PipeEngine implements EngineLink {
     };
   }
 
+  /** Espera a janela estar ouvindo: a resposta de um pedido feito antes disso se perderia. */
   send(message: ToEngine): void {
-    invoke("send_to_engine", { message: JSON.stringify(message) }).catch((error: unknown) => {
-      console.warn("Stapes: comando não entregue ao motor", error);
-    });
+    void this.#listening
+      .then(() => invoke("send_to_engine", { message: JSON.stringify(message) }))
+      .catch((error: unknown) => {
+        console.warn("Stapes: comando não entregue ao motor", error);
+      });
   }
 
   onShowPanel(callback: () => void): () => void {
@@ -81,7 +88,9 @@ export class PipeEngine implements EngineLink {
 
 /** Motor de mentira para desenvolver as telas no navegador. */
 export class SampleEngine implements EngineLink {
-  #snapshot = sampleSnapshot(Date.now(), new URLSearchParams(location.search).has("sem-steam"));
+  #withoutSteam = new URLSearchParams(location.search).has("sem-steam");
+  #snapshot = sampleSnapshot(Date.now(), this.#withoutSteam);
+  #library = sampleLibrary(Date.now(), this.#withoutSteam);
   #handlers: EngineHandlers | null = null;
 
   connect(handlers: EngineHandlers): () => void {
@@ -98,6 +107,9 @@ export class SampleEngine implements EngineLink {
   }
 
   send(message: ToEngine): void {
+    if (message.type === "watchLibrary" && message.enabled) {
+      setTimeout(() => this.#handlers?.library?.(this.#library), 120);
+    }
     if (message.type === "setAdjustment") {
       this.#snapshot = {
         ...this.#snapshot,

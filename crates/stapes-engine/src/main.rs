@@ -24,6 +24,7 @@ mod events;
 mod fast_path;
 mod ipc;
 mod knowledge;
+mod library;
 mod measure;
 mod orchestrator;
 mod shell;
@@ -161,12 +162,12 @@ fn main() -> ExitCode {
         };
     }
     // One engine per Windows session. Starting it again (from the Start menu, say) just
-    // shows the panel of the one already running.
+    // opens the main window of the one already running.
     let _instance = match instance::acquire(r"LocalStapesEngine") {
         Ok(Some(guard)) => guard,
         Ok(None) => {
-            tracing::info!("engine already running; showing its panel");
-            shell::launch_interface();
+            tracing::info!("engine already running; opening its main window");
+            shell::launch_interface_for_main();
             return ExitCode::SUCCESS;
         }
         Err(error) => {

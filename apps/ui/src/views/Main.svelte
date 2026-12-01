@@ -1,0 +1,141 @@
+<!--
+  A janela principal: barra de título própria, barra lateral com as seções e o estado do
+  Stapes, e a seção aberta. Existe só enquanto está aberta: fechar libera a memória.
+-->
+<script lang="ts">
+  import Icon from "../lib/components/Icon.svelte";
+  import StatusText from "../lib/components/StatusText.svelte";
+  import TitleBar from "../lib/components/TitleBar.svelte";
+  import type { EngineLink } from "../lib/engine";
+  import { describeState, formatLufs } from "../lib/format";
+  import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
+  import LibraryView from "./main/LibraryView.svelte";
+
+  let { engine, onready }: { engine: EngineLink; onready?: () => void } = $props();
+
+  let snapshot = $state<Snapshot | null>(null);
+  let games = $state<LibraryGame[]>([]);
+  let meter = $state<MeterFrame | null>(null);
+  let selected = $state<GameKey | null>(null);
+
+  $effect(() => {
+    const disconnect = engine.connect({
+      snapshot: (next) => (snapshot = next),
+      meter: (frame) => (meter = frame),
+      library: (library) => {
+        games = library.games;
+        onready?.();
+      },
+    });
+    engine.send({ type: "watchLibrary", enabled: true });
+    engine.send({ type: "watchMeters", enabled: true });
+    return disconnect;
+  });
+
+  const status = $derived.by(() => {
+    const session = snapshot?.sessions[0];
+    if (session) return describeState(session.state);
+    return { text: "Em espera", tone: "idle" as const };
+  });
+</script>
+
+<div class="win">
+  <TitleBar onclose={() => engine.send({ type: "watchLibrary", enabled: false })} />
+  <div class="body">
+    <nav class="side" aria-label="Seções">
+      <div class="nav">
+        <button type="button" class="item" aria-current="page">
+          <Icon name="library" />Biblioteca<span class="n">{games.length || ""}</span>
+        </button>
+      </div>
+      <div class="side-foot">
+        <StatusText text={status.text} tone={status.tone} />
+        <div class="pair">
+          <span class="label">Referência</span>
+          <span class="readout-sm">{formatLufs(snapshot?.referenceLufs ?? -21)}</span>
+        </div>
+      </div>
+    </nav>
+
+    <LibraryView {snapshot} {games} {meter} {selected} onselect={(game) => (selected = game)} />
+  </div>
+</div>
+
+<style>
+  .win {
+    width: 100vw;
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    background: var(--ground);
+    color: var(--ink);
+    overflow: hidden;
+  }
+  /* Rolagem fina e escura, como o resto da janela, nunca a barra clara padrão. */
+  .win :global(*) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  .body {
+    display: grid;
+    grid-template-columns: 196px minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-3) var(--space-2);
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    min-height: 0;
+  }
+  .nav {
+    display: grid;
+    gap: 2px;
+  }
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-muted);
+    font: 500 13px/18px var(--font-sans);
+    text-align: left;
+  }
+  .item:hover {
+    background: var(--surface-raised);
+    color: var(--ink);
+  }
+  .item[aria-current="page"] {
+    background: var(--surface-raised);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .item:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .n {
+    margin-left: auto;
+    font: 500 11px var(--font-mono);
+    color: var(--ink-muted);
+  }
+  .side-foot {
+    margin-top: auto;
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) 10px var(--space-1);
+    border-top: 1px solid var(--line);
+  }
+  .pair {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+</style>

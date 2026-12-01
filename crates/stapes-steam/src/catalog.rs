@@ -22,6 +22,16 @@ pub struct CatalogEntry {
 /// Steam's shared installers (DirectX, Visual C++): listed like a game, but not one.
 const STEAMWORKS_REDISTRIBUTABLES: SteamAppId = SteamAppId::new(228_980);
 
+/// Steam tools installed like games: the shared installers, the Linux runtimes and Proton.
+/// They never belong in the player's library, and their programs are not games.
+const STEAM_TOOLS: [SteamAppId; 5] = [
+    STEAMWORKS_REDISTRIBUTABLES,
+    SteamAppId::new(1_070_560),
+    SteamAppId::new(1_391_110),
+    SteamAppId::new(1_493_710),
+    SteamAppId::new(1_628_350),
+];
+
 /// Parts of executable names that mark a helper rather than the game itself: installers,
 /// uninstallers, crash reporters, anti-cheat services, launchers, overlays and embedded web
 /// views. Many of these ship with several games and with programs that are not games, so
@@ -65,11 +75,12 @@ impl Catalog {
     /// Builds the catalog from the libraries and the manifests found in them.
     ///
     /// A manifest is matched to the library that lists its app id; manifests
-    /// for games no library lists are ignored.
+    /// for games no library lists are ignored, and so are Steam's own tools.
     #[must_use]
     pub fn new(libraries: &[LibraryFolder], manifests: &[AppManifest]) -> Self {
         let mut entries: Vec<CatalogEntry> = manifests
             .iter()
+            .filter(|manifest| !STEAM_TOOLS.contains(&manifest.app_id))
             .filter_map(|manifest| {
                 let library = libraries
                     .iter()
@@ -285,6 +296,32 @@ mod tests {
             (228_980, "vcredist_x64.exe"),
         ]);
         assert_eq!(catalog.known_executables(), 0);
+    }
+
+    #[test]
+    fn steam_tools_are_not_games() {
+        let libraries = vec![LibraryFolder {
+            path: PathBuf::from(r"C:\Program Files (x86)\Steam"),
+            apps: vec![SteamAppId::new(228_980), SteamAppId::new(1_493_710)],
+        }];
+        let manifests = vec![
+            AppManifest {
+                app_id: SteamAppId::new(228_980),
+                name: "Steamworks Common Redistributables".into(),
+                install_dir: "Steamworks Shared".into(),
+            },
+            AppManifest {
+                app_id: SteamAppId::new(1_493_710),
+                name: "Proton Experimental".into(),
+                install_dir: "Proton - Experimental".into(),
+            },
+        ];
+        let catalog = Catalog::new(&libraries, &manifests);
+        assert!(catalog.entries().is_empty());
+        let installer = Path::new(
+            r"C:\Program Files (x86)\Steam\steamapps\common\Steamworks Shared\_CommonRedist\DXSETUP.exe",
+        );
+        assert!(catalog.owner_of(installer).is_none());
     }
 
     #[test]

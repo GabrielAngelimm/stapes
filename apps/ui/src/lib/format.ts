@@ -31,6 +31,12 @@ export function formatLufs(lufs: number): string {
   return `${rounded < 0 ? MINUS : ""}${integer.format(Math.abs(rounded))} LUFS`;
 }
 
+/** Só o número, para colunas de tabela: `−17,5`. */
+export function formatLufsValue(lufs: number): string {
+  const rounded = Math.round(lufs * 10) / 10;
+  return `${rounded < 0 ? MINUS : ""}${decimal.format(Math.abs(rounded))}`;
+}
+
 /** Escala do medidor: −40 a −6 LUFS em 32 segmentos, de 0 a 1. */
 export const METER_SEGMENTS = 32;
 const METER_FLOOR = -40;

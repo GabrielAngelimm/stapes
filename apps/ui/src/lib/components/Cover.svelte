@@ -1,14 +1,27 @@
 <!--
-  Capa do jogo. Por enquanto, um bloco com as iniciais numa cor derivada do jogo;
-  na fase 3 entra a arte da biblioteca Steam.
+  Capa do jogo: a arte que a Steam guarda da biblioteca, quando existe neste PC.
+  Sem ela (ou se o arquivo some), um bloco com as iniciais numa cor derivada do jogo.
 -->
 <script lang="ts">
+  import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
+
   interface Props {
     game: string;
     title: string;
+    /** Caminho local da arte, vindo do motor. */
+    src?: string | null;
     large?: boolean;
   }
-  let { game, title, large = false }: Props = $props();
+  let { game, title, src = null, large = false }: Props = $props();
+
+  let failed = $state(false);
+  // Uma capa nova (outro jogo na mesma linha) merece uma nova tentativa.
+  $effect(() => {
+    void src;
+    failed = false;
+  });
+
+  const url = $derived(src && isTauri() && !failed ? convertFileSrc(src) : null);
 
   const initials = $derived(
     title
@@ -24,8 +37,21 @@
   const hue = $derived([...game].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
 </script>
 
-<span
-  class="st-cover"
-  class:st-cover--lg={large}
-  style:background={`hsl(${hue} 32% 30%)`}
-  aria-hidden="true">{initials}</span>
+<span class="st-cover" class:st-cover--lg={large} style:background={`hsl(${hue} 32% 30%)`} aria-hidden="true">
+  {#if url}
+    <img src={url} alt="" decoding="async" loading="lazy" onerror={() => (failed = true)} />
+  {:else}
+    {initials}
+  {/if}
+</span>
+
+<style>
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* A arte vertical da Steam tem o título no alto: o recorte quadrado fica no meio-alto. */
+    object-position: 50% 30%;
+    display: block;
+  }
+</style>

@@ -21,7 +21,8 @@ use crate::events::{EngineEvent, Opened};
 use crate::ipc::UiOutbox;
 use crate::knowledge::{GameIdentity, Knowledge};
 use crate::measure::{LiveMeter, Measurement};
-use crate::{shell, view};
+use crate::steam::Covers;
+use crate::{library, shell, view};
 
 /// How often timed phases (the gain ramp) advance.
 const TICK: Duration = Duration::from_millis(66);
@@ -59,6 +60,9 @@ pub(crate) struct Orchestrator {
     tray: Option<Tray>,
     tray_state: Option<TrayState>,
     watching_meters: bool,
+    watching_library: bool,
+    /// Found the first time the main window asks for the library.
+    covers: Option<Covers>,
     live_meter: Option<(SessionId, LiveMeter)>,
     sessions: Option<SessionWatcher>,
     watch_sessions: Option<WatchSessions>,
@@ -86,6 +90,8 @@ impl Orchestrator {
             tray,
             tray_state: None,
             watching_meters: false,
+            watching_library: false,
+            covers: None,
             live_meter: None,
             sessions: None,
             watch_sessions: None,
@@ -120,9 +126,10 @@ impl Orchestrator {
                     output,
                 }) => self.on_meter(session, input, output),
                 // The state goes out when a window says hello (`on_ui_hello`), not on connect.
-                Ok(EngineEvent::UiConnected) => tracing::info!("interface connected"),
+                Ok(EngineEvent::UiConnected) => self.on_ui_connected(),
                 Ok(EngineEvent::Command(command)) => self.on_command(command),
                 Ok(EngineEvent::Tray(TrayEvent::Open)) => self.on_tray_open(),
+                Ok(EngineEvent::Tray(TrayEvent::OpenWindow)) => self.on_tray_open_window(),
                 Ok(EngineEvent::DevicesChanged) => {
                     self.rescan_at = Some(Instant::now() + RESCAN_AFTER);
                 }
@@ -180,6 +187,7 @@ impl Orchestrator {
         self.tracked.insert(id, tracked);
         self.refresh_live_meter();
         self.publish();
+        self.publish_library();
         if let Some(view) = notice {
             self.show_notice(view);
         }
@@ -237,6 +245,7 @@ impl Orchestrator {
         }
         self.tracked.insert(id, tracked);
         self.publish();
+        self.publish_library();
     }
 
     fn tick(&mut self) {
@@ -301,6 +310,7 @@ impl Orchestrator {
         }
         if !closed.is_empty() {
             self.refresh_live_meter();
+            self.publish_library();
         }
         !closed.is_empty()
     }
@@ -367,11 +377,27 @@ impl Orchestrator {
         }
     }
 
+    /// A new interface process: its windows ask again for what they watch.
+    fn on_ui_connected(&mut self) {
+        tracing::info!("interface connected");
+        self.watching_library = false;
+        self.watching_meters = false;
+        self.refresh_live_meter();
+    }
+
     fn on_tray_open(&self) {
         if self.ui.connected() {
             self.ui.send(&ToUi::ShowPanel);
         } else {
             shell::launch_interface();
+        }
+    }
+
+    fn on_tray_open_window(&self) {
+        if self.ui.connected() {
+            self.ui.send(&ToUi::ShowMain);
+        } else {
+            shell::launch_interface_for_main();
         }
     }
 
@@ -388,6 +414,10 @@ impl Orchestrator {
             ToEngine::WatchMeters { enabled } => {
                 self.watching_meters = enabled;
                 self.refresh_live_meter();
+            }
+            ToEngine::WatchLibrary { enabled } => {
+                self.watching_library = enabled;
+                self.publish_library();
             }
             ToEngine::SetAdjustment { game, db } => self.set_adjustment(&game.0, db),
             ToEngine::SetReference { lufs } => self.set_reference(lufs),
@@ -423,6 +453,7 @@ impl Orchestrator {
             }
         }
         self.publish();
+        self.publish_library();
     }
 
     fn set_reference(&mut self, lufs: f32) {
@@ -446,6 +477,7 @@ impl Orchestrator {
             }
         }
         self.publish();
+        self.publish_library();
     }
 
     fn on_meter(&self, session: SessionId, input: Lufs, output: Lufs) {
@@ -539,6 +571,35 @@ impl Orchestrator {
             recent,
             steam_games,
         }));
+    }
+
+    /// Sends the library to the main window, if it is watching.
+    fn publish_library(&mut self) {
+        if !self.watching_library || !self.ui.connected() {
+            return;
+        }
+        let covers = self.covers.get_or_insert_with(Covers::find);
+        let seen = match self.store.recent(usize::MAX) {
+            Ok(seen) => seen,
+            Err(error) => {
+                tracing::warn!(%error, "could not read the games seen; the library lists installed games only");
+                Vec::new()
+            }
+        };
+        let Ok(knowledge) = self.knowledge.lock() else {
+            return;
+        };
+        let started = Instant::now();
+        let library = library::build(knowledge.installed(), &seen, &knowledge, |app_id| {
+            covers.of(app_id)
+        });
+        drop(knowledge);
+        tracing::debug!(
+            games = library.games.len(),
+            ms = started.elapsed().as_secs_f64() * 1000.0,
+            "library built"
+        );
+        self.ui.send(&ToUi::Library(library));
     }
 
     fn update_tray(&mut self) {

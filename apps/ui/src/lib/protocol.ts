@@ -49,6 +49,28 @@ export interface Snapshot {
   steamGames: number;
 }
 
+export interface LibraryGame {
+  game: GameKey;
+  title: string;
+  /** O jogador pediu para o Stapes deixar este jogo em paz. */
+  ignored: boolean;
+  /** O volume conhecido do jogo, medido aqui ou da comunidade. */
+  loudnessLufs: number | null;
+  /** O ganho em que o Stapes toca o jogo, quando o volume é conhecido. */
+  gainDb: number | null;
+  /** O ajuste fino do jogador, já incluído em `gainDb`. */
+  adjustmentDb: number;
+  source: ProfileSource;
+  /** Quando o Stapes viu o jogo tocar pela última vez. `null`: nunca aberto. */
+  lastSeenMs: number | null;
+  /** Caminho local da arte da biblioteca Steam, se a Steam tem uma em cache. */
+  cover: string | null;
+}
+
+export interface Library {
+  games: LibraryGame[];
+}
+
 export interface MeterFrame {
   session: number;
   inputLufs: number;
@@ -62,11 +84,14 @@ export type ToUi =
   | { type: "sessionEnded"; session: number }
   | ({ type: "meter" } & MeterFrame)
   | { type: "showPanel" }
-  | ({ type: "gameOpened" } & SessionView);
+  | ({ type: "gameOpened" } & SessionView)
+  | { type: "showMain" }
+  | ({ type: "library" } & Library);
 
 export type ToEngine =
   | { type: "hello"; protocol: number }
   | { type: "watchMeters"; enabled: boolean }
+  | { type: "watchLibrary"; enabled: boolean }
   | { type: "setReference"; lufs: number }
   | { type: "setAdjustment"; game: GameKey; db: number }
   | { type: "remeasure"; game: GameKey }

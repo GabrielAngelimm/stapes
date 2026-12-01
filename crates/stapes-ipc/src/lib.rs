@@ -57,6 +57,11 @@ pub enum ToUi {
     ShowPanel,
     /// A game just opened audio and Stapes set its volume: show the launch notice.
     GameOpened(SessionView),
+    /// "Abrir o Stapes" in the tray menu: show the main window.
+    ShowMain,
+    /// Every game Stapes knows, for the main window's library. Sent while the
+    /// interface watches the library, whenever it changes.
+    Library(Library),
 }
 
 /// Messages from the interface to the engine.
@@ -75,6 +80,11 @@ pub enum ToEngine {
     /// Start or stop live meter frames (sent while the panel is visible).
     WatchMeters {
         /// Whether frames should flow.
+        enabled: bool,
+    },
+    /// Start or stop library updates (sent while the main window is open).
+    WatchLibrary {
+        /// Whether updates should flow.
         enabled: bool,
     },
     /// Change the reference loudness for every game.
@@ -145,6 +155,38 @@ pub struct RecentGame {
     pub source: ProfileSourceView,
     /// When it was last seen, in Unix milliseconds.
     pub last_seen_ms: u64,
+}
+
+/// Every game Stapes knows: the installed Steam games and any other game it managed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Library {
+    /// The games, in no particular order: the interface sorts and filters them.
+    pub games: Vec<LibraryGame>,
+}
+
+/// One game in the library.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryGame {
+    /// The game.
+    pub game: GameKey,
+    /// The game's display name.
+    pub title: String,
+    /// The player told Stapes to leave this game alone.
+    pub ignored: bool,
+    /// The game's known loudness, in LUFS, measured or from the community.
+    pub loudness_lufs: Option<f32>,
+    /// The gain Stapes plays the game at, in dB, once its loudness is known.
+    pub gain_db: Option<f32>,
+    /// The player's fine tuning, already included in `gain_db`.
+    pub adjustment_db: f32,
+    /// Where the loudness came from.
+    pub source: ProfileSourceView,
+    /// When Stapes last saw the game play, in Unix milliseconds. `None`: never opened.
+    pub last_seen_ms: Option<u64>,
+    /// A local image of the game's Steam library art, if Steam has one cached.
+    pub cover: Option<String>,
 }
 
 /// One session, ready to display.
@@ -282,6 +324,26 @@ mod tests {
             line,
             "{\"type\":\"setAdjustment\",\"game\":\"steam:730\",\"db\":-1.5}\n"
         );
+    }
+
+    #[test]
+    fn a_library_survives_a_round_trip() {
+        let message = ToUi::Library(Library {
+            games: vec![LibraryGame {
+                game: GameKey("steam:304390".into()),
+                title: "FOR HONOR".into(),
+                ignored: false,
+                loudness_lufs: Some(-27.0),
+                gain_db: Some(0.0),
+                adjustment_db: 0.0,
+                source: ProfileSourceView::Measured,
+                last_seen_ms: None,
+                cover: Some(r"C:\Steam\appcache\librarycache\304390\library_600x900.jpg".into()),
+            }],
+        });
+        let line = encode(&message).unwrap();
+        assert!(line.contains("\"lastSeenMs\":null"));
+        assert_eq!(decode::<ToUi>(&line).unwrap(), message);
     }
 
     #[test]

@@ -119,6 +119,11 @@ impl Knowledge {
         self.catalog.entries().len()
     }
 
+    /// The installed Steam games.
+    pub(crate) fn installed(&self) -> &[stapes_steam::CatalogEntry] {
+        self.catalog.entries()
+    }
+
     /// Hands out a fresh session id.
     pub(crate) fn next_session_id(&mut self) -> SessionId {
         let id = SessionId::new(self.next_session);
