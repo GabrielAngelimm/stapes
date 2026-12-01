@@ -40,6 +40,18 @@ export interface RecentGame {
   lastSeenMs: number;
 }
 
+export type ModeView = "againstJumpScares" | "levelAll";
+
+export interface Settings {
+  mode: ModeView;
+  /** Quanto acima da referência o modo "Contra susto" deixa um jogo tocar. */
+  jumpScareMarginDb: number;
+  /** O ganho de um jogo enquanto o Stapes o mede pela primeira vez. */
+  blindShieldDb: number;
+  launchNotice: boolean;
+  startWithWindows: boolean;
+}
+
 export interface Snapshot {
   referenceLufs: number;
   pausedUntilMs: number | null;
@@ -47,6 +59,7 @@ export interface Snapshot {
   recent: RecentGame[];
   /** Quantos jogos da Steam o motor reconhece. Zero: a Steam não foi encontrada. */
   steamGames: number;
+  settings: Settings;
 }
 
 export interface LibraryGame {
@@ -93,6 +106,10 @@ export type ToEngine =
   | { type: "watchMeters"; enabled: boolean }
   | { type: "watchLibrary"; enabled: boolean }
   | { type: "setReference"; lufs: number }
+  | { type: "setMode"; mode: ModeView }
+  | { type: "setBlindShield"; db: number }
+  | { type: "setLaunchNotice"; enabled: boolean }
+  | { type: "setStartWithWindows"; enabled: boolean }
   | { type: "setAdjustment"; game: GameKey; db: number }
   | { type: "remeasure"; game: GameKey }
   | { type: "ignore"; game: GameKey }

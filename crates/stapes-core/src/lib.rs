@@ -15,7 +15,7 @@ pub mod session;
 pub mod units;
 
 pub use game::{ExecutableName, GameId, ParseGameIdError, SteamAppId};
-pub use policy::{Adjustment, GainPolicy, Reference};
+pub use policy::{Adjustment, GainPolicy, Mode, Reference};
 pub use profile::{LoudnessProfile, ProfileSource};
 pub use session::{Effect, Phase, Session, SessionId, Timing};
 pub use units::{Decibels, Lufs};

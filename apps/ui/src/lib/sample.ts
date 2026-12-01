@@ -1,13 +1,21 @@
 // Dados de exemplo para desenvolver a interface no navegador, sem o motor.
 // Nunca são mostrados no app de verdade: lá, tudo vem do motor pelo IPC.
 
-import type { Library, LibraryGame, MeterFrame, Snapshot } from "./protocol";
+import type { Library, LibraryGame, MeterFrame, Settings, Snapshot } from "./protocol";
 
 const hour = 60 * 60 * 1000;
 
+const settings: Settings = {
+  mode: "againstJumpScares",
+  jumpScareMarginDb: 4,
+  blindShieldDb: -12,
+  launchNotice: true,
+  startWithWindows: true,
+};
+
 /** Com `?sem-steam` na URL, simula um PC sem a Steam: nenhum jogo aberto nem reconhecido. */
 export function sampleSnapshot(now: number, withoutSteam = false): Snapshot {
-  if (withoutSteam) return { referenceLufs: -21, pausedUntilMs: null, sessions: [], recent: [], steamGames: 0 };
+  if (withoutSteam) return { referenceLufs: -21, pausedUntilMs: null, sessions: [], recent: [], steamGames: 0, settings };
   return {
     referenceLufs: -21,
     pausedUntilMs: null,
@@ -29,6 +37,7 @@ export function sampleSnapshot(now: number, withoutSteam = false): Snapshot {
       { game: "steam:2661300", title: "Grounded 2", gainDb: 0, source: { kind: "community", measurements: 312 }, lastSeenMs: now - 5 * 24 * hour },
     ],
     steamGames: 12,
+    settings,
   };
 }
 

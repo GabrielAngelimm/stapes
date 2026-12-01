@@ -76,10 +76,38 @@ impl Adjustment {
     }
 }
 
+/// How much Stapes evens games out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Turns down only games that open well above the reference, so a game the player
+    /// already tuned is left as it is. What Stapes ships with.
+    #[default]
+    AgainstJumpScares,
+    /// Brings every game to the reference.
+    LevelAll,
+}
+
+impl Mode {
+    /// How far above the reference a game may play before "contra susto" turns it down.
+    /// A game the player already set a little loud stays as it is; a game that blasts
+    /// is brought down to this margin, never further.
+    pub const JUMP_SCARE_MARGIN: Decibels = Decibels::new(4.0);
+
+    /// How far above the reference this mode lets a game play.
+    #[must_use]
+    pub const fn margin(self) -> Decibels {
+        match self {
+            Self::AgainstJumpScares => Self::JUMP_SCARE_MARGIN,
+            Self::LevelAll => Decibels::ZERO,
+        }
+    }
+}
+
 /// Computes gains. Holds the player's settings that apply to every game.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GainPolicy {
     reference: Reference,
+    mode: Mode,
     floor: Decibels,
     blind_shield: Decibels,
 }
@@ -90,14 +118,42 @@ impl GainPolicy {
     pub const DEFAULT_FLOOR: Decibels = Decibels::new(-40.0);
     /// The gain used while a game nobody has measured is being measured.
     pub const DEFAULT_BLIND_SHIELD: Decibels = Decibels::new(-12.0);
+    /// The gentlest blind shield the player can choose: less would not protect.
+    pub const MIN_BLIND_SHIELD: Decibels = Decibels::new(-6.0);
+    /// The strongest blind shield the player can choose: more and the game sounds broken.
+    pub const MAX_BLIND_SHIELD: Decibels = Decibels::new(-24.0);
 
-    /// Creates a policy for the given reference, with default floor and shield.
+    /// Creates a policy for the given reference that brings every game to it
+    /// ([`Mode::LevelAll`]), with the default floor and shield.
     #[must_use]
     pub const fn new(reference: Reference) -> Self {
         Self {
             reference,
+            mode: Mode::LevelAll,
             floor: Self::DEFAULT_FLOOR,
             blind_shield: Self::DEFAULT_BLIND_SHIELD,
+        }
+    }
+
+    /// Returns the policy's mode.
+    #[must_use]
+    pub const fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// Returns a copy of this policy in another mode.
+    #[must_use]
+    pub const fn with_mode(self, mode: Mode) -> Self {
+        Self { mode, ..self }
+    }
+
+    /// Returns a copy of this policy with another blind shield, kept between
+    /// [`Self::MAX_BLIND_SHIELD`] and [`Self::MIN_BLIND_SHIELD`].
+    #[must_use]
+    pub fn with_blind_shield(self, blind_shield: Decibels) -> Self {
+        Self {
+            blind_shield: blind_shield.clamp(Self::MAX_BLIND_SHIELD, Self::MIN_BLIND_SHIELD),
+            ..self
         }
     }
 
@@ -113,13 +169,14 @@ impl GainPolicy {
         Self { reference, ..self }
     }
 
-    /// The gain that brings a game of the given loudness to the reference.
+    /// The gain that brings a game of the given loudness to the reference (or, against
+    /// jump scares, to the reference plus the mode's margin).
     ///
     /// The Windows mixer can only attenuate, so the result never exceeds
-    /// 0 dB: a game quieter than the reference is left untouched.
+    /// 0 dB: a game quieter than that is left untouched.
     #[must_use]
     pub fn gain_for(&self, loudness: Lufs, adjustment: Adjustment) -> Decibels {
-        let wanted = (self.reference.get() - loudness) + adjustment.get();
+        let wanted = (self.reference.get() - loudness) + self.mode.margin() + adjustment.get();
         wanted.clamp(self.floor, Decibels::ZERO)
     }
 
@@ -150,6 +207,47 @@ mod tests {
         assert!(close(
             policy.gain_for(Lufs::new(-12.4), Adjustment::NONE),
             -8.6
+        ));
+    }
+
+    #[test]
+    fn against_jump_scares_leaves_a_game_a_little_above_the_reference_alone() {
+        let policy = GainPolicy::default().with_mode(Mode::AgainstJumpScares);
+        // Rainbow Six Siege as the player tuned it: 3,5 dB above a −21 LUFS reference.
+        assert!(close(
+            policy.gain_for(Lufs::new(-17.5), Adjustment::NONE),
+            0.0
+        ));
+    }
+
+    #[test]
+    fn against_jump_scares_brings_a_blasting_game_down_to_the_margin() {
+        let policy = GainPolicy::default().with_mode(Mode::AgainstJumpScares);
+        // −9 LUFS is 12 dB above the reference: cut to 4 dB above it.
+        assert!(close(
+            policy.gain_for(Lufs::new(-9.0), Adjustment::NONE),
+            -8.0
+        ));
+    }
+
+    #[test]
+    fn the_blind_shield_stays_within_what_protects_and_sounds_right() {
+        let policy = GainPolicy::default();
+        assert!(close(
+            policy
+                .with_blind_shield(Decibels::new(-18.0))
+                .blind_shield(),
+            -18.0
+        ));
+        assert!(close(
+            policy.with_blind_shield(Decibels::new(-2.0)).blind_shield(),
+            -6.0
+        ));
+        assert!(close(
+            policy
+                .with_blind_shield(Decibels::new(-40.0))
+                .blind_shield(),
+            -24.0
         ));
     }
 

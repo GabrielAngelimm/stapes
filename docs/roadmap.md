@@ -52,6 +52,7 @@ Decisões de produto, 2026-12-01:
 
 - **O Stapes só abaixa.** O ganho vale em cima do volume que o jogador deixou no mixer do Windows e nunca passa dele.
 - **Dois modos.** "Contra susto" é o padrão: baixa só os jogos que abrem bem acima da referência, e um jogo que o jogador já ajustou fica como está. "Nivelar todos" é opcional: mantém todos os jogos perto da referência e segue medindo durante a partida.
+- **"Bem acima" são 4 dB** (2026-12-01). No "Contra susto", um jogo até 4 dB acima da referência fica como está; um jogo mais alto é baixado até 4 dB acima dela, nunca mais. O Rainbow Six Siege do jeito que o jogador deixou (−17,5 LUFS com referência de −21) não é cortado. A margem é uma constante do núcleo (`Mode::JUMP_SCARE_MARGIN`) e pode virar ajuste se os testes pedirem.
 
 | # | Módulo | Rodadas |
 | --- | --- | --- |

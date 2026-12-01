@@ -21,6 +21,8 @@ export interface EngineHandlers {
   meter: (frame: MeterFrame) => void;
   /** Só a janela principal pede a biblioteca (`watchLibrary`). */
   library?: (library: Library) => void;
+  /** A versão do motor, que chega no hello. */
+  hello?: (engineVersion: string) => void;
 }
 
 export interface EngineLink {
@@ -51,6 +53,7 @@ export class PipeEngine implements EngineLink {
       if (message.type === "snapshot") handlers.snapshot(message);
       else if (message.type === "meter") handlers.meter(message);
       else if (message.type === "library") handlers.library?.(message);
+      else if (message.type === "hello") handlers.hello?.(message.engineVersion);
     };
     // O motor responde ao hello com o estado completo: só pergunta quando já está ouvindo.
     void this.#listening.then(() => this.send({ type: "hello", protocol: PROTOCOL_VERSION }));
@@ -95,6 +98,7 @@ export class SampleEngine implements EngineLink {
 
   connect(handlers: EngineHandlers): () => void {
     this.#handlers = handlers;
+    handlers.hello?.("0.1.0");
     handlers.snapshot(this.#snapshot);
     const timer = setInterval(() => {
       const session = this.#snapshot.sessions[0];
@@ -119,6 +123,25 @@ export class SampleEngine implements EngineLink {
         }),
       };
       this.#handlers?.library?.(this.#library);
+    }
+    const settings = this.#snapshot.settings;
+    const changed =
+      message.type === "setMode"
+        ? { ...settings, mode: message.mode }
+        : message.type === "setBlindShield"
+          ? { ...settings, blindShieldDb: message.db }
+          : message.type === "setLaunchNotice"
+            ? { ...settings, launchNotice: message.enabled }
+            : message.type === "setStartWithWindows"
+              ? { ...settings, startWithWindows: message.enabled }
+              : null;
+    if (changed || message.type === "setReference") {
+      this.#snapshot = {
+        ...this.#snapshot,
+        settings: changed ?? settings,
+        referenceLufs: message.type === "setReference" ? message.lufs : this.#snapshot.referenceLufs,
+      };
+      this.#handlers?.snapshot(this.#snapshot);
     }
     if (message.type === "setAdjustment") {
       this.#snapshot = {

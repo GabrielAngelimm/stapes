@@ -12,21 +12,24 @@
     describeWhen,
     formatGain,
     formatLufs,
+    formatLufsValue,
   } from "../../lib/format";
-  import { isBelowReference } from "../../lib/library";
+  import { isBelowReference, isNearReference } from "../../lib/library";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
   interface Props {
     game: LibraryGame;
     session: SessionView | undefined;
     referenceLufs: number;
+    /** O ganho da primeira abertura, enquanto o Stapes mede. */
+    blindShieldDb: number;
+    /** Quanto acima da referência o modo atual deixa um jogo tocar (0 em "Nivelar todos"). */
+    marginDb: number;
     send: (message: ToEngine) => void;
     onclose: () => void;
   }
-  let { game, session, referenceLufs, send, onclose }: Props = $props();
+  let { game, session, referenceLufs, blindShieldDb, marginDb, send, onclose }: Props = $props();
 
-  /** O escudo da primeira abertura. Vira ajuste na fase 3.4; até lá, o padrão do motor. */
-  const BLIND_SHIELD_DB = -12;
 
   /** Depois de "Medir de novo", até a próxima sessão: a ação foi feita e o texto diz o que vem. */
   let remeasureAsked = $state(false);
@@ -40,6 +43,7 @@
   const measuring = $derived(session?.state.kind === "measuring");
   const cut = $derived(gain !== null && Math.round(gain * 10) < 0);
   const below = $derived(!session && isBelowReference(game, referenceLufs));
+  const near = $derived(!session && isNearReference(game, referenceLufs));
   const fromHere = $derived(game.source.kind === "measured" || game.source.kind === "adjusted");
 
   const when = $derived(
@@ -60,15 +64,19 @@
     if (measuring)
       return "O jogo está atrás do escudo enquanto o Stapes ouve 20 segundos de som de verdade. Telas de carregamento e silêncio não contam.";
     if (loudness === null)
-      return `Na próxima vez que abrir, o jogo entra ${Math.abs(BLIND_SHIELD_DB)} dB mais baixo enquanto o Stapes mede o volume dele. Telas de carregamento e silêncio não contam.`;
+      return `Na próxima vez que abrir, o jogo entra ${Math.abs(blindShieldDb)} dB mais baixo enquanto o Stapes mede o volume dele. Telas de carregamento e silêncio não contam.`;
     if (below)
       return "Este jogo já toca abaixo da sua referência. O Stapes nunca aumenta o volume de um jogo, então ele fica do jeito que você deixou.";
+    if (near)
+      return `Este jogo toca um pouco acima da sua referência, mas menos de ${marginDb} dB. No modo contra susto, ele fica do jeito que você deixou.`;
+    if (cut && marginDb > 0)
+      return `O jogo abre perto de ${formatLufs(loudness)}, bem acima da sua referência de ${formatLufs(referenceLufs)}. O Stapes tira o que passa de ${marginDb} dB acima dela, e nunca sobe acima do volume que você deixou no Windows.`;
     if (cut)
       return `O jogo toca perto de ${formatLufs(loudness)}. O Stapes tira o que passa da sua referência de ${formatLufs(referenceLufs)}, e nunca sobe acima do volume que você deixou no Windows.`;
     return "Com o seu ajuste fino, o jogo toca no volume que você deixou no Windows.";
   });
 
-  const shownGain = $derived(game.ignored ? null : measuring ? (session?.gainDb ?? BLIND_SHIELD_DB) : gain === null ? BLIND_SHIELD_DB : gain);
+  const shownGain = $derived(game.ignored ? null : measuring ? (session?.gainDb ?? blindShieldDb) : gain === null ? blindShieldDb : gain);
   const canTune = $derived(!game.ignored && loudness !== null && !measuring);
   // O Stapes só abaixa: sem corte, não há para onde subir.
   const canRaise = $derived(gain !== null && Math.round(gain * 10) < 0);
@@ -99,7 +107,7 @@
   <div class="facts">
     <div class="fact">
       <span class="caption muted">Medido</span>
-      <span class="readout-sm">{loudness === null ? "—" : formatLufs(loudness)}</span>
+      <span class="readout-sm">{loudness === null ? "—" : `${formatLufsValue(loudness)} LUFS`}</span>
     </div>
     <div class="fact">
       <span class="caption muted">Origem</span>

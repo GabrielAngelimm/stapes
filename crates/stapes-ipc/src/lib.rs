@@ -92,6 +92,26 @@ pub enum ToEngine {
         /// New reference, in LUFS.
         lufs: f32,
     },
+    /// Switch between "contra susto" and "nivelar todos".
+    SetMode {
+        /// The new mode.
+        mode: ModeView,
+    },
+    /// Change the gain a game gets while Stapes measures it for the first time.
+    SetBlindShield {
+        /// The shield, in dB (negative).
+        db: f32,
+    },
+    /// Turn the launch notice on or off.
+    SetLaunchNotice {
+        /// Whether the notice shows when a game opens.
+        enabled: bool,
+    },
+    /// Start Stapes with Windows, or not.
+    SetStartWithWindows {
+        /// Whether Stapes starts at sign-in.
+        enabled: bool,
+    },
     /// Change one game's fine tuning.
     SetAdjustment {
         /// The game to tune.
@@ -123,6 +143,32 @@ pub enum ToEngine {
     Resume,
 }
 
+/// How much Stapes evens games out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ModeView {
+    /// Turns down only games that open well above the reference.
+    AgainstJumpScares,
+    /// Brings every game to the reference.
+    LevelAll,
+}
+
+/// The player's preferences, as Settings shows them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// How much Stapes evens games out.
+    pub mode: ModeView,
+    /// How far above the reference "contra susto" lets a game play, in dB.
+    pub jump_scare_margin_db: f32,
+    /// The gain a game gets while Stapes measures it for the first time, in dB.
+    pub blind_shield_db: f32,
+    /// Whether the launch notice shows when a game opens.
+    pub launch_notice: bool,
+    /// Whether Stapes starts with Windows.
+    pub start_with_windows: bool,
+}
+
 /// The engine's full state as the interface sees it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,6 +185,8 @@ pub struct Snapshot {
     /// not found, so the panel explains why no game is being protected.
     #[serde(default)]
     pub steam_games: u32,
+    /// The player's preferences.
+    pub settings: Settings,
 }
 
 /// A game seen recently, for the "Recentes" list.

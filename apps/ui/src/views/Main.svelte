@@ -11,6 +11,7 @@
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
   import GameDetail from "./main/GameDetail.svelte";
   import LibraryView from "./main/LibraryView.svelte";
+  import SettingsView from "./main/SettingsView.svelte";
 
   let { engine, onready }: { engine: EngineLink; onready?: () => void } = $props();
 
@@ -18,10 +19,13 @@
   let games = $state<LibraryGame[]>([]);
   let meter = $state<MeterFrame | null>(null);
   let selected = $state<GameKey | null>(null);
+  let section = $state<"library" | "settings">("library");
+  let engineVersion = $state<string | null>(null);
 
   $effect(() => {
     const disconnect = engine.connect({
       snapshot: (next) => (snapshot = next),
+      hello: (version) => (engineVersion = version),
       meter: (frame) => (meter = frame),
       library: (library) => {
         games = library.games;
@@ -48,11 +52,24 @@
 
 <div class="win">
   <TitleBar onclose={() => engine.send({ type: "watchLibrary", enabled: false })} />
-  <div class="body" class:with-detail={selectedGame}>
+  <div class="body" class:with-detail={section === "library" && selectedGame}>
     <nav class="side" aria-label="Seções">
       <div class="nav">
-        <button type="button" class="item" aria-current="page">
+        <button
+          type="button"
+          class="item"
+          aria-current={section === "library" ? "page" : undefined}
+          onclick={() => (section = "library")}
+        >
           <Icon name="library" />Biblioteca<span class="n">{games.length || ""}</span>
+        </button>
+        <button
+          type="button"
+          class="item"
+          aria-current={section === "settings" ? "page" : undefined}
+          onclick={() => (section = "settings")}
+        >
+          <Icon name="sliders" />Ajustes
         </button>
       </div>
       <div class="side-foot">
@@ -61,15 +78,32 @@
           <span class="label">Referência</span>
           <span class="readout-sm">{formatLufs(snapshot?.referenceLufs ?? -21)}</span>
         </div>
+        {#if snapshot}
+          <div class="pair">
+            <span class="label">Modo</span>
+            <span class="caption muted">{snapshot.settings.mode === "levelAll" ? "Nivelar todos" : "Contra susto"}</span>
+          </div>
+        {/if}
       </div>
     </nav>
 
-    <LibraryView {snapshot} {games} {meter} {selected} onselect={(game) => (selected = game)} />
-    {#if selectedGame}
+    {#if section === "settings" && snapshot}
+      <SettingsView
+        settings={snapshot.settings}
+        referenceLufs={snapshot.referenceLufs}
+        {engineVersion}
+        send={(message) => engine.send(message)}
+      />
+    {:else}
+      <LibraryView {snapshot} {games} {meter} {selected} onselect={(game) => (selected = game)} />
+    {/if}
+    {#if section === "library" && selectedGame}
       <GameDetail
         game={selectedGame}
         session={selectedSession}
         referenceLufs={snapshot?.referenceLufs ?? -21}
+        blindShieldDb={snapshot?.settings.blindShieldDb ?? -12}
+        marginDb={snapshot?.settings.mode === "againstJumpScares" ? snapshot.settings.jumpScareMarginDb : 0}
         send={(message) => engine.send(message)}
         onclose={() => (selected = null)}
       />

@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use stapes_audio_win::{AudioSession, SessionWatcher};
-use stapes_core::{Adjustment, Decibels, Effect, GameId, Lufs, Reference, Session, SessionId};
+use stapes_core::{
+    Adjustment, Decibels, Effect, GainPolicy, GameId, Lufs, Reference, Session, SessionId,
+};
 use stapes_ipc::{MeterFrame, PROTOCOL_VERSION, RecentGame, SessionView, Snapshot, ToEngine, ToUi};
 use stapes_store::Store;
 use stapes_win::tray::{Tray, TrayEvent, TrayState};
@@ -22,7 +24,7 @@ use crate::ipc::UiOutbox;
 use crate::knowledge::{GameIdentity, Knowledge};
 use crate::measure::{LiveMeter, Measurement};
 use crate::steam::Covers;
-use crate::{library, shell, view};
+use crate::{library, settings, shell, view};
 
 /// How often timed phases (the gain ramp) advance.
 const TICK: Duration = Duration::from_millis(66);
@@ -210,6 +212,13 @@ impl Orchestrator {
 
     /// Shows the launch notice, unless a full-screen game or Focus Assist means "do not disturb".
     fn show_notice(&mut self, view: SessionView) {
+        if !self
+            .store
+            .flag(settings::LAUNCH_NOTICE, true)
+            .unwrap_or(true)
+        {
+            return;
+        }
         if stapes_win::notifications::player_is_busy() {
             tracing::info!(game = %view.title, "player is busy (full screen or do not disturb); skipping the launch notice");
             return;
@@ -424,6 +433,34 @@ impl Orchestrator {
             ToEngine::Unignore { game } => self.set_ignored(&game.0, false),
             ToEngine::Remeasure { game } => self.remeasure(&game.0),
             ToEngine::SetReference { lufs } => self.set_reference(lufs),
+            ToEngine::SetMode { mode } => {
+                let mode = settings::mode(mode);
+                if let Err(error) = settings::save_mode(&self.store, mode) {
+                    tracing::error!(%error, "could not save the mode");
+                }
+                tracing::info!(?mode, "mode changed");
+                self.change_policy(|policy| policy.with_mode(mode));
+            }
+            ToEngine::SetBlindShield { db } => {
+                let shield = Decibels::new(db);
+                if let Err(error) = settings::save_blind_shield(&self.store, shield) {
+                    tracing::error!(%error, "could not save the blind shield");
+                }
+                self.change_policy(|policy| policy.with_blind_shield(shield));
+            }
+            ToEngine::SetLaunchNotice { enabled } => {
+                if let Err(error) = self.store.set_flag(settings::LAUNCH_NOTICE, enabled) {
+                    tracing::error!(%error, "could not save the notice preference");
+                }
+                self.publish();
+            }
+            ToEngine::SetStartWithWindows { enabled } => {
+                if let Err(error) = self.store.set_flag(settings::START_WITH_WINDOWS, enabled) {
+                    tracing::error!(%error, "could not save the startup preference");
+                }
+                crate::sync_autostart(&self.store);
+                self.publish();
+            }
             other => tracing::info!(command = ?other, "command not available yet in this version"),
         }
     }
@@ -525,8 +562,13 @@ impl Orchestrator {
         if let Err(error) = self.store.set_reference(reference) {
             tracing::error!(%error, "could not save the reference");
         }
+        self.change_policy(|policy| policy.with_reference(reference));
+    }
+
+    /// Applies new gain rules to every game, including those playing now.
+    fn change_policy(&mut self, change: impl FnOnce(GainPolicy) -> GainPolicy) {
         let policy = self.knowledge.lock().ok().map(|mut knowledge| {
-            let policy = knowledge.policy().with_reference(reference);
+            let policy = change(knowledge.policy());
             knowledge.set_policy(policy);
             policy
         });
@@ -626,6 +668,7 @@ impl Orchestrator {
             })
             .collect();
         let reference_lufs = knowledge.policy().reference().get().get();
+        let settings = settings::view(&self.store, knowledge.policy());
         let steam_games = u32::try_from(knowledge.catalog_size()).unwrap_or(u32::MAX);
         drop(knowledge);
         self.ui.send(&ToUi::Snapshot(Snapshot {
@@ -634,6 +677,7 @@ impl Orchestrator {
             sessions,
             recent,
             steam_games,
+            settings,
         }));
     }
 

@@ -54,7 +54,7 @@ impl Knowledge {
             profiles: store.all_profiles()?.into_iter().collect(),
             adjustments: store.all_adjustments()?.into_iter().collect(),
             ignored: store.ignored()?.into_iter().collect(),
-            policy: GainPolicy::new(store.reference()?),
+            policy: crate::settings::policy(store)?,
             timing,
             next_session: 1,
             managed_sessions: HashSet::new(),

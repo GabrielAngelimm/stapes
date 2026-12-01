@@ -7,6 +7,9 @@ import "@stapes/ui-kit/stapes.css";
 import { mount } from "svelte";
 
 import App from "./App.svelte";
+import { followTheme } from "./lib/theme";
+
+followTheme();
 
 const target = document.getElementById("app");
 if (!target) throw new Error("O elemento #app não existe em index.html");

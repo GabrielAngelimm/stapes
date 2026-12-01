@@ -377,6 +377,34 @@ impl Store {
         Ok(())
     }
 
+    /// A preference stored as text, if the player ever set it.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn setting(&self, key: &str) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    /// Stores a preference as text.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
     /// A yes/no preference, or `default` if the player never changed it.
     ///
     /// # Errors
@@ -578,6 +606,18 @@ mod tests {
         assert_eq!(
             profiles.community,
             Some(LoudnessProfile::community(Lufs::new(-16.0), 40))
+        );
+    }
+
+    #[test]
+    fn text_settings_are_stored_and_replaced() {
+        let store = store();
+        assert_eq!(store.setting("mode").unwrap(), None);
+        store.set_setting("mode", "levelAll").unwrap();
+        store.set_setting("mode", "againstJumpScares").unwrap();
+        assert_eq!(
+            store.setting("mode").unwrap().as_deref(),
+            Some("againstJumpScares")
         );
     }
 

@@ -67,14 +67,19 @@ export function sortLibrary(games: LibraryGame[], playing: ReadonlySet<GameKey>)
   );
 }
 
-/** O jogo já toca abaixo da referência: o Stapes não corta nada (e nunca aumenta). */
+/** O Stapes não corta nada deste jogo (e nunca aumenta), sem ajuste fino do jogador. */
+function isUncut(game: LibraryGame): boolean {
+  return game.loudnessLufs !== null && (game.gainDb ?? 0) > NO_CUT_DB && Math.round(game.adjustmentDb * 10) === 0;
+}
+
+/** O jogo já toca abaixo da referência: o Stapes não corta nada. */
 export function isBelowReference(game: LibraryGame, referenceLufs: number): boolean {
-  return (
-    game.loudnessLufs !== null &&
-    game.loudnessLufs <= referenceLufs &&
-    (game.gainDb ?? 0) > NO_CUT_DB &&
-    Math.round(game.adjustmentDb * 10) === 0
-  );
+  return isUncut(game) && (game.loudnessLufs ?? 0) <= referenceLufs;
+}
+
+/** No modo "Contra susto", um jogo um pouco acima da referência fica como o jogador deixou. */
+export function isNearReference(game: LibraryGame, referenceLufs: number): boolean {
+  return isUncut(game) && (game.loudnessLufs ?? 0) > referenceLufs;
 }
 
 export interface WrittenState {
@@ -93,6 +98,7 @@ export function describeLibraryState(
   if (session) return { ...describeState(session.state), bars: true };
   if (game.ignored) return { text: "Ignorado", tone: "idle", bars: false };
   if (isBelowReference(game, referenceLufs)) return { text: "Abaixo da referência", tone: "idle", bars: false };
+  if (isNearReference(game, referenceLufs)) return { text: "Perto da referência", tone: "idle", bars: false };
   if (isMeasured(game)) return { text: describeSource(game.source, true), tone: "idle", bars: false };
   if (game.lastSeenMs !== null) return { text: "Ainda sem medição", tone: "idle", bars: false };
   return { text: "Nunca aberto", tone: "idle", bars: false };

@@ -27,6 +27,7 @@ mod knowledge;
 mod library;
 mod measure;
 mod orchestrator;
+mod settings;
 mod shell;
 mod steam;
 mod view;
@@ -49,9 +50,6 @@ use tracing_subscriber::fmt::writer::MakeWriterExt;
 use crate::events::EngineEvent;
 use crate::knowledge::Knowledge;
 use crate::orchestrator::Orchestrator;
-
-/// Preference key: start the engine when the player signs in to Windows.
-const START_WITH_WINDOWS: &str = "start_with_windows";
 
 /// What this run of the program should do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,8 +209,10 @@ fn session_watcher_factory(
 }
 
 /// Keeps the startup entry in line with the player's preference (on unless they turned it off).
-fn sync_autostart(store: &Store) {
-    let wanted = store.flag(START_WITH_WINDOWS, true).unwrap_or(true);
+pub(crate) fn sync_autostart(store: &Store) {
+    let wanted = store
+        .flag(settings::START_WITH_WINDOWS, true)
+        .unwrap_or(true);
     let result = if wanted {
         std::env::current_exe()
             .map_err(|e| e.to_string())

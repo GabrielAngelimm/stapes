@@ -64,6 +64,9 @@ describe("describeLibraryState", () => {
   it("mostra a origem de um jogo medido e cortado", () => {
     expect(describeLibraryState(r6, undefined, -21).text).toBe("Sua medição");
   });
+  it("diz quando o contra susto deixa um jogo um pouco acima da referência como está", () => {
+    expect(describeLibraryState({ ...r6, gainDb: 0 }, undefined, -21).text).toBe("Perto da referência");
+  });
   it("usa o estado da sessão quando o jogo está tocando", () => {
     const session: SessionView = {
       id: 1,

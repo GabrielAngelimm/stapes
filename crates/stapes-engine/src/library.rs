@@ -123,7 +123,7 @@ mod tests {
         let store = Store::open_in_memory().unwrap();
         let game = GameId::Steam(SteamAppId::new(359_550));
         let mut knowledge = knowledge(&store);
-        knowledge.record_measured(&game, LoudnessProfile::measured(Lufs::new(-17.5)));
+        knowledge.record_measured(&game, LoudnessProfile::measured(Lufs::new(-9.0)));
         let library = build(
             &[entry(359_550, "Rainbow Six Siege")],
             &[seen(game, "Rainbow Six Siege", 42)],
@@ -131,8 +131,8 @@ mod tests {
             |id| Some(PathBuf::from(format!(r"C:\covers\{}.jpg", id.get()))),
         );
         let row = &library.games[0];
-        // Reference −21 LUFS, game −17,5: cut 3,5 dB.
-        assert!((row.gain_db.unwrap() - -3.5).abs() < 1e-4);
+        // Against jump scares, a game at −9 LUFS (12 dB above −21) is cut to 4 dB above.
+        assert!((row.gain_db.unwrap() - -8.0).abs() < 1e-4);
         assert_eq!(row.last_seen_ms, Some(42));
         assert_eq!(row.cover.as_deref(), Some(r"C:\covers\359550.jpg"));
     }
