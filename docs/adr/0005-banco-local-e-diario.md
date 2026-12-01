@@ -11,6 +11,8 @@ O Windows guarda o volume de cada app no mixer. Se o Stapes baixar um jogo para 
 
 Um arquivo SQLite em `%LOCALAPPDATA%\Stapes\stapes.db`, com migrações versionadas e modo WAL. Antes de mudar o volume de uma sessão, o motor grava o volume original no diário (`volume_journal`). Ao fechar normalmente, restaura e limpa o diário. Ao iniciar, se o diário tem entradas, restaura essas sessões primeiro.
 
+O volume original também é o teto do jogo (revisto em 2026-12-01). O ganho do Stapes vale em cima do volume que o jogador escolheu no mixer: um jogo deixado em 50% e cortado em 6 dB toca a 25%, e um jogo em 0 dB fica nos 50% do jogador, nunca em 100%. Como o Windows guarda o volume que o Stapes aplicou mesmo depois de o jogo fechar, vale o primeiro volume registrado no diário, não o que o mixer mostra na abertura seguinte. O motor mantém uma cópia do diário em memória para o caminho rápido, que não lê o banco.
+
 ## Alternativas consideradas
 
 - **Arquivos JSON**: sem transações; um travamento no meio de uma escrita corrompe o arquivo.
