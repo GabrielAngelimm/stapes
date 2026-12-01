@@ -7,6 +7,7 @@ use stapes_core::{Effect, Lufs, Session, SessionId};
 use stapes_ipc::ToEngine;
 use stapes_win::tray::TrayEvent;
 
+use crate::ceiling::Ceiling;
 use crate::knowledge::GameIdentity;
 
 /// A game opened audio and the fast path already applied its first gain.
@@ -21,6 +22,8 @@ pub(crate) struct Opened {
     pub(crate) executable: String,
     /// The mixer volume before Stapes touched it, for the journal.
     pub(crate) original: Option<f32>,
+    /// The player's own mixer volume, which Stapes' gain is relative to.
+    pub(crate) ceiling: Ceiling,
     /// Effects the fast path left for the orchestrator (everything but the first gain).
     pub(crate) pending: Vec<Effect>,
     /// Time from Windows reporting the session to the gain being applied.

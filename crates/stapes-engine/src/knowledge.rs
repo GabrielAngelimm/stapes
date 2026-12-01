@@ -14,6 +14,8 @@ use stapes_core::{
 use stapes_steam::Catalog;
 use stapes_store::{GameProfiles, Store, StoreError};
 
+use crate::ceiling::Ceiling;
+
 /// A recognized game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GameIdentity {
@@ -34,6 +36,8 @@ pub(crate) struct Knowledge {
     timing: Timing,
     next_session: u64,
     managed_sessions: HashSet<String>,
+    /// Lowercase executable path → the mixer volume it had before Stapes first touched it.
+    originals: HashMap<String, f32>,
 }
 
 impl Knowledge {
@@ -54,6 +58,11 @@ impl Knowledge {
             timing,
             next_session: 1,
             managed_sessions: HashSet::new(),
+            originals: store
+                .journal()?
+                .into_iter()
+                .map(|entry| (entry.executable.to_lowercase(), entry.original))
+                .collect(),
         })
     }
 
@@ -129,6 +138,25 @@ impl Knowledge {
         self.managed_sessions.remove(instance);
     }
 
+    /// The player's own mixer volume for `executable`, which Stapes never goes above.
+    ///
+    /// Windows keeps the volume Stapes set after a game closes, so the mixer's
+    /// `current` volume only counts the first time Stapes sees the game; after
+    /// that the volume recorded then wins.
+    pub(crate) fn ceiling(&mut self, executable: &str, current: Option<f32>) -> Ceiling {
+        let key = executable.to_lowercase();
+        if let Some(&original) = self.originals.get(&key) {
+            return Ceiling::new(original);
+        }
+        match current {
+            Some(volume) => {
+                self.originals.insert(key, volume);
+                Ceiling::new(volume)
+            }
+            None => Ceiling::FULL,
+        }
+    }
+
     /// Records the player's new fine tuning for a game.
     pub(crate) fn set_adjustment(&mut self, game: &GameId, adjustment: Adjustment) {
         if adjustment == Adjustment::NONE {
@@ -189,6 +217,31 @@ mod tests {
             .unwrap();
         assert_eq!(identity.game, GameId::Steam(SteamAppId::new(730)));
         assert_eq!(identity.title, "Counter-Strike 2");
+    }
+
+    #[test]
+    fn the_first_volume_seen_is_the_ceiling() {
+        let mut knowledge = knowledge();
+        let game = r"C:\Games\MyGame\MyGame.exe";
+        assert_eq!(knowledge.ceiling(game, Some(0.5)), Ceiling::new(0.5));
+        // Later the mixer shows what Stapes set; the player's volume still wins.
+        assert_eq!(
+            knowledge.ceiling(&game.to_uppercase(), Some(0.25)),
+            Ceiling::new(0.5)
+        );
+    }
+
+    #[test]
+    fn the_journal_survives_a_restart() {
+        let store = Store::open_in_memory().unwrap();
+        store.remember_original(r"C:\Games\a.exe", 0.6).unwrap();
+        let mut knowledge =
+            Knowledge::load(&store, Catalog::default(), Vec::new(), Timing::default()).unwrap();
+        assert_eq!(
+            knowledge.ceiling(r"C:\Games\a.exe", Some(0.3)),
+            Ceiling::new(0.6)
+        );
+        assert_eq!(knowledge.ceiling(r"C:\Games\b.exe", None), Ceiling::FULL);
     }
 
     #[test]

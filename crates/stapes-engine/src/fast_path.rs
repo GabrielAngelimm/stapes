@@ -11,6 +11,7 @@ use std::time::Instant;
 use stapes_audio_win::{AudioSession, executable_path};
 use stapes_core::{Effect, Session};
 
+use crate::ceiling::Ceiling;
 use crate::events::{EngineEvent, Opened};
 use crate::knowledge::Knowledge;
 
@@ -40,6 +41,7 @@ pub(crate) fn on_session(
     }
 
     let original = audio.amplitude().ok();
+    let ceiling: Ceiling = knowledge.ceiling(&executable, original);
     let (session, effects) = Session::start(
         knowledge.next_session_id(),
         identity.game.clone(),
@@ -55,7 +57,7 @@ pub(crate) fn on_session(
     for effect in effects {
         match effect {
             Effect::SetGain(gain) => {
-                if let Err(error) = audio.set_gain(gain) {
+                if let Err(error) = ceiling.apply(&audio, gain) {
                     tracing::warn!(%error, "could not apply the first gain");
                 }
             }
@@ -70,6 +72,7 @@ pub(crate) fn on_session(
         identity,
         executable,
         original,
+        ceiling,
         pending,
         latency,
         fresh,

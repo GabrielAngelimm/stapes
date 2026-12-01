@@ -16,6 +16,7 @@ use stapes_ipc::{MeterFrame, PROTOCOL_VERSION, RecentGame, SessionView, Snapshot
 use stapes_store::Store;
 use stapes_win::tray::{Tray, TrayEvent, TrayState};
 
+use crate::ceiling::Ceiling;
 use crate::events::{EngineEvent, Opened};
 use crate::ipc::UiOutbox;
 use crate::knowledge::{GameIdentity, Knowledge};
@@ -41,6 +42,8 @@ struct Tracked {
     session: Session,
     identity: GameIdentity,
     executable: String,
+    /// The player's own mixer volume; Stapes' gain applies under it.
+    ceiling: Ceiling,
     measurement: Option<Measurement>,
 }
 
@@ -143,6 +146,7 @@ impl Orchestrator {
             identity,
             executable,
             original,
+            ceiling,
             pending,
             latency,
             fresh,
@@ -166,6 +170,7 @@ impl Orchestrator {
             session,
             identity,
             executable,
+            ceiling,
             measurement: None,
         };
         for effect in pending {
@@ -303,7 +308,7 @@ impl Orchestrator {
     fn execute(&self, tracked: &mut Tracked, effect: Effect) {
         match effect {
             Effect::SetGain(gain) => {
-                if let Err(error) = tracked.audio.set_gain(gain) {
+                if let Err(error) = tracked.ceiling.apply(&tracked.audio, gain) {
                     tracing::warn!(game = %tracked.identity.title, %error, "could not set the gain");
                 } else {
                     tracing::debug!(game = %tracked.identity.title, %gain, "gain set");
@@ -314,7 +319,8 @@ impl Orchestrator {
                 tracked.measurement = Some(Measurement::start(
                     tracked.session.id(),
                     tracked.audio.process_id(),
-                    tracked.session.gain(),
+                    // Capture hears the game under the player's mixer volume as well.
+                    tracked.session.gain() + tracked.ceiling.decibels(),
                     tracked.session.timing().measure_for,
                     self.events.clone(),
                 ));

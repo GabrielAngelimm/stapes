@@ -19,6 +19,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
+mod ceiling;
 mod events;
 mod fast_path;
 mod ipc;
