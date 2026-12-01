@@ -40,7 +40,7 @@ Pronto quando:
 
 - [ ] As telas batem com o design system nos dois temas. _Tema escuro conferido no app nativo em 2026-11-30; falta o claro._
 - [ ] O painel abre dentro do orçamento. _2026-11-30: 30 ms aquecido e 98,8 MB com a WebView2, mas a primeira abertura ficou entre 401 e 477 ms, no limite dos 450 ms ([medições](architecture/performance-budget.md#medido))._
-- [ ] O aviso aparece quando um jogo abre em janela e não aparece por cima de jogo em tela cheia. _Implementado com o estado de notificação do Windows. No teste com o For Honor a janela do aviso abriu em branco (o build carregava o servidor de desenvolvimento); corrigido, falta repetir com um jogo._
+- [ ] O aviso aparece quando um jogo abre em janela e não aparece por cima de jogo em tela cheia. _Implementado com o estado de notificação do Windows. No teste com o For Honor a janela do aviso abriu em branco (o build carregava o servidor de desenvolvimento); corrigido. Com o R6 em tela cheia, 2026-12-01, o aviso não apareceu, como deve ser, mas o motor ainda não registrava o motivo. Falta ver o aviso com um jogo em janela e o motivo no log com um em tela cheia._
 
 Também feito nesta fase: ícone com três estados, instância única do motor e da interface, abrir com o Windows, log em arquivo com rotação, troca de saída de áudio sem reiniciar o motor, e aviso no painel quando nenhum jogo da Steam é encontrado.
 

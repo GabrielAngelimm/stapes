@@ -198,7 +198,7 @@ impl Orchestrator {
     /// Shows the launch notice, unless a full-screen game or Focus Assist means "do not disturb".
     fn show_notice(&mut self, view: SessionView) {
         if stapes_win::notifications::player_is_busy() {
-            tracing::debug!(game = %view.title, "player is busy; skipping the launch notice");
+            tracing::info!(game = %view.title, "player is busy (full screen or do not disturb); skipping the launch notice");
             return;
         }
         if self.ui.connected() {
@@ -223,7 +223,7 @@ impl Orchestrator {
             }
             Ok(None) => {
                 tracked.measurement = None;
-                tracing::info!(game = %tracked.identity.title, "no sound while measuring; staying behind the blind shield");
+                tracing::info!(game = %tracked.identity.title, "not enough sound while measuring; staying behind the blind shield");
             }
             Err(error) => {
                 tracked.measurement = None;

@@ -87,7 +87,20 @@ Primeira abertura do jogo com o Stapes. O Ubisoft Connect abre antes e não é t
 
 O For Honor é mais baixo que a referência: chegar a −21 LUFS pediria +6 dB, e o Stapes nunca passa do volume original do jogo. Ele ficou em 0 dB, e o jogador ouviu o volume normal. Com o DAC FiiO ligado desde o começo, o motor viu uma saída de áudio (`devices=1`); a troca de saída com o motor já rodando segue sem teste.
 
-Placar da pergunta 1: **3 de 3 jogos protegidos** (R6 com o probe, RE5 e For Honor com o motor). Faltam 7 jogos para fechar o critério.
+#### Rainbow Six Siege (2026-12-01), de novo, agora com o motor
+
+O R6 não roda da pasta da Steam: o executável é copiado para `%LOCALAPPDATA%\Ubisoft\r6s\multiexe\RainbowSix.exe`. Na primeira tentativa com o motor o jogo passou sem proteção, porque o catálogo só reconhecia jogos pela pasta. O catálogo agora também reconhece o nome do executável, quando só um jogo instalado tem esse nome e o nome não é genérico (instaladores, desinstaladores, anti-cheat). Na instalação de teste, 17 nomes entraram no índice, lidos em 42 ms.
+
+| Momento | Evento |
+| --- | --- |
+| 03:01:39,995 | Sessão de `RainbowSix.exe`, rodando de `multiexe`, reconhecida pelo nome; escudo cego (−12 dB) aplicado em 0,39 ms |
+| 03:02:13 | Medido em −50,5 LUFS |
+
+A leitura de −50,5 LUFS não é o jogo: os 20 s medidos caíram na tela de carregamento, quase em silêncio. Com essa leitura o Stapes deixou o jogo no volume original e salvou um perfil errado, que nas próximas aberturas tiraria o escudo. A medição passou a contar só os momentos em que o jogo soa acima de −45 LUFS, e desiste depois de 15 janelas sem som suficiente. O perfil errado foi apagado.
+
+O aviso de abertura não apareceu: o R6 abriu em tela cheia, e é isso que se espera. O motor ainda não registrava o motivo; agora registra.
+
+Placar da pergunta 1: **3 de 3 jogos protegidos** (R6 com o probe e com o motor, RE5 e For Honor com o motor). Faltam 7 jogos para fechar o critério.
 
 ### Pergunta 3: anti-cheat
 
