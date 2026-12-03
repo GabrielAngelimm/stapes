@@ -197,7 +197,7 @@ pub struct RecentGame {
     pub game: GameKey,
     /// The game's display name.
     pub title: String,
-    /// The gain it had the last time it played, in dB.
+    /// The gain it opens with next time, under the current settings, in dB.
     pub gain_db: f32,
     /// Where its profile came from.
     pub source: ProfileSourceView,

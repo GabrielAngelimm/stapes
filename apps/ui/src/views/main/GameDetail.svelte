@@ -30,7 +30,6 @@
   }
   let { game, session, referenceLufs, blindShieldDb, marginDb, send, onclose }: Props = $props();
 
-
   /** Depois de "Medir de novo", até a próxima sessão: a ação foi feita e o texto diz o que vem. */
   let remeasureAsked = $state(false);
   $effect(() => {
@@ -44,6 +43,9 @@
   const cut = $derived(gain !== null && Math.round(gain * 10) < 0);
   const below = $derived(!session && isBelowReference(game, referenceLufs));
   const near = $derived(!session && isNearReference(game, referenceLufs));
+  const adjustment = $derived(session?.adjustmentDb ?? game.adjustmentDb);
+  /** Só o ajuste fino corta este jogo: sem ele, o Stapes o deixaria como está. */
+  const cutByPlayer = $derived(cut && loudness !== null && loudness <= referenceLufs + marginDb);
   const fromHere = $derived(game.source.kind === "measured" || game.source.kind === "adjusted");
 
   const when = $derived(
@@ -69,6 +71,8 @@
       return "Este jogo já toca abaixo da sua referência. O Stapes nunca aumenta o volume de um jogo, então ele fica do jeito que você deixou.";
     if (near)
       return `Este jogo toca um pouco acima da sua referência, mas menos de ${marginDb} dB. No modo contra susto, ele fica do jeito que você deixou.`;
+    if (cutByPlayer)
+      return `Sem o ajuste fino, o Stapes não cortaria este jogo. O seu ajuste tira ${formatGain(Math.abs(adjustment)).replace("+", "")} do volume que você deixou no Windows.`;
     if (cut && marginDb > 0)
       return `O jogo abre perto de ${formatLufs(loudness)}, bem acima da sua referência de ${formatLufs(referenceLufs)}. O Stapes tira o que passa de ${marginDb} dB acima dela, e nunca sobe acima do volume que você deixou no Windows.`;
     if (cut)
@@ -126,7 +130,7 @@
         <span class="caption muted">Só abaixa. Fica salvo para este jogo.</span>
       </span>
       <FineTune
-        value={session?.adjustmentDb ?? game.adjustmentDb}
+        value={adjustment}
         label={`Ajuste fino de ${game.title}`}
         {canRaise}
         onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}

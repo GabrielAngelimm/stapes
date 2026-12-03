@@ -3,8 +3,11 @@
   Ordem fixa: cabeçalho com estado, "Agora", "Recentes", rodapé com a referência.
 -->
 <script lang="ts">
+  import { invoke, isTauri } from "@tauri-apps/api/core";
+
   import FineTune from "../lib/components/FineTune.svelte";
   import GameRow from "../lib/components/GameRow.svelte";
+  import Icon from "../lib/components/Icon.svelte";
   import Cover from "../lib/components/Cover.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
   import Mark from "../lib/components/Mark.svelte";
@@ -42,6 +45,8 @@
   const now = $derived(snapshot?.sessions[0] ?? null);
   const status = $derived(now ? describeState(now.state) : { text: "Em espera", tone: "idle" as const });
   const plate = $derived(status.tone === "on" ? "muff" : status.tone === "idle" && snapshot?.pausedUntilMs ? "dim" : "ink");
+  // O painel se esconde sozinho quando a janela principal recebe o foco.
+  const openMain = () => isTauri() && void invoke("open_main");
   const liveMeter = $derived(meter && now && meter.session === now.id ? meter : null);
 </script>
 
@@ -85,6 +90,7 @@
           <FineTune
             value={now.adjustmentDb}
             label={`Ajuste fino de ${now.title}`}
+            canRaise={Math.round(now.gainDb * 10) < 0}
             onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
           />
         {/if}
@@ -120,6 +126,7 @@
 
   <footer class="st-flyout__foot">
     <span class="caption muted">Referência <span class="readout ref">{formatLufs(snapshot?.referenceLufs ?? -21)}</span></span>
+    <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={openMain}><Icon name="open" />Abrir o Stapes</button>
   </footer>
 </div>
 

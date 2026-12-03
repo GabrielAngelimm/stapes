@@ -656,15 +656,21 @@ impl Orchestrator {
             .into_iter()
             .filter(|seen| !open.iter().any(|t| t.session.game() == &seen.game))
             .take(RECENT_GAMES)
-            .map(|seen| RecentGame {
-                source: view::source(
-                    knowledge.adjustment(&seen.game),
-                    knowledge.profile(&seen.game),
-                ),
-                game: stapes_ipc::GameKey(seen.game.to_string()),
-                title: seen.title,
-                gain_db: seen.gain.get(),
-                last_seen_ms: seen.last_seen_ms,
+            .map(|seen| {
+                let adjustment = knowledge.adjustment(&seen.game);
+                let profile = knowledge.profile(&seen.game);
+                let policy = knowledge.policy();
+                // What it opens with next time, under today's settings, as in the library.
+                let gain = profile.map_or(policy.blind_shield(), |p| {
+                    policy.gain_for(p.loudness, adjustment)
+                });
+                RecentGame {
+                    source: view::source(adjustment, profile),
+                    game: stapes_ipc::GameKey(seen.game.to_string()),
+                    title: seen.title,
+                    gain_db: gain.get(),
+                    last_seen_ms: seen.last_seen_ms,
+                }
             })
             .collect();
         let reference_lufs = knowledge.policy().reference().get().get();

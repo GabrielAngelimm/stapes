@@ -174,10 +174,14 @@ impl GainPolicy {
     ///
     /// The Windows mixer can only attenuate, so the result never exceeds
     /// 0 dB: a game quieter than that is left untouched.
+    ///
+    /// The player's fine tuning counts from what the game would play at without it. Asking
+    /// for half a decibel less is always half a decibel less, even for a game Stapes does
+    /// not turn down on its own.
     #[must_use]
     pub fn gain_for(&self, loudness: Lufs, adjustment: Adjustment) -> Decibels {
-        let wanted = (self.reference.get() - loudness) + self.mode.margin() + adjustment.get();
-        wanted.clamp(self.floor, Decibels::ZERO)
+        let own = (self.reference.get() - loudness) + self.mode.margin();
+        (own.clamp(self.floor, Decibels::ZERO) + adjustment.get()).clamp(self.floor, Decibels::ZERO)
     }
 
     /// The safe gain applied to a game Stapes knows nothing about.
@@ -275,6 +279,15 @@ mod tests {
         let louder = Adjustment::new(Decibels::new(2.0));
         assert!(close(policy.gain_for(Lufs::new(-12.4), louder), -6.6));
         assert!(close(policy.gain_for(Lufs::new(-20.0), louder), 0.0));
+    }
+
+    #[test]
+    fn fine_tuning_lowers_a_game_that_needs_no_cut_from_the_first_step() {
+        let policy = GainPolicy::default().with_mode(Mode::AgainstJumpScares);
+        let quieter = Adjustment::new(Decibels::new(-0.5));
+        // Resident Evil 5, within the margin, and FOR HONOR, well below the reference.
+        assert!(close(policy.gain_for(Lufs::new(-20.1), quieter), -0.5));
+        assert!(close(policy.gain_for(Lufs::new(-27.0), quieter), -0.5));
     }
 
     #[test]

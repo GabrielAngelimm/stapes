@@ -58,7 +58,7 @@ export function describeSource(source: ProfileSource, short = false): string {
     case "adjusted":
       return "Seu ajuste";
     case "unknown":
-      return "Primeira vez · escudo cego";
+      return short ? "Ainda sem medição" : "Primeira vez · escudo cego";
   }
 }
 
