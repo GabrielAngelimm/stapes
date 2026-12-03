@@ -23,11 +23,11 @@ use stapes_ipc::SessionView;
 use stapes_store::Store;
 use stapes_win::tray::{Tray, TrayEvent, TrayState};
 
+use crate::artwork::Artwork;
 use crate::events::EngineEvent;
 use crate::ipc::UiOutbox;
 use crate::knowledge::Knowledge;
 use crate::measure::LiveMeter;
-use crate::steam::Covers;
 use crate::tracked::Tracked;
 
 /// How often the gain moves while a game glides to its volume.
@@ -94,8 +94,7 @@ pub(crate) struct Orchestrator {
     watching: Watching,
     live_meter: Option<(SessionId, LiveMeter)>,
     pending_notice: Option<SessionView>,
-    /// Found the first time the main window asks for the library.
-    covers: Option<Covers>,
+    artwork: Artwork,
     tray: Option<Tray>,
     tray_state: Option<TrayState>,
 }
@@ -122,7 +121,7 @@ impl Orchestrator {
             watching: Watching::default(),
             live_meter: None,
             pending_notice: None,
-            covers: None,
+            artwork: Artwork::find(),
             tray,
             tray_state: None,
         }

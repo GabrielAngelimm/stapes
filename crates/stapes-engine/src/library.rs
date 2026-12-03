@@ -4,10 +4,9 @@
 //! costs nothing while the player games.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 
-use stapes_core::{GameId, SteamAppId};
-use stapes_ipc::{GameKey, Library, LibraryGame};
+use stapes_core::GameId;
+use stapes_ipc::{GameArt, GameKey, Library, LibraryGame};
 use stapes_steam::CatalogEntry;
 use stapes_store::SeenGame;
 
@@ -17,33 +16,24 @@ use crate::view;
 /// Builds the library from the installed Steam games and the games Stapes has seen.
 ///
 /// Installed games come first in the list, then games seen before that are no longer
-/// installed (or that the player added by executable). `cover` finds a game's art.
+/// installed (or that the player added by executable). `art` finds a game's images.
 pub(crate) fn build(
     installed: &[CatalogEntry],
     seen: &[SeenGame],
     knowledge: &Knowledge,
-    cover: impl Fn(SteamAppId) -> Option<PathBuf>,
+    art: impl Fn(&GameId) -> GameArt,
 ) -> Library {
     let mut listed: HashSet<GameId> = HashSet::new();
     let mut games = Vec::with_capacity(installed.len());
     for entry in installed {
         let game = GameId::Steam(entry.app_id);
         let last_seen = seen.iter().find(|s| s.game == game);
-        games.push(row(
-            &game,
-            &entry.name,
-            last_seen,
-            knowledge,
-            cover(entry.app_id),
-        ));
+        games.push(row(&game, &entry.name, last_seen, knowledge, art(&game)));
         listed.insert(game);
     }
     for game in seen {
         if listed.insert(game.game.clone()) {
-            let art = match game.game {
-                GameId::Steam(app_id) => cover(app_id),
-                GameId::Executable(_) => None,
-            };
+            let art = art(&game.game);
             games.push(row(&game.game, &game.title, Some(game), knowledge, art));
         }
     }
@@ -55,7 +45,7 @@ fn row(
     title: &str,
     seen: Option<&SeenGame>,
     knowledge: &Knowledge,
-    cover: Option<PathBuf>,
+    art: GameArt,
 ) -> LibraryGame {
     let profile = knowledge.profile(game);
     let adjustment = knowledge.adjustment(game);
@@ -64,17 +54,19 @@ fn row(
         title: title.to_owned(),
         ignored: knowledge.is_ignored(game),
         loudness_lufs: profile.map(|p| p.loudness.get()),
-        gain_db: profile.map(|p| knowledge.policy().gain_for(p.loudness, adjustment).get()),
+        gain_db: view::known_gain(game, knowledge),
         adjustment_db: adjustment.get().get(),
         source: view::source(adjustment, profile),
         last_seen_ms: seen.map(|s| s.last_seen_ms),
-        cover: cover.map(|path| path.to_string_lossy().into_owned()),
+        art,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use stapes_core::{LoudnessProfile, Lufs, Timing};
+    use std::path::PathBuf;
+
+    use stapes_core::{LoudnessProfile, Lufs, SteamAppId, Timing};
     use stapes_ipc::ProfileSourceView;
     use stapes_steam::Catalog;
     use stapes_store::Store;
@@ -108,7 +100,7 @@ mod tests {
             &[entry(730, "Counter-Strike 2")],
             &[],
             &knowledge(&store),
-            |_| None,
+            |_| GameArt::default(),
         );
         let game = &library.games[0];
         assert_eq!(game.game, GameKey("steam:730".into()));
@@ -127,13 +119,16 @@ mod tests {
             &[entry(359_550, "Rainbow Six Siege")],
             &[seen(game, "Rainbow Six Siege", 42)],
             &knowledge,
-            |id| Some(PathBuf::from(format!(r"C:\covers\{}.jpg", id.get()))),
+            |game| GameArt {
+                cover: Some(format!("{game}.jpg")),
+                banner: None,
+            },
         );
         let row = &library.games[0];
         // Against jump scares, a game at −9 LUFS (12 dB above −21) is cut to 4 dB above.
         assert!((row.gain_db.unwrap() - -8.0).abs() < 1e-4);
         assert_eq!(row.last_seen_ms, Some(42));
-        assert_eq!(row.cover.as_deref(), Some(r"C:\covers\359550.jpg"));
+        assert_eq!(row.art.cover.as_deref(), Some("steam:359550.jpg"));
     }
 
     #[test]
@@ -142,7 +137,9 @@ mod tests {
         let game = GameId::Steam(SteamAppId::new(304_390));
         let mut knowledge = knowledge(&store);
         knowledge.record_measured(&game, LoudnessProfile::measured(Lufs::new(-27.0)));
-        let library = build(&[entry(304_390, "FOR HONOR")], &[], &knowledge, |_| None);
+        let library = build(&[entry(304_390, "FOR HONOR")], &[], &knowledge, |_| {
+            GameArt::default()
+        });
         assert_eq!(library.games[0].gain_db, Some(0.0));
     }
 
@@ -158,7 +155,7 @@ mod tests {
                 seen(removed, "Resident Evil 5", 1),
             ],
             &knowledge(&store),
-            |_| None,
+            |_| GameArt::default(),
         );
         let titles: Vec<&str> = library.games.iter().map(|g| g.title.as_str()).collect();
         assert_eq!(titles, ["Counter-Strike 2", "Resident Evil 5"]);

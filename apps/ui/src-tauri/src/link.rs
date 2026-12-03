@@ -185,8 +185,12 @@ pub(crate) fn follow_engine(app: AppHandle) {
 
 /// Delivers one line from the engine, creating the window it is for if needed.
 fn route(app: &AppHandle, line: String) {
+    let message = stapes_ipc::decode::<ToUi>(&line);
+    if let Ok(message) = &message {
+        windows::allow_art(app, message);
+    }
     // An event only fails to go out while the app is closing.
-    let _ = match stapes_ipc::decode::<ToUi>(&line) {
+    let _ = match message {
         Ok(ToUi::ShowPanel) => {
             windows::show_panel(app);
             Ok(())
@@ -195,10 +199,7 @@ fn route(app: &AppHandle, line: String) {
             windows::show_main(app);
             Ok(())
         }
-        Ok(ToUi::Library(library)) => {
-            windows::allow_covers(app, &library);
-            app.emit_to(MAIN, "engine", line)
-        }
+        Ok(ToUi::Library(_)) => app.emit_to(MAIN, "engine", line),
         Ok(ToUi::GameOpened(_)) => {
             if let Ok(mut latest) = app.state::<EngineLink>().latest_notice.lock() {
                 *latest = Some(line.clone());

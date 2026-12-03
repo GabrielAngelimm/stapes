@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a message changes in a way an older peer cannot read.
-pub const PROTOCOL_VERSION: u16 = 2;
+pub const PROTOCOL_VERSION: u16 = 3;
 
 /// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
 ///
@@ -192,12 +192,22 @@ pub struct RecentGame {
     pub game: GameKey,
     /// The game's display name.
     pub title: String,
-    /// The gain it opens with next time, under the current settings, in dB.
-    pub gain_db: f32,
-    /// Where its profile came from.
-    pub source: ProfileSourceView,
+    /// The gain Stapes plays the game at, in dB, once its loudness is known.
+    pub gain_db: Option<f32>,
     /// When it was last seen, in Unix milliseconds.
     pub last_seen_ms: u64,
+    /// The game's images.
+    pub art: GameArt,
+}
+
+/// Local images of a game's Steam library art, for those Steam has cached.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameArt {
+    /// The portrait cover.
+    pub cover: Option<String>,
+    /// The wide image with the game's logo.
+    pub banner: Option<String>,
 }
 
 /// Every game Stapes knows: the installed Steam games and any other game it managed.
@@ -228,8 +238,8 @@ pub struct LibraryGame {
     pub source: ProfileSourceView,
     /// When Stapes last saw the game play, in Unix milliseconds. `None`: never opened.
     pub last_seen_ms: Option<u64>,
-    /// A local image of the game's Steam library art, if Steam has one cached.
-    pub cover: Option<String>,
+    /// The game's images.
+    pub art: GameArt,
 }
 
 /// One session, ready to display.
@@ -252,6 +262,8 @@ pub struct SessionView {
     pub loudness_lufs: Option<f32>,
     /// Where the profile came from.
     pub source: ProfileSourceView,
+    /// The game's images.
+    pub art: GameArt,
 }
 
 /// What Stapes is doing with a session.
@@ -353,6 +365,7 @@ mod tests {
             adjustment_db: 0.0,
             loudness_lufs: None,
             source: ProfileSourceView::Unknown,
+            art: GameArt::default(),
         });
         let line = encode(&message).unwrap();
         assert!(line.ends_with('\n'));
@@ -384,7 +397,12 @@ mod tests {
                 adjustment_db: 0.0,
                 source: ProfileSourceView::Measured,
                 last_seen_ms: None,
-                cover: Some(r"C:\Steam\appcache\librarycache\304390\library_600x900.jpg".into()),
+                art: GameArt {
+                    cover: Some(
+                        r"C:\Steam\appcache\librarycache\304390\library_600x900.jpg".into(),
+                    ),
+                    banner: None,
+                },
             }],
         });
         let line = encode(&message).unwrap();

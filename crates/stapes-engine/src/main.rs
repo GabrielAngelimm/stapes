@@ -19,6 +19,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod args;
+mod artwork;
 mod autostart;
 mod ceiling;
 mod events;

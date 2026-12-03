@@ -10,7 +10,6 @@ use stapes_win::tray::TrayState;
 use super::{Orchestrator, Watching};
 use crate::knowledge::Knowledge;
 use crate::measure::LiveMeter;
-use crate::steam::Covers;
 use crate::tracked::Tracked;
 use crate::{autostart, library, settings, shell, view};
 
@@ -196,14 +195,14 @@ impl Orchestrator {
             .iter()
             .filter(|seen| !is_open(&seen.game))
             .take(RECENT_GAMES)
-            .map(|seen| view::recent(seen, knowledge))
+            .map(|seen| view::recent(seen, knowledge, self.artwork.of(&seen.game)))
             .collect();
         Snapshot {
             reference_lufs: knowledge.policy().reference().get().get(),
             paused_until_ms: None,
             sessions: open
                 .iter()
-                .map(|tracked| session_view(tracked, knowledge))
+                .map(|tracked| self.session_view(tracked, knowledge))
                 .collect(),
             recent,
             steam_games: u32::try_from(knowledge.installed().len()).unwrap_or(u32::MAX),
@@ -213,7 +212,20 @@ impl Orchestrator {
 
     fn view_of(&self, id: SessionId) -> Option<SessionView> {
         let knowledge = self.knowledge.lock().ok()?;
-        Some(session_view(self.tracked.get(&id)?, &knowledge))
+        Some(self.session_view(self.tracked.get(&id)?, &knowledge))
+    }
+
+    /// An open game as the interface draws it.
+    fn session_view(&self, tracked: &Tracked, knowledge: &Knowledge) -> SessionView {
+        let game = tracked.session.game();
+        view::session(
+            &tracked.session,
+            &tracked.identity.title,
+            knowledge.adjustment(game),
+            knowledge.profile(game),
+            tracked.heard,
+            self.artwork.of(game),
+        )
     }
 
     /// Sends the library to the main window, if it is watching.
@@ -221,7 +233,6 @@ impl Orchestrator {
         if !self.watching.library || !self.ui.connected() {
             return;
         }
-        let covers = self.covers.get_or_insert_with(Covers::find);
         let seen = self.store.recent(usize::MAX).unwrap_or_else(|error| {
             tracing::warn!(%error, "could not read the games seen; the library lists installed games only");
             Vec::new()
@@ -230,8 +241,8 @@ impl Orchestrator {
             return;
         };
         let started = Instant::now();
-        let library = library::build(knowledge.installed(), &seen, &knowledge, |app_id| {
-            covers.of(app_id)
+        let library = library::build(knowledge.installed(), &seen, &knowledge, |game| {
+            self.artwork.of(game)
         });
         drop(knowledge);
         tracing::debug!(
@@ -255,18 +266,6 @@ impl Orchestrator {
             self.tray_state = Some(state);
         }
     }
-}
-
-/// An open game as the interface draws it.
-fn session_view(tracked: &Tracked, knowledge: &Knowledge) -> SessionView {
-    let game = tracked.session.game();
-    view::session(
-        &tracked.session,
-        &tracked.identity.title,
-        knowledge.adjustment(game),
-        knowledge.profile(game),
-        tracked.heard,
-    )
 }
 
 /// Runs a command on the game it names, or logs a key that names none.

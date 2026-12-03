@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
 
-use stapes_ipc::Library;
+use stapes_ipc::{GameArt, ToUi};
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
     WebviewWindowBuilder,
@@ -24,8 +24,8 @@ pub(crate) const MAIN: &str = "main";
 const EDGE_GAP: f64 = 12.0;
 /// Width of the panel and the notice, as in the design system.
 const WINDOW_WIDTH: f64 = 360.0;
-/// The only kinds of file the library's covers may be.
-const COVER_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
+/// The only kinds of file a game's images may be.
+const ART_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
 
 /// Held while a window is being created, so two requests for the same window (a double
 /// click on the tray icon, two games opening at once) cannot build it twice.
@@ -145,25 +145,39 @@ fn fit_to_screen(window: &WebviewWindow) {
     }
 }
 
-/// Lets the main window load each game's cover from Steam's cache: only the image files the
+/// Lets the windows load the images a message brings from Steam's cache: only the files the
 /// engine listed, never their folders.
-pub(crate) fn allow_covers(app: &AppHandle, library: &Library) {
+pub(crate) fn allow_art(app: &AppHandle, message: &ToUi) {
     let scope = app.asset_protocol_scope();
-    for cover in library
-        .games
-        .iter()
-        .filter_map(|game| game.cover.as_deref())
+    for path in art_in(message)
+        .into_iter()
+        .flat_map(|art| [&art.cover, &art.banner])
+        .flatten()
         .map(Path::new)
-        .filter(|path| is_cover(path))
+        .filter(|path| is_art(path))
     {
-        let _ = scope.allow_file(cover);
+        let _ = scope.allow_file(path);
     }
 }
 
-fn is_cover(path: &Path) -> bool {
+/// The images of every game in a message.
+fn art_in(message: &ToUi) -> Vec<&GameArt> {
+    match message {
+        ToUi::Snapshot(snapshot) => {
+            let open = snapshot.sessions.iter().map(|session| &session.art);
+            open.chain(snapshot.recent.iter().map(|game| &game.art))
+                .collect()
+        }
+        ToUi::GameOpened(session) => vec![&session.art],
+        ToUi::Library(library) => library.games.iter().map(|game| &game.art).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn is_art(path: &Path) -> bool {
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     path.is_absolute()
-        && COVER_EXTENSIONS
+        && ART_EXTENSIONS
             .iter()
             .any(|allowed| extension.eq_ignore_ascii_case(allowed))
 }
@@ -185,11 +199,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_absolute_image_files_are_covers() {
-        assert!(is_cover(Path::new(
-            r"C:\Steam\appcache\librarycache\730.JPG"
-        )));
-        assert!(!is_cover(Path::new(r"librarycache\730.jpg")));
-        assert!(!is_cover(Path::new(r"C:\Windows\System32\config\SAM")));
+    fn only_absolute_image_files_are_art() {
+        assert!(is_art(Path::new(r"C:\Steam\appcache\librarycache\730.JPG")));
+        assert!(!is_art(Path::new(r"librarycache\730.jpg")));
+        assert!(!is_art(Path::new(r"C:\Windows\System32\config\SAM")));
     }
 }

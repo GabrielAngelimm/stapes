@@ -2,8 +2,8 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use stapes_core::{Adjustment, LoudnessProfile, Phase, ProfileSource, Session};
-use stapes_ipc::{GameKey, ProfileSourceView, RecentGame, SessionState, SessionView};
+use stapes_core::{Adjustment, GameId, LoudnessProfile, Phase, ProfileSource, Session};
+use stapes_ipc::{GameArt, GameKey, ProfileSourceView, RecentGame, SessionState, SessionView};
 use stapes_store::SeenGame;
 
 use crate::knowledge::Knowledge;
@@ -32,6 +32,16 @@ pub(crate) fn source(
     }
 }
 
+/// The gain Stapes plays a game at, in dB. A game it never measured has none: what it gets is
+/// the blind shield, only until the measurement is done.
+pub(crate) fn known_gain(game: &GameId, knowledge: &Knowledge) -> Option<f32> {
+    let loudness = knowledge.profile(game)?.loudness;
+    let gain = knowledge
+        .policy()
+        .gain_for(loudness, knowledge.adjustment(game));
+    Some(gain.get())
+}
+
 fn whole_seconds(duration: Duration) -> u32 {
     u32::try_from(duration.as_secs()).unwrap_or(u32::MAX)
 }
@@ -44,6 +54,7 @@ pub(crate) fn session(
     adjustment: Adjustment,
     profile: Option<LoudnessProfile>,
     heard: Duration,
+    art: GameArt,
 ) -> SessionView {
     let state = match session.phase() {
         Phase::Measuring => SessionState::Measuring {
@@ -62,23 +73,18 @@ pub(crate) fn session(
         adjustment_db: adjustment.get().get(),
         loudness_lufs: session.loudness().map(stapes_core::Lufs::get),
         source: source(adjustment, profile),
+        art,
     }
 }
 
-/// One game seen before that is not open now, with the gain it opens with next time.
-pub(crate) fn recent(seen: &SeenGame, knowledge: &Knowledge) -> RecentGame {
-    let adjustment = knowledge.adjustment(&seen.game);
-    let profile = knowledge.profile(&seen.game);
-    let policy = knowledge.policy();
-    let gain = profile.map_or(policy.blind_shield(), |profile| {
-        policy.gain_for(profile.loudness, adjustment)
-    });
+/// One game seen before that is not open now.
+pub(crate) fn recent(seen: &SeenGame, knowledge: &Knowledge, art: GameArt) -> RecentGame {
     RecentGame {
         game: GameKey(seen.game.to_string()),
         title: seen.title.clone(),
-        gain_db: gain.get(),
-        source: source(adjustment, profile),
+        gain_db: known_gain(&seen.game, knowledge),
         last_seen_ms: seen.last_seen_ms,
+        art,
     }
 }
 
@@ -109,6 +115,7 @@ mod tests {
             Adjustment::NONE,
             Some(profile),
             Duration::ZERO,
+            GameArt::default(),
         );
         assert_eq!(view.state, SessionState::Protecting);
         assert_eq!(
@@ -126,6 +133,7 @@ mod tests {
             Adjustment::NONE,
             None,
             Duration::from_millis(14_300),
+            GameArt::default(),
         );
         assert_eq!(
             view.state,
