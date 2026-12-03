@@ -1,26 +1,23 @@
-<!-- Uma linha por jogo: capa, nome, origem do perfil e o ganho aplicado. -->
+<!-- Uma linha por jogo: capa, nome, quando foi aberto e o ganho em que o Stapes o toca. -->
 <script lang="ts">
-  import { formatGain } from "../format";
+  import { describeWhen, formatGain, startLine } from "../format";
   import { isCut } from "../levels";
+  import type { RecentGame } from "../protocol";
   import Cover from "./Cover.svelte";
 
-  interface Props {
-    game: string;
-    title: string;
-    meta: string;
-    gainDb: number;
-  }
-  let { game, title, meta, gainDb }: Props = $props();
-  const cut = $derived(isCut(gainDb));
+  let { game }: { game: RecentGame } = $props();
+
+  const cut = $derived(isCut(game.gainDb));
+  const when = $derived(startLine(describeWhen(game.lastSeenMs, Date.now())));
 </script>
 
 <div class="st-row">
-  <Cover {game} {title} />
+  <Cover game={game.game} title={game.title} art={game.art} />
   <div class="text">
-    <div class="st-row__name">{title}</div>
-    <div class="st-row__meta">{meta}</div>
+    <div class="st-row__name">{game.title}</div>
+    <div class="st-row__meta">{game.gainDb === null ? `${when}, ainda sem medição` : when}</div>
   </div>
-  <div class="st-row__gain" class:gain={cut} class:muted={!cut}>{formatGain(gainDb)}</div>
+  <div class="st-row__gain" class:gain={cut} class:muted={!cut}>{game.gainDb === null ? "—" : formatGain(game.gainDb)}</div>
 </div>
 
 <style>

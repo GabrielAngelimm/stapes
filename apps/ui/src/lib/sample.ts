@@ -1,11 +1,30 @@
-// Dados de exemplo para desenvolver a interface no navegador, sem o motor.
-// Nunca são mostrados no app de verdade: lá, tudo vem do motor pelo IPC.
+// Um motor de mentira, para desenvolver a interface no navegador. O app de verdade nunca
+// carrega este arquivo: lá, tudo vem do motor pelo IPC.
+//
+// `?cena=` escolhe a situação: `tocando` (a padrão), `medindo`, `parado` ou `sem-steam`.
 
-import type { Library, LibraryGame, MeterFrame, Settings, Snapshot } from "./protocol";
+import type { EngineHandlers, EngineLink, WatchSubject } from "./engine";
+import { ADJUSTMENT, clampTo } from "./levels";
+import type {
+  GameArt,
+  GameKey,
+  Library,
+  LibraryGame,
+  MeterFrame,
+  ProfileSource,
+  SessionView,
+  Settings,
+  Snapshot,
+  ToEngine,
+} from "./protocol";
 
-const hour = 60 * 60 * 1000;
+type Scene = "tocando" | "medindo" | "parado" | "sem-steam";
 
-const settings: Settings = {
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const NEEDED_SECONDS = 20;
+
+const DEFAULT_SETTINGS: Settings = {
   mode: "againstJumpScares",
   jumpScareMarginDb: 4,
   blindShieldDb: -12,
@@ -13,68 +32,207 @@ const settings: Settings = {
   startWithWindows: true,
 };
 
-/** Com `?sem-steam` na URL, simula um PC sem a Steam: nenhum jogo aberto nem reconhecido. */
-export function sampleSnapshot(now: number, withoutSteam = false): Snapshot {
-  if (withoutSteam) return { referenceLufs: -21, pausedUntilMs: null, sessions: [], recent: [], steamGames: 0, settings };
-  return {
-    referenceLufs: -21,
-    pausedUntilMs: null,
-    sessions: [
-      {
-        id: 1,
-        game: "steam:359550",
-        title: "Tom Clancy's Rainbow Six Siege",
-        state: { kind: "protecting" },
-        gainDb: -8.6,
-        adjustmentDb: 0,
-        loudnessLufs: -12.4,
-        source: { kind: "community", measurements: 2418 },
-      },
-    ],
-    recent: [
-      { game: "steam:1422450", title: "Deadlock", gainDb: -5, source: { kind: "measured" }, lastSeenMs: now - 26 * hour },
-      { game: "steam:304390", title: "FOR HONOR", gainDb: -1.2, source: { kind: "adjusted" }, lastSeenMs: now - 3 * 24 * hour },
-      { game: "steam:2661300", title: "Grounded 2", gainDb: 0, source: { kind: "community", measurements: 312 }, lastSeenMs: now - 5 * 24 * hour },
-    ],
-    steamGames: 12,
-    settings,
-  };
+/** Um jogo de exemplo: só o que o motor de verdade teria medido ou ouvido do jogador. */
+interface SampleGame {
+  appId: number;
+  title: string;
+  loudnessLufs?: number;
+  measurements?: number;
+  adjustmentDb?: number;
+  lastSeen?: number;
+  ignored?: boolean;
 }
 
-/** A biblioteca de exemplo: os mesmos jogos do painel e alguns nunca abertos. */
-export function sampleLibrary(now: number, withoutSteam = false): Library {
-  if (withoutSteam) return { games: [] };
-  const day = 24 * hour;
-  const game = (overrides: Partial<LibraryGame> & Pick<LibraryGame, "game" | "title">): LibraryGame => ({
-    ignored: false,
-    loudnessLufs: null,
-    gainDb: null,
-    adjustmentDb: 0,
-    source: { kind: "unknown" },
-    lastSeenMs: null,
-    cover: null,
-    ...overrides,
-  });
-  return {
-    games: [
-      game({ game: "steam:359550", title: "Tom Clancy's Rainbow Six Siege", loudnessLufs: -12.4, gainDb: -8.6, source: { kind: "community", measurements: 2418 }, lastSeenMs: now }),
-      game({ game: "steam:1422450", title: "Deadlock", loudnessLufs: -16, gainDb: -5, source: { kind: "measured" }, lastSeenMs: now - 26 * hour }),
-      game({ game: "steam:304390", title: "FOR HONOR", loudnessLufs: -19.8, gainDb: -1.2, adjustmentDb: 0, source: { kind: "measured" }, lastSeenMs: now - 3 * day }),
-      game({ game: "steam:2661300", title: "Grounded 2", loudnessLufs: -24.5, gainDb: 0, source: { kind: "community", measurements: 312 }, lastSeenMs: now - 5 * day }),
-      game({ game: "steam:21690", title: "Resident Evil 5", lastSeenMs: now - 6 * day }),
-      game({ game: "steam:730", title: "Counter-Strike 2" }),
-      game({ game: "steam:1245620", title: "ELDEN RING" }),
-      game({ game: "steam:553850", title: "HELLDIVERS™ 2" }),
-      game({ game: "steam:1145350", title: "Hades II" }),
-      game({ game: "steam:1326470", title: "Sons Of The Forest" }),
-      game({ game: "steam:815370", title: "Green Hell" }),
-      game({ game: "steam:1812620", title: "DSX", ignored: true, lastSeenMs: now - 2 * day }),
-    ],
-  };
-}
+const GAMES: SampleGame[] = [
+  { appId: 359550, title: "Tom Clancy's Rainbow Six Siege", loudnessLufs: -9, lastSeen: 2 * HOUR_MS },
+  { appId: 1091500, title: "Cyberpunk 2077", loudnessLufs: -13.2, lastSeen: 26 * HOUR_MS },
+  { appId: 304390, title: "FOR HONOR", loudnessLufs: -19.8, adjustmentDb: -1.5, lastSeen: 3 * DAY_MS },
+  { appId: 21690, title: "Resident Evil 5", lastSeen: 5 * DAY_MS },
+  { appId: 815370, title: "Green Hell", loudnessLufs: -24.5, measurements: 312, lastSeen: 6 * DAY_MS },
+  { appId: 730, title: "Counter-Strike 2" },
+  { appId: 1245620, title: "ELDEN RING" },
+  { appId: 553850, title: "HELLDIVERS™ 2" },
+  { appId: 435150, title: "Divinity: Original Sin 2" },
+  { appId: 1326470, title: "Sons Of The Forest" },
+  { appId: 1225570, title: "Unravel Two" },
+  { appId: 1812620, title: "DSX", ignored: true, lastSeen: 2 * DAY_MS },
+];
+
+const key = (game: SampleGame): GameKey => `steam:${game.appId}`;
+
+/** No navegador não há cache da Steam: a arte vem da loja. */
+const art = (game: SampleGame): GameArt => {
+  const folder = `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${game.appId}`;
+  return { cover: `${folder}/library_600x900.jpg`, banner: `${folder}/header.jpg` };
+};
+
+const source = (game: SampleGame): ProfileSource => {
+  if (game.adjustmentDb) return { kind: "adjusted" };
+  if (game.loudnessLufs === undefined) return { kind: "unknown" };
+  return game.measurements ? { kind: "community", measurements: game.measurements } : { kind: "measured" };
+};
 
 /** Um quadro do medidor que oscila como um jogo de verdade. */
-export function sampleMeter(session: number, gainDb: number, t: number): MeterFrame {
-  const input = -12.4 + 1.6 * Math.sin(t / 310) + 0.9 * Math.sin(t / 97);
-  return { session, inputLufs: input, outputLufs: input + gainDb };
+const meterFrame = (session: SessionView, t: number): MeterFrame => {
+  const around = session.loudnessLufs ?? -14;
+  const inputLufs = around + 1.6 * Math.sin(t / 310) + 0.9 * Math.sin(t / 97);
+  return { session: session.id, inputLufs, outputLufs: inputLufs + session.gainDb };
+};
+
+export class SampleEngine implements EngineLink {
+  readonly #scene = (new URLSearchParams(location.search).get("cena") ?? "tocando") as Scene;
+  readonly #started = Date.now();
+  #games = this.#scene === "sem-steam" ? [] : structuredClone(GAMES);
+  #referenceLufs = -21;
+  #settings = DEFAULT_SETTINGS;
+  #heardSeconds = 14;
+  #handlers: EngineHandlers | null = null;
+
+  connect(handlers: EngineHandlers): () => void {
+    this.#handlers = handlers;
+    handlers.hello?.("0.1.0");
+    handlers.snapshot(this.#snapshot());
+    const meter = setInterval(() => {
+      const session = this.#session();
+      if (session) handlers.meter?.(meterFrame(session, performance.now()));
+    }, 66);
+    const measuring = setInterval(() => {
+      if (this.#scene !== "medindo") return;
+      this.#heardSeconds = (this.#heardSeconds + 1) % (NEEDED_SECONDS + 1);
+      handlers.snapshot(this.#snapshot());
+    }, 1000);
+    return () => {
+      clearInterval(meter);
+      clearInterval(measuring);
+      this.#handlers = null;
+    };
+  }
+
+  watch(subject: WatchSubject, enabled: boolean): void {
+    if (subject === "library" && enabled) setTimeout(() => this.#handlers?.library?.(this.#library()), 120);
+  }
+
+  send(message: ToEngine): void {
+    switch (message.type) {
+      case "setReference":
+        this.#referenceLufs = message.lufs;
+        break;
+      case "setMode":
+        this.#settings = { ...this.#settings, mode: message.mode };
+        break;
+      case "setBlindShield":
+        this.#settings = { ...this.#settings, blindShieldDb: message.db };
+        break;
+      case "setLaunchNotice":
+        this.#settings = { ...this.#settings, launchNotice: message.enabled };
+        break;
+      case "setStartWithWindows":
+        this.#settings = { ...this.#settings, startWithWindows: message.enabled };
+        break;
+      case "setAdjustment":
+        this.#change(message.game, (game) => (game.adjustmentDb = clampTo(ADJUSTMENT, message.db)));
+        break;
+      case "remeasure":
+        this.#change(message.game, (game) => delete game.loudnessLufs);
+        break;
+      case "ignore":
+      case "unignore":
+        this.#change(message.game, (game) => (game.ignored = message.type === "ignore"));
+        break;
+    }
+    this.#handlers?.snapshot(this.#snapshot());
+    this.#handlers?.library?.(this.#library());
+  }
+
+  onShowPanel(): () => void {
+    return () => {};
+  }
+
+  /** Mostra o aviso do jogo tocando logo depois de abrir a página. */
+  onGameOpened(callback: (session: SessionView) => void): () => void {
+    const session = this.#session();
+    const timer = setTimeout(() => session && callback(session), 300);
+    return () => clearTimeout(timer);
+  }
+
+  #change(wanted: GameKey, change: (game: SampleGame) => void): void {
+    const game = this.#games.find((candidate) => key(candidate) === wanted);
+    if (game) change(game);
+  }
+
+  /** As mesmas contas do motor (`GainPolicy` em `stapes-core`). */
+  #gain(game: SampleGame): number | null {
+    if (game.loudnessLufs === undefined) return null;
+    const { mode, jumpScareMarginDb } = this.#settings;
+    const limit = this.#referenceLufs + (mode === "againstJumpScares" ? jumpScareMarginDb : 0);
+    return Math.min(0, Math.min(0, limit - game.loudnessLufs) + (game.adjustmentDb ?? 0));
+  }
+
+  /** O jogo tocando nesta cena. */
+  #playing(): SampleGame | undefined {
+    if (this.#scene === "tocando") return this.#games.find((game) => game.appId === 359550 && !game.ignored);
+    if (this.#scene === "medindo") return this.#games.find((game) => game.appId === 21690 && !game.ignored);
+    return undefined;
+  }
+
+  #session(): SessionView | null {
+    const game = this.#playing();
+    if (!game) return null;
+    const measuring = game.loudnessLufs === undefined;
+    return {
+      id: 1,
+      game: key(game),
+      title: game.title,
+      state: measuring
+        ? { kind: "measuring", heardSeconds: this.#heardSeconds, neededSeconds: NEEDED_SECONDS }
+        : { kind: "protecting" },
+      gainDb: this.#gain(game) ?? this.#settings.blindShieldDb,
+      adjustmentDb: game.adjustmentDb ?? 0,
+      loudnessLufs: game.loudnessLufs ?? null,
+      source: source(game),
+      art: art(game),
+    };
+  }
+
+  #lastSeenMs(game: SampleGame): number | null {
+    return game.lastSeen === undefined ? null : this.#started - game.lastSeen;
+  }
+
+  #snapshot(): Snapshot {
+    const session = this.#session();
+    return {
+      referenceLufs: this.#referenceLufs,
+      pausedUntilMs: null,
+      sessions: session ? [session] : [],
+      recent: this.#games
+        .filter((game) => game.lastSeen !== undefined && !game.ignored && key(game) !== session?.game)
+        .slice(0, 3)
+        .map((game) => ({
+          game: key(game),
+          title: game.title,
+          gainDb: this.#gain(game),
+          lastSeenMs: this.#lastSeenMs(game) ?? 0,
+          art: art(game),
+        })),
+      steamGames: this.#games.length,
+      settings: this.#settings,
+    };
+  }
+
+  #library(): Library {
+    const games = this.#games.map(
+      (game): LibraryGame => ({
+        game: key(game),
+        title: game.title,
+        ignored: game.ignored ?? false,
+        loudnessLufs: game.loudnessLufs ?? null,
+        gainDb: this.#gain(game),
+        adjustmentDb: game.adjustmentDb ?? 0,
+        source: source(game),
+        lastSeenMs: this.#lastSeenMs(game),
+        art: art(game),
+      }),
+    );
+    return { games };
+  }
 }

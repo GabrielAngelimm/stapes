@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ADJUSTMENT, clampTo, isCut, sessionLevels } from "./levels";
+import { ADJUSTMENT, METER_SEGMENTS, clampTo, isCut, meterSegments, sessionLevels } from "./levels";
 import type { SessionView } from "./protocol";
 
 const session: SessionView = {
@@ -12,6 +12,7 @@ const session: SessionView = {
   adjustmentDb: 0,
   loudnessLufs: -17,
   source: { kind: "measured" },
+  art: { cover: null, banner: null },
 };
 
 describe("isCut", () => {
@@ -28,6 +29,17 @@ describe("clampTo", () => {
     expect(clampTo(ADJUSTMENT, -12.5)).toBe(-12);
     expect(clampTo(ADJUSTMENT, 6.5)).toBe(6);
     expect(clampTo(ADJUSTMENT, 1.5)).toBe(1.5);
+  });
+});
+
+describe("meterSegments", () => {
+  it("acende um segmento por dB a partir do piso da escala", () => {
+    expect(meterSegments(-21)).toBe(19);
+    expect(meterSegments(-21.4)).toBe(19);
+  });
+  it("limita a escala nas pontas", () => {
+    expect(meterSegments(-80)).toBe(0);
+    expect(meterSegments(10)).toBe(METER_SEGMENTS);
   });
 });
 

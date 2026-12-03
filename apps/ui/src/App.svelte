@@ -2,7 +2,7 @@
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
 
-  import { PipeEngine, SampleEngine, type EngineLink } from "./lib/engine";
+  import type { EngineLink } from "./lib/engine";
   import { DEFAULT_REFERENCE } from "./lib/levels";
   import type { SessionView } from "./lib/protocol";
   import Flyout from "./views/Flyout.svelte";
@@ -11,12 +11,14 @@
 
   /** Quanto tempo o aviso de abertura fica na tela. */
   const NOTICE_FOR_MS = 4000;
+  /** Quanto antes de sumir o aviso começa a se apagar. */
+  const NOTICE_FADE_MS = 160;
   /** Quanto o painel espera pelo estado do motor antes de aparecer mesmo assim. */
   const FIRST_STATE_WAIT_MS = 300;
 
+  let { engine }: { engine: EngineLink } = $props();
+
   const native = isTauri();
-  // No app, o motor de verdade; no navegador (desenvolvimento), dados de exemplo.
-  const engine: EngineLink = native ? new PipeEngine() : new SampleEngine();
   // Cada janela nativa mostra uma vista; no navegador, `#notice` e `#main` abrem as outras.
   const view = native
     ? getCurrentWindow().label
@@ -28,6 +30,7 @@
 
   let panel = $state<HTMLElement | null>(null);
   let notice = $state<SessionView | null>(null);
+  let noticeLeaving = $state(false);
   let referenceLufs = $state(DEFAULT_REFERENCE);
   /** O painel já tem o que mostrar: o estado do motor chegou, ou cansou de esperar. */
   let ready = $state(false);
@@ -83,22 +86,27 @@
   // Aviso: mostra o jogo que acabou de abrir por alguns segundos, sem tirar o foco do jogo.
   $effect(() => {
     if (view !== "notice") return;
-    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const clearTimers = () => timers.forEach(clearTimeout);
     const disconnect = engine.connect({
       snapshot: (snapshot) => (referenceLufs = snapshot.referenceLufs),
     });
     const stop = engine.onGameOpened((session) => {
+      clearTimers();
       notice = session;
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => {
-        notice = null;
-        if (native) void getCurrentWindow().hide();
-      }, NOTICE_FOR_MS);
+      noticeLeaving = false;
+      timers = [
+        setTimeout(() => (noticeLeaving = true), NOTICE_FOR_MS - NOTICE_FADE_MS),
+        setTimeout(() => {
+          notice = null;
+          if (native) void getCurrentWindow().hide();
+        }, NOTICE_FOR_MS),
+      ];
     });
     return () => {
       stop();
       disconnect();
-      clearTimeout(hideTimer);
+      clearTimers();
     };
   });
 
@@ -129,7 +137,9 @@
   {#if view === "notice"}
     <div bind:this={panel}>
       {#if notice}
-        <Notice session={notice} {referenceLufs} />
+        {#key notice.id}
+          <Notice session={notice} {referenceLufs} leaving={noticeLeaving} />
+        {/key}
       {/if}
     </div>
   {:else}

@@ -9,17 +9,13 @@
   import GameRow from "../lib/components/GameRow.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import Cover from "../lib/components/Cover.svelte";
+  import GainReadout from "../lib/components/GainReadout.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
+  import MeasureProgress from "../lib/components/MeasureProgress.svelte";
   import Mark from "../lib/components/Mark.svelte";
   import StatusText from "../lib/components/StatusText.svelte";
   import type { EngineLink } from "../lib/engine";
-  import {
-    describeSource,
-    describeState,
-    describeWhen,
-    formatGainValue,
-    formatLufs,
-  } from "../lib/format";
+  import { describeGain, describeSession, describeState, formatLufs } from "../lib/format";
   import { DEFAULT_REFERENCE, isCut, sessionLevels } from "../lib/levels";
   import type { MeterFrame, Snapshot } from "../lib/protocol";
 
@@ -57,7 +53,7 @@
   const openMain = () => isTauri() && void invoke("open_main");
 </script>
 
-<div class="st-flyout" role="dialog" aria-label="Stapes">
+<div class="st-flyout" class:st-rise={visible} role="dialog" aria-label="Stapes">
   <header class="st-flyout__head">
     <Mark size={20} {plate} />
     <span class="heading brand">Stapes</span>
@@ -72,41 +68,38 @@
   {#if now}
     <section class="st-now" aria-label={now.title}>
       <div class="st-now__top">
-        <Cover game={now.game} title={now.title} large />
+        <Cover game={now.game} title={now.title} art={now.art} large />
         <div class="text">
           <div class="heading title-line">{now.title}</div>
-          <div class="caption muted">{describeSource(now.source)}</div>
-        </div>
-        <div class="readout-lg" class:gain={isCut(now.gainDb)} class:muted={!isCut(now.gainDb)}>
-          {formatGainValue(now.gainDb)}<span class="readout muted unit">dB</span>
+          <div class="caption muted">{describeSession(now)}</div>
+          <GainReadout gainDb={now.gainDb} note={describeGain(now.gainDb, now.state.kind === "measuring")} />
         </div>
       </div>
       <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large showScale />
-      <div class="tune">
-        <span class="caption muted">Ajuste fino</span>
-        {#if now.loudnessLufs === null}
-          <!-- O ajuste fino só vale depois que o motor sabe o volume do jogo. -->
-          <span class="caption muted">Disponível depois da medição</span>
-        {:else}
+      {#if now.state.kind === "measuring"}
+        <MeasureProgress {...now.state} />
+      {:else if now.loudnessLufs !== null}
+        <!-- O ajuste fino só vale depois que o motor sabe o volume do jogo. -->
+        <div class="tune">
+          <span class="caption muted">Ajuste fino</span>
           <FineTune
             value={now.adjustmentDb}
             label={`Ajuste fino de ${now.title}`}
             canRaise={isCut(now.gainDb)}
             onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
           />
-        {/if}
-      </div>
+        </div>
+      {/if}
     </section>
   {:else}
     <section class="st-now empty">
       {#if snapshot && snapshot.steamGames === 0}
         <!-- Sem a Steam, o Stapes não sabe quais programas são jogos: melhor dizer do que parecer ligado. -->
-        <div>
-          <p class="body">Nenhum jogo da Steam encontrado neste PC.</p>
-          <p class="caption muted">Por enquanto, o Stapes protege os jogos instalados pela Steam.</p>
-        </div>
+        <p class="heading">Nenhum jogo da Steam neste PC</p>
+        <p class="caption muted">Por enquanto, o Stapes protege os jogos instalados pela Steam.</p>
       {:else}
-        <p class="body muted">Nenhum jogo tocando. O próximo que abrir já entra no volume certo.</p>
+        <p class="heading">Nenhum jogo aberto</p>
+        <p class="caption muted">O próximo que abrir já entra protegido.</p>
       {/if}
     </section>
   {/if}
@@ -115,12 +108,7 @@
     <div class="st-section"><span class="label">Recentes</span></div>
     <div class="st-list">
       {#each snapshot.recent as game (game.game)}
-        <GameRow
-          game={game.game}
-          title={game.title}
-          meta={`${describeSource(game.source, true)} · ${describeWhen(game.lastSeenMs, Date.now())}`}
-          gainDb={game.gainDb}
-        />
+        <GameRow {game} />
       {/each}
     </div>
   {/if}
@@ -141,25 +129,24 @@
   .text {
     min-width: 0;
   }
+  .text :global(.st-gain) {
+    margin-top: 6px;
+  }
   .title-line {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .unit {
-    font-size: 13px;
-    margin-left: 4px;
   }
   .tune {
     display: flex;
     justify-content: space-between;
     align-items: center;
   }
+  .empty {
+    gap: 2px;
+  }
   .empty p {
     margin: 0;
-  }
-  .empty p + p {
-    margin-top: 2px;
   }
   .ref {
     color: var(--ink);

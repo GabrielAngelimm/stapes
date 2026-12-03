@@ -1,6 +1,6 @@
 // A ponte entre a interface e o motor.
 // As telas só conhecem `EngineLink`: no app, `PipeEngine` fala com o motor pelo IPC;
-// no navegador, durante o desenvolvimento, `SampleEngine` usa dados de exemplo.
+// no navegador, durante o desenvolvimento, `SampleEngine` (`sample.ts`) usa dados de exemplo.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -14,7 +14,6 @@ import {
   type ToEngine,
   type ToUi,
 } from "./protocol";
-import { sampleLibrary, sampleMeter, sampleSnapshot } from "./sample";
 
 /** O que o motor só envia enquanto alguma janela acompanha, porque dá trabalho. */
 export type WatchSubject = "meters" | "library";
@@ -100,85 +99,5 @@ export class PipeEngine implements EngineLink {
         if (message?.type === "gameOpened" && this.#openedCallbacks.has(callback)) callback(message);
       });
     return () => this.#openedCallbacks.delete(callback);
-  }
-}
-
-/** Motor de mentira para desenvolver as telas no navegador. */
-export class SampleEngine implements EngineLink {
-  #withoutSteam = new URLSearchParams(location.search).has("sem-steam");
-  #snapshot = sampleSnapshot(Date.now(), this.#withoutSteam);
-  #library = sampleLibrary(Date.now(), this.#withoutSteam);
-  #handlers: EngineHandlers | null = null;
-
-  connect(handlers: EngineHandlers): () => void {
-    this.#handlers = handlers;
-    handlers.hello?.("0.1.0");
-    handlers.snapshot(this.#snapshot);
-    const timer = setInterval(() => {
-      const session = this.#snapshot.sessions[0];
-      if (session) handlers.meter?.(sampleMeter(session.id, session.gainDb, performance.now()));
-    }, 66);
-    return () => {
-      clearInterval(timer);
-      this.#handlers = null;
-    };
-  }
-
-  watch(subject: WatchSubject, enabled: boolean): void {
-    if (subject === "library" && enabled) setTimeout(() => this.#handlers?.library?.(this.#library), 120);
-  }
-
-  send(message: ToEngine): void {
-    if (message.type === "ignore" || message.type === "unignore" || message.type === "remeasure") {
-      this.#library = {
-        games: this.#library.games.map((g) => {
-          if (g.game !== message.game) return g;
-          if (message.type === "remeasure") return { ...g, loudnessLufs: null, gainDb: null, source: { kind: "unknown" } };
-          return { ...g, ignored: message.type === "ignore" };
-        }),
-      };
-      this.#handlers?.library?.(this.#library);
-    }
-    const settings = this.#snapshot.settings;
-    const changed =
-      message.type === "setMode"
-        ? { ...settings, mode: message.mode }
-        : message.type === "setBlindShield"
-          ? { ...settings, blindShieldDb: message.db }
-          : message.type === "setLaunchNotice"
-            ? { ...settings, launchNotice: message.enabled }
-            : message.type === "setStartWithWindows"
-              ? { ...settings, startWithWindows: message.enabled }
-              : null;
-    if (changed || message.type === "setReference") {
-      this.#snapshot = {
-        ...this.#snapshot,
-        settings: changed ?? settings,
-        referenceLufs: message.type === "setReference" ? message.lufs : this.#snapshot.referenceLufs,
-      };
-      this.#handlers?.snapshot(this.#snapshot);
-    }
-    if (message.type === "setAdjustment") {
-      this.#snapshot = {
-        ...this.#snapshot,
-        sessions: this.#snapshot.sessions.map((s) =>
-          s.game === message.game
-            ? { ...s, gainDb: Math.min(0, -8.6 + message.db), adjustmentDb: message.db, source: { kind: "adjusted" } }
-            : s,
-        ),
-      };
-      this.#handlers?.snapshot(this.#snapshot);
-    }
-  }
-
-  onShowPanel(): () => void {
-    return () => {};
-  }
-
-  /** No navegador, mostra o aviso do jogo de exemplo logo depois de abrir. */
-  onGameOpened(callback: (session: SessionView) => void): () => void {
-    const session = this.#snapshot.sessions[0];
-    const timer = setTimeout(() => session && callback(session), 300);
-    return () => clearTimeout(timer);
   }
 }

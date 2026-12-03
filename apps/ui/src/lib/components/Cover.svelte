@@ -1,27 +1,20 @@
 <!--
-  Capa do jogo: a arte que a Steam guarda da biblioteca, quando existe neste PC.
-  Sem ela (ou se o arquivo some), um bloco com as iniciais numa cor derivada do jogo.
+  Capa do jogo, da biblioteca Steam deste PC: quadrada nas linhas, vertical no jogo em foco.
+  Sem ela, um bloco com as iniciais numa cor derivada do jogo.
 -->
 <script lang="ts">
-  import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
+  import { gameImage } from "../image.svelte";
+  import type { GameArt } from "../protocol";
 
   interface Props {
     game: string;
     title: string;
-    /** Caminho local da arte, vindo do motor. */
-    src?: string | null;
+    art: GameArt;
     large?: boolean;
   }
-  let { game, title, src = null, large = false }: Props = $props();
+  let { game, title, art, large = false }: Props = $props();
 
-  let failed = $state(false);
-  // Uma capa nova (outro jogo na mesma linha) merece uma nova tentativa.
-  $effect(() => {
-    void src;
-    failed = false;
-  });
-
-  const url = $derived(src && isTauri() && !failed ? convertFileSrc(src) : null);
+  const image = gameImage(() => art.cover ?? art.banner);
 
   const initials = $derived(
     title
@@ -37,21 +30,10 @@
   const hue = $derived([...game].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
 </script>
 
-<span class="st-cover" class:st-cover--lg={large} style:background={`hsl(${hue} 32% 30%)`} aria-hidden="true">
-  {#if url}
-    <img src={url} alt="" decoding="async" loading="lazy" onerror={() => (failed = true)} />
+<span class="st-cover" class:st-cover--lg={large} style:background={`hsl(${hue} 24% 28%)`} aria-hidden="true">
+  {#if image.url}
+    <img src={image.url} alt="" decoding="async" loading="lazy" onerror={image.fail} />
   {:else}
     {initials}
   {/if}
 </span>
-
-<style>
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    /* A arte vertical da Steam tem o título no alto: o recorte quadrado fica no meio-alto. */
-    object-position: 50% 30%;
-    display: block;
-  }
-</style>

@@ -115,6 +115,8 @@
 
 <style>
   .win {
+    /* A margem das seções: a mesma em todas, para o título não pular ao trocar. */
+    --page: clamp(var(--space-6), 3vw, var(--space-8));
     width: 100vw;
     height: 100vh;
     display: grid;
@@ -122,11 +124,6 @@
     background: var(--ground);
     color: var(--ink);
     overflow: hidden;
-  }
-  /* Rolagem fina e escura, como o resto da janela, nunca a barra clara padrão. */
-  .win :global(*) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
   }
   .body {
     display: grid;

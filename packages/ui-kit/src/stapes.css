@@ -18,7 +18,8 @@ body {
 .display { font-stretch: 125%; }
 .title { font-stretch: 112%; }
 .label { color: var(--ink-muted); }
-.readout-lg, .readout, .readout-sm { font-variant-numeric: tabular-nums; }
+/* O espaço da fonte mono é largo demais entre o número e a unidade. */
+.readout-lg, .readout, .readout-sm, .st-row__gain, .st-step output { font-variant-numeric: tabular-nums; word-spacing: -.22em; }
 .muted { color: var(--ink-muted); }
 .gain { color: var(--muff-ink); }
 
@@ -50,14 +51,14 @@ body {
 /* Controle segmentado: filtros e escolhas de 2 a 4 opções */
 .st-seg {
   display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm);
-  background: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge);
+  background: var(--control-track);
 }
 .st-seg button {
   height: 26px; padding: 0 10px; border: 0; border-radius: 3px; background: transparent;
   color: var(--ink-muted); font: 500 12px/1 var(--font-sans); cursor: pointer; white-space: nowrap;
 }
 .st-seg button:hover { color: var(--ink); }
-.st-seg button[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 1px var(--control-edge); }
+.st-seg button[aria-pressed="true"] { background: var(--control-on); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.16); }
 .st-seg .num { margin-left: 6px; font: 500 11px var(--font-mono); color: var(--ink-muted); }
 
 /* Campo de busca */
@@ -102,32 +103,45 @@ body {
   font: 500 11px/14px var(--font-mono); color: var(--ink-muted);
 }
 
-/* Medidor segmentado: osso = o que sai, amarelo = o que o Stapes cortou */
-.st-meter { position: relative; height: 10px; --out: .5; --in: .5; --ref: .5; }
-.st-meter__bar {
-  position: absolute; inset: 0;
-  background: linear-gradient(90deg,
-    var(--ink) 0 calc(var(--out) * 100%),
-    var(--muff) 0 calc(var(--in) * 100%),
-    var(--meter-off) 0);
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 32 - 2px), transparent 0 calc(100% / 32));
-  mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 32 - 2px), transparent 0 calc(100% / 32));
+/* Medidor segmentado: osso = o que sai, amarelo = o que o Stapes cortou. Um segmento por dB.
+   Cada segmento é um elemento, e não um degradê: o navegador os encaixa em pixels inteiros. */
+.st-meter {
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
+  height: 10px;
 }
+.st-meter i { background: var(--meter-off); border-radius: 1px; }
+.st-meter i.out { background: var(--ink); }
+.st-meter i.cut { background: var(--muff); }
+/* O entalhe fica no vão entre dois segmentos, com uma folga da cor do fundo (`--behind`). */
 .st-meter__ref {
-  position: absolute; top: -4px; bottom: -4px; left: calc(var(--ref) * 100% - 2px); width: 2px;
-  background: var(--muff-ink); border-radius: 1px;
+  position: absolute; top: -4px; bottom: -4px; left: calc(var(--ref) * (100% + 2px) - 2px); width: 2px;
+  background: var(--muff-ink); box-shadow: 0 0 0 2px var(--behind, var(--surface));
 }
 .st-meter--lg { height: 16px; }
 .st-meter--lg .st-meter__ref { top: -5px; bottom: -5px; }
-.st-scale { display: flex; justify-content: space-between; margin-top: 6px; color: var(--ink-muted); }
+.st-scale { position: relative; display: flex; justify-content: space-between; margin-top: 9px; color: var(--ink-muted); }
+.st-scale__ref { position: absolute; left: calc(var(--ref) * 100%); transform: translateX(-50%); color: var(--ink); }
 
-/* Capa do jogo: na versão real, a arte da biblioteca Steam */
+/* Progresso da medição: um traço por segundo ouvido */
+.st-progress { display: grid; gap: 6px; }
+.st-progress__head { display: flex; justify-content: space-between; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.st-progress__bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; height: 4px; }
+.st-progress__bar i { background: var(--meter-off); border-radius: 1px; transition: background-color .3s; }
+.st-progress__bar i.on { background: var(--ink); }
+
+/* O ganho do jogo em foco */
+.st-gain { display: flex; align-items: baseline; margin: 0; white-space: nowrap; }
+.st-gain__unit { margin: 0 var(--space-2) 0 5px; font: 500 13px/16px var(--font-mono); color: var(--ink-muted); }
+
+/* Capa do jogo: a arte da biblioteca Steam, ou as iniciais */
 .st-cover {
   flex: none; width: 32px; height: 32px; border-radius: var(--radius-sm);
   display: grid; place-items: center; color: #f3efe6;
   font: 600 10px/1 var(--font-mono); letter-spacing: .02em; overflow: hidden;
 }
-.st-cover--lg { width: 44px; height: 44px; font-size: 12px; }
+/* A arte vertical da Steam tem o título no alto: o recorte quadrado fica no meio-alto. */
+.st-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.st-cover--lg { width: 56px; height: 84px; font-size: 13px; }
 
 /* Linha de jogo */
 .st-row {
@@ -168,11 +182,13 @@ body {
   width: 360px; background: var(--surface); border-radius: var(--radius-md);
   box-shadow: var(--shadow-float); overflow: hidden;
 }
-.st-flyout__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.st-flyout__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
 .st-flyout__head .grow { flex: 1; }
-.st-flyout__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
-.st-now { margin: var(--space-3); padding: var(--space-4); background: var(--surface-raised); border-radius: var(--radius-md); display: grid; gap: var(--space-4); }
-.st-now__top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+.st-flyout__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
+/* O texto do botão sem fundo termina na mesma margem do resto do painel. */
+.st-flyout__foot .st-btn--quiet { margin-right: -10px; }
+.st-now { --behind: var(--surface-raised); margin: var(--space-3); padding: var(--space-4); background: var(--surface-raised); border-radius: var(--radius-md); display: grid; gap: var(--space-4); }
+.st-now__top { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; }
 .st-section { display: flex; align-items: baseline; justify-content: space-between; padding: 0 var(--space-4); margin: var(--space-4) 0 var(--space-1); }
 .st-list { padding: 0 var(--space-1) var(--space-2); display: grid; }
 
@@ -182,6 +198,19 @@ body {
   background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-float);
 }
 .st-toast__top { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+
+/* Rolagem fina, sem setas, no vão à direita do conteúdo: ele não muda de largura quando ela aparece. */
+.st-scroll { --scrollbar: 12px; overflow-y: auto; scrollbar-gutter: stable; }
+.st-scroll::-webkit-scrollbar { width: var(--scrollbar); }
+.st-scroll::-webkit-scrollbar-button { display: none; }
+.st-scroll::-webkit-scrollbar-thumb { background: var(--line) content-box; border: 4px solid transparent; border-radius: 6px; }
+.st-scroll:hover::-webkit-scrollbar-thumb { background-color: var(--line-strong); }
+
+/* Movimento: só o que acabou de aparecer, e só uma vez */
+@keyframes st-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes st-slide { from { opacity: 0; transform: translateX(12px); } }
+.st-rise { animation: st-rise .18s cubic-bezier(.2, .8, .2, 1); }
+.st-slide { animation: st-slide .18s cubic-bezier(.2, .8, .2, 1); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }

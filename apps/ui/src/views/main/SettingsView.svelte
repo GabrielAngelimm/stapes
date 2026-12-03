@@ -5,7 +5,7 @@
 <script lang="ts">
   import Icon from "../../lib/components/Icon.svelte";
   import Slider from "../../lib/components/Slider.svelte";
-  import { formatGain, formatLufs, formatLufsNumber } from "../../lib/format";
+  import { formatGain, formatLufs, formatLufsNumber, formatWholeDb } from "../../lib/format";
   import { BLIND_SHIELD, REFERENCE, clampTo } from "../../lib/levels";
   import type { ModeView, Settings, ToEngine } from "../../lib/protocol";
   import { readTheme, saveTheme, type Theme } from "../../lib/theme";
@@ -24,9 +24,7 @@
 
   let theme = $state<Theme>(readTheme());
 
-  const margin = $derived(
-    new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(settings.jumpScareMarginDb),
-  );
+  const margin = $derived(formatWholeDb(settings.jumpScareMarginDb));
 
   const MODES: { id: ModeView; name: string; note?: string; text: (margin: string) => string }[] = [
     {
@@ -34,7 +32,7 @@
       name: "Contra susto",
       note: "padrão",
       text: (m) =>
-        `Baixa só os jogos que abrem bem acima da sua referência, até ${m} dB acima dela. Um jogo que você já ajustou fica como está.`,
+        `Baixa só os jogos que abrem bem acima da sua referência, até ${m} acima dela. Um jogo que você já ajustou fica como está.`,
     },
     {
       id: "levelAll",
@@ -57,7 +55,7 @@
   const spoken = (lufs: number) => `${lufs < 0 ? "menos " : ""}${Math.abs(Math.round(lufs))} LUFS`;
 </script>
 
-<main class="settings">
+<main class="settings st-scroll st-rise">
   <h1 class="title">Ajustes</h1>
 
   <div class="cols">
@@ -165,7 +163,7 @@
       </section>
 
       <p class="caption muted about">
-        Stapes {engineVersion ?? ""} · nunca injeta código nem lê a memória dos jogos
+        Stapes {engineVersion ?? ""}. Nunca injeta código nem lê a memória dos jogos.
       </p>
     </div>
   </div>
@@ -177,9 +175,8 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: var(--space-6) var(--space-8) var(--space-6);
+    padding: var(--space-6) calc(var(--page) - var(--scrollbar)) var(--space-6) var(--page);
     gap: var(--space-6);
-    overflow-y: auto;
   }
   h1,
   h2 {
@@ -258,6 +255,7 @@
     font-weight: 400;
   }
   .rule {
+    text-wrap: pretty;
     margin: 0;
     color: var(--ink-muted);
   }

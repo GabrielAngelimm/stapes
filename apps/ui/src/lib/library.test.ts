@@ -19,7 +19,7 @@ const game = (overrides: Partial<LibraryGame>): LibraryGame => ({
   adjustmentDb: 0,
   source: { kind: "unknown" },
   lastSeenMs: null,
-  cover: null,
+  art: { cover: null, banner: null },
   ...overrides,
 });
 
@@ -61,8 +61,9 @@ describe("describeLibraryState", () => {
     expect(isBelowReference(forHonor, -21)).toBe(true);
     expect(describeLibraryState(forHonor, undefined, -21).text).toBe("Abaixo da referência");
   });
-  it("mostra a origem de um jogo medido e cortado", () => {
-    expect(describeLibraryState(r6, undefined, -21).text).toBe("Sua medição");
+  it("mostra de onde veio o volume de um jogo cortado", () => {
+    expect(describeLibraryState(r6, undefined, -21).text).toBe("Medido");
+    expect(describeLibraryState({ ...r6, source: { kind: "adjusted" } }, undefined, -21).text).toBe("Com seu ajuste");
   });
   it("diz quando o contra susto deixa um jogo um pouco acima da referência como está", () => {
     expect(describeLibraryState({ ...r6, gainDb: 0 }, undefined, -21).text).toBe("Perto da referência");
@@ -77,6 +78,7 @@ describe("describeLibraryState", () => {
       adjustmentDb: 0,
       loudnessLufs: -17.5,
       source: { kind: "measured" },
+      art: r6.art,
     };
     expect(describeLibraryState(r6, session, -21)).toEqual({ text: "Protegendo", tone: "on", bars: true });
   });

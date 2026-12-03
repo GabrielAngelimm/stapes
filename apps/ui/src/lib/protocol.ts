@@ -1,7 +1,7 @@
 // O contrato com o motor, espelho de `crates/stapes-ipc`.
 // Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION.
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Chave estável de um jogo: `steam:<appid>` ou `exe:<nome>`. */
 export type GameKey = string;
@@ -19,6 +19,14 @@ export type ProfileSource =
   | { kind: "adjusted" }
   | { kind: "unknown" };
 
+/** Imagens da biblioteca Steam que já estão neste PC. */
+export interface GameArt {
+  /** A capa vertical. */
+  cover: string | null;
+  /** A arte larga, com o logotipo do jogo. */
+  banner: string | null;
+}
+
 export interface SessionView {
   id: number;
   game: GameKey;
@@ -29,15 +37,17 @@ export interface SessionView {
   adjustmentDb: number;
   loudnessLufs: number | null;
   source: ProfileSource;
+  art: GameArt;
 }
 
 export interface RecentGame {
   game: GameKey;
   title: string;
-  gainDb: number;
-  source: ProfileSource;
+  /** O ganho em que o Stapes toca o jogo, quando o volume é conhecido. */
+  gainDb: number | null;
   /** Quando o jogo foi visto pela última vez, em milissegundos Unix. */
   lastSeenMs: number;
+  art: GameArt;
 }
 
 export type ModeView = "againstJumpScares" | "levelAll";
@@ -76,8 +86,7 @@ export interface LibraryGame {
   source: ProfileSource;
   /** Quando o Stapes viu o jogo tocar pela última vez. `null`: nunca aberto. */
   lastSeenMs: number | null;
-  /** Caminho local da arte da biblioteca Steam, se a Steam tem uma em cache. */
-  cover: string | null;
+  art: GameArt;
 }
 
 export interface Library {

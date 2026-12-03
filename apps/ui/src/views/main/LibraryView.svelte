@@ -4,10 +4,13 @@
 -->
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
+  import GainReadout from "../../lib/components/GainReadout.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
+  import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
   import StatusText from "../../lib/components/StatusText.svelte";
-  import { describeSource, describeState, formatGain, formatLufsValue } from "../../lib/format";
+  import { describeGain, describeSession, formatGain, formatLufsValue } from "../../lib/format";
+  import { gameImage } from "../../lib/image.svelte";
   import { isCut, sessionLevels } from "../../lib/levels";
   import {
     FILTERS,
@@ -36,7 +39,7 @@
 
   const sessions = $derived(new Map((snapshot?.sessions ?? []).map((s) => [s.game, s] as const)));
   const now = $derived(snapshot?.sessions[0] ?? null);
-  const nowGame = $derived(now ? games.find((g) => g.game === now.game) : undefined);
+  const nowBanner = gameImage(() => now?.art.banner ?? null);
 
   const counts = $derived(countByFilter(games));
   const sorted = $derived(sortLibrary(games, new Set(sessions.keys())));
@@ -45,8 +48,8 @@
 
   const summary = $derived.by(() => {
     const total = `${counts.all} ${counts.all === 1 ? "jogo" : "jogos"}${allSteam ? " da Steam" : ""}`;
-    if (counts.measured === 0) return `${total} · nenhum medido ainda`;
-    return `${total} · ${counts.measured} já ${counts.measured === 1 ? "medido" : "medidos"}`;
+    if (counts.measured === 0) return `${total}, nenhum medido ainda`;
+    return `${total}, ${counts.measured} ${counts.measured === 1 ? "medido" : "medidos"}`;
   });
 
   const gainOf = (game: LibraryGame, session: SessionView | undefined) => session?.gainDb ?? game.gainDb;
@@ -69,11 +72,13 @@
   }
 </script>
 
-<main class="main">
+<main class="main st-rise">
   <div class="head">
     <div>
       <h1 class="title">Biblioteca</h1>
-      <div class="caption muted">{summary}</div>
+      {#if games.length > 0}
+        <div class="caption muted">{summary}</div>
+      {/if}
     </div>
     {#if games.length > 0}
       <label class="st-field search">
@@ -84,23 +89,26 @@
   </div>
 
   {#if now}
-    {@const status = describeState(now.state)}
-    {@const cut = isCut(now.gainDb)}
     <section class="now" aria-label={`Tocando agora: ${now.title}`}>
-      <div class="now-top">
-        <Cover game={now.game} title={now.title} src={nowGame?.cover ?? null} large />
-        <div class="who">
-          <span class="heading name">{now.title}</span>
-          <span class="caption muted">Tocando agora · {describeSource(now.source)}</span>
-        </div>
-        <div class="gainbox">
-          <span class="readout" class:gain={cut} class:muted={!cut}>{formatGain(now.gainDb)}</span>
-          <span class="caption muted">
-            {status.tone === "wait" ? "escudo enquanto mede" : cut ? "cortados do jogo" : "sem corte"}
-          </span>
-        </div>
+      {#if nowBanner.url}
+        <img class="now-art" src={nowBanner.url} alt="" decoding="async" onerror={nowBanner.fail} />
+      {/if}
+      <div class="now-cover" class:alone={!nowBanner.url}>
+        <Cover game={now.game} title={now.title} art={now.art} large />
       </div>
-      <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large showScale />
+      <div class="now-body">
+        <div class="now-top">
+          <div class="who">
+            <span class="heading name">{now.title}</span>
+            <span class="caption muted">{describeSession(now)}</span>
+          </div>
+          <GainReadout gainDb={now.gainDb} note={describeGain(now.gainDb, now.state.kind === "measuring")} />
+        </div>
+        <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large showScale />
+        {#if now.state.kind === "measuring"}
+          <MeasureProgress {...now.state} />
+        {/if}
+      </div>
     </section>
   {/if}
 
@@ -128,9 +136,9 @@
 
     <div class="table">
       <div class="th label" aria-hidden="true">
-        <span>Jogo</span><span>Estado</span><span class="r measured">Medido</span><span class="r">Ganho</span>
+        <span>Jogo</span><span class="state">Estado</span><span class="r measured">Volume</span><span class="r">Corte</span>
       </div>
-      <div class="rows" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} {onkeydown}>
+      <div class="rows st-scroll" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} {onkeydown}>
         {#each visible as game (game.game)}
           {@const session = sessions.get(game.game)}
           {@const state = describeLibraryState(game, session, referenceLufs)}
@@ -147,10 +155,10 @@
             onkeydown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), onselect(game.game))}
           >
             <span class="cell-name">
-              <Cover game={game.game} title={game.title} src={game.cover} />
+              <Cover game={game.game} title={game.title} art={game.art} />
               <span class="st-row__name">{game.title}</span>
             </span>
-            <span class="cell-state">
+            <span class="cell-state state">
               {#if state.bars}
                 <StatusText text={state.text} tone={state.tone} />
               {:else}
@@ -174,11 +182,12 @@
 
 <style>
   .main {
+    container: page / inline-size;
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: var(--space-6) var(--space-6) 0;
+    padding: var(--space-6) var(--page) 0;
     gap: var(--space-4);
   }
   .head {
@@ -211,17 +220,39 @@
   }
 
   .now {
-    display: grid;
-    gap: var(--space-3);
-    padding: var(--space-4);
+    --behind: var(--surface-raised);
+    flex: none;
+    display: flex;
     background: var(--surface-raised);
     border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .now-art {
+    flex: none;
+    width: 272px;
+    min-height: 127px;
+    object-fit: cover;
+  }
+  .now-cover {
+    display: none;
+    padding: var(--space-4) 0 var(--space-4) var(--space-4);
+  }
+  .now-cover.alone {
+    display: block;
+  }
+  .now-body {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    align-content: center;
+    gap: var(--space-4);
+    padding: var(--space-4);
   }
   .now-top {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    gap: var(--space-3);
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
   }
   .who {
     display: grid;
@@ -233,10 +264,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .gainbox {
-    display: grid;
-    justify-items: end;
-    gap: 2px;
+  /* Com o detalhe aberto não cabe a arte larga: entra a capa, como no painel da bandeja. */
+  @container page (width < 680px) {
+    .now-art {
+      display: none;
+    }
+    .now-cover {
+      display: block;
+    }
+    .now-body {
+      padding-left: 14px;
+    }
+  }
+  @container page (width < 480px) {
+    .now-top {
+      display: grid;
+      justify-content: start;
+      gap: 6px;
+    }
   }
 
   .tools {
@@ -250,7 +295,6 @@
     grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
     flex: 1;
-    container-type: inline-size;
   }
   .th,
   .tr {
@@ -267,9 +311,10 @@
   .r {
     text-align: right;
   }
+  /* A rolagem fica na margem da página: as linhas terminam junto com o cabeçalho e o cartão. */
   .rows {
-    overflow-y: auto;
     min-height: 0;
+    margin-right: calc(-1 * var(--scrollbar));
     padding-bottom: var(--space-6);
     outline: none;
   }
@@ -293,23 +338,6 @@
     outline-offset: -2px;
     border-radius: var(--radius-sm);
   }
-  /* Com o detalhe aberto numa tela pequena, o nome do jogo vale mais que a coluna "Medido",
-     que o detalhe já mostra. */
-  @container (width < 560px) {
-    .th,
-    .tr {
-      grid-template-columns: minmax(0, 1fr) minmax(96px, 148px) 76px;
-    }
-    .measured {
-      display: none;
-    }
-  }
-  .cell-name {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
   .cell-state {
     display: flex;
     align-items: center;
@@ -318,6 +346,31 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* Com o detalhe aberto, o nome do jogo vale mais que as colunas que o detalhe já explica. */
+  @container page (width < 560px) {
+    .th,
+    .tr {
+      grid-template-columns: minmax(0, 1fr) minmax(96px, 148px) 76px;
+    }
+    .measured {
+      display: none;
+    }
+  }
+  @container page (width < 480px) {
+    .th,
+    .tr {
+      grid-template-columns: minmax(0, 1fr) 76px;
+    }
+    .state {
+      display: none;
+    }
+  }
+  .cell-name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
   }
   .dim {
     opacity: 0.62;
@@ -328,12 +381,9 @@
   }
 
   .empty {
-    flex: 1;
     display: grid;
-    align-content: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     max-width: 420px;
-    padding-bottom: 64px;
   }
   .empty h2,
   .empty p {

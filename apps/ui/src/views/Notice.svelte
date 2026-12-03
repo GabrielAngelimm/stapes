@@ -9,16 +9,22 @@
   import { isCut } from "../lib/levels";
   import type { SessionView } from "../lib/protocol";
 
-  let { session, referenceLufs }: { session: SessionView; referenceLufs: number } = $props();
+  interface Props {
+    session: SessionView;
+    referenceLufs: number;
+    /** O aviso está saindo da tela. */
+    leaving: boolean;
+  }
+  let { session, referenceLufs, leaving }: Props = $props();
 
   const known = $derived(session.loudnessLufs !== null);
-  const message = $derived(known ? "Ajustado antes do primeiro som" : "Jogo novo · começa baixo enquanto é medido");
+  const message = $derived(known ? "Ajustado antes do primeiro som" : "Começa baixo até ser medido");
   const cut = $derived(isCut(session.gainDb));
 </script>
 
-<div class="st-toast" role="status" aria-live="polite">
+<div class="st-toast st-rise" class:leaving role="status" aria-live="polite">
   <div class="st-toast__top">
-    <Cover game={session.game} title={session.title} />
+    <Cover game={session.game} title={session.title} art={session.art} />
     <div class="text">
       <div class="st-row__name">{session.title}</div>
       <p class="what">{message}</p>
@@ -35,6 +41,10 @@
 </div>
 
 <style>
+  .leaving {
+    opacity: 0;
+    transition: opacity 0.16s;
+  }
   .text {
     min-width: 0;
   }

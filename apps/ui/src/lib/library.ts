@@ -1,9 +1,9 @@
 // A biblioteca da janela principal: ordem, filtros, busca e o estado escrito de cada jogo.
 // Sem nada de tela aqui, para que as regras sejam testáveis.
 
-import { describeSource, describeState } from "./format";
+import { describeState } from "./format";
 import { isCut } from "./levels";
-import type { GameKey, LibraryGame, SessionView } from "./protocol";
+import type { GameKey, LibraryGame, ProfileSource, SessionView } from "./protocol";
 
 export type LibraryFilter = "all" | "measured" | "never" | "ignored";
 
@@ -87,6 +87,12 @@ export interface WrittenState {
   bars: boolean;
 }
 
+/** Um jogo com volume conhecido, na coluna "Estado". */
+function describeKnown(source: ProfileSource): string {
+  if (source.kind === "community") return "Da comunidade";
+  return source.kind === "adjusted" ? "Com seu ajuste" : "Medido";
+}
+
 /** O que a coluna "Estado" diz de um jogo. */
 export function describeLibraryState(
   game: LibraryGame,
@@ -97,7 +103,7 @@ export function describeLibraryState(
   if (game.ignored) return { text: "Ignorado", tone: "idle", bars: false };
   if (isBelowReference(game, referenceLufs)) return { text: "Abaixo da referência", tone: "idle", bars: false };
   if (isNearReference(game, referenceLufs)) return { text: "Perto da referência", tone: "idle", bars: false };
-  if (isMeasured(game)) return { text: describeSource(game.source, true), tone: "idle", bars: false };
+  if (isMeasured(game)) return { text: describeKnown(game.source), tone: "idle", bars: false };
   if (game.lastSeenMs !== null) return { text: "Ainda sem medição", tone: "idle", bars: false };
   return { text: "Nunca aberto", tone: "idle", bars: false };
 }
