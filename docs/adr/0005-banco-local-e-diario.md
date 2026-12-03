@@ -1,6 +1,6 @@
 # 0005. Usar SQLite local e um diário de volumes
 
-- Status: Aceito
+- Status: Aceito. O [0010](0010-devolver-o-volume-ao-fechar.md) revisa quando o volume é devolvido e qual volume vale como o do jogador
 - Data: 2026-11-29
 
 ## Contexto

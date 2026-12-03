@@ -9,8 +9,6 @@
   import Icon from "./Icon.svelte";
   import Mark from "./Mark.svelte";
 
-  let { onclose }: { onclose?: () => void } = $props();
-
   const native = isTauri();
   let maximized = $state(false);
 
@@ -25,10 +23,7 @@
 
   const minimize = () => native && void getCurrentWindow().minimize();
   const toggleMaximize = () => native && void getCurrentWindow().toggleMaximize();
-  const close = () => {
-    onclose?.();
-    if (native) void getCurrentWindow().close();
-  };
+  const close = () => native && void getCurrentWindow().close();
 </script>
 
 <header class="titlebar" data-tauri-drag-region>

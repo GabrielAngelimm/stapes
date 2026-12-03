@@ -16,10 +16,14 @@ import {
 } from "./protocol";
 import { sampleLibrary, sampleMeter, sampleSnapshot } from "./sample";
 
+/** O que o motor só envia enquanto alguma janela acompanha, porque dá trabalho. */
+export type WatchSubject = "meters" | "library";
+
 export interface EngineHandlers {
   snapshot: (snapshot: Snapshot) => void;
-  meter: (frame: MeterFrame) => void;
-  /** Só a janela principal pede a biblioteca (`watchLibrary`). */
+  /** Só chega a quem acompanha `meters`. */
+  meter?: (frame: MeterFrame) => void;
+  /** Só chega a quem acompanha `library`. */
   library?: (library: Library) => void;
   /** A versão do motor, que chega no hello. */
   hello?: (engineVersion: string) => void;
@@ -29,6 +33,8 @@ export interface EngineLink {
   /** Começa a receber o estado do motor. Devolve a função que para. */
   connect(handlers: EngineHandlers): () => void;
   send(message: ToEngine): void;
+  /** Começa ou para de acompanhar algo. Uma janela que fecha para sozinha. */
+  watch(subject: WatchSubject, enabled: boolean): void;
   /** Avisa quando o jogador clicou no ícone da bandeja. Devolve a função que para. */
   onShowPanel(callback: () => void): () => void;
   /** Avisa quando um jogo abriu o áudio e o Stapes ajustou o volume. Devolve a função que para. */
@@ -51,7 +57,7 @@ export class PipeEngine implements EngineLink {
   connect(handlers: EngineHandlers): () => void {
     this.#dispatch = (message) => {
       if (message.type === "snapshot") handlers.snapshot(message);
-      else if (message.type === "meter") handlers.meter(message);
+      else if (message.type === "meter") handlers.meter?.(message);
       else if (message.type === "library") handlers.library?.(message);
       else if (message.type === "hello") handlers.hello?.(message.engineVersion);
     };
@@ -62,10 +68,18 @@ export class PipeEngine implements EngineLink {
     };
   }
 
-  /** Espera a janela estar ouvindo: a resposta de um pedido feito antes disso se perderia. */
   send(message: ToEngine): void {
+    this.#ask("send_to_engine", { message: JSON.stringify(message) });
+  }
+
+  watch(subject: WatchSubject, enabled: boolean): void {
+    this.#ask("watch", { subject, enabled });
+  }
+
+  /** Espera a janela estar ouvindo: a resposta de um pedido feito antes disso se perderia. */
+  #ask(command: string, args: Record<string, unknown>): void {
     void this.#listening
-      .then(() => invoke("send_to_engine", { message: JSON.stringify(message) }))
+      .then(() => invoke(command, args))
       .catch((error: unknown) => {
         console.warn("Stapes: comando não entregue ao motor", error);
       });
@@ -102,7 +116,7 @@ export class SampleEngine implements EngineLink {
     handlers.snapshot(this.#snapshot);
     const timer = setInterval(() => {
       const session = this.#snapshot.sessions[0];
-      if (session) handlers.meter(sampleMeter(session.id, session.gainDb, performance.now()));
+      if (session) handlers.meter?.(sampleMeter(session.id, session.gainDb, performance.now()));
     }, 66);
     return () => {
       clearInterval(timer);
@@ -110,10 +124,11 @@ export class SampleEngine implements EngineLink {
     };
   }
 
+  watch(subject: WatchSubject, enabled: boolean): void {
+    if (subject === "library" && enabled) setTimeout(() => this.#handlers?.library?.(this.#library), 120);
+  }
+
   send(message: ToEngine): void {
-    if (message.type === "watchLibrary" && message.enabled) {
-      setTimeout(() => this.#handlers?.library?.(this.#library), 120);
-    }
     if (message.type === "ignore" || message.type === "unignore" || message.type === "remeasure") {
       this.#library = {
         games: this.#library.games.map((g) => {

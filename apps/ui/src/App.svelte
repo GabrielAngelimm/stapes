@@ -3,6 +3,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
 
   import { PipeEngine, SampleEngine, type EngineLink } from "./lib/engine";
+  import { DEFAULT_REFERENCE } from "./lib/levels";
   import type { SessionView } from "./lib/protocol";
   import Flyout from "./views/Flyout.svelte";
   import Main from "./views/Main.svelte";
@@ -27,10 +28,11 @@
 
   let panel = $state<HTMLElement | null>(null);
   let notice = $state<SessionView | null>(null);
-  let referenceLufs = $state(-21);
+  let referenceLufs = $state(DEFAULT_REFERENCE);
   /** O painel já tem o que mostrar: o estado do motor chegou, ou cansou de esperar. */
   let ready = $state(false);
-  let panelVisible = false;
+  /** O painel está na tela. No navegador, sempre. */
+  let panelVisible = $state(!native);
 
   /** Ajusta a janela ao conteúdo e a posiciona acima do relógio. */
   const place = (element: HTMLElement) =>
@@ -84,7 +86,6 @@
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     const disconnect = engine.connect({
       snapshot: (snapshot) => (referenceLufs = snapshot.referenceLufs),
-      meter: () => {},
     });
     const stop = engine.onGameOpened((session) => {
       notice = session;
@@ -133,7 +134,7 @@
     </div>
   {:else}
     <div bind:this={panel}>
-      <Flyout {engine} onsnapshot={() => (ready = true)} />
+      <Flyout {engine} visible={panelVisible} onsnapshot={() => (ready = true)} />
     </div>
   {/if}
 </main>

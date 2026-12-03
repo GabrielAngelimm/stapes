@@ -25,10 +25,20 @@ export function formatGainValue(db: number): string {
   return formatGain(db).replace(" dB", "");
 }
 
+/** Um corte ou aumento sem sinal, no meio de uma frase: `1,5 dB`. */
+export function formatAmount(db: number): string {
+  return `${decimal.format(Math.abs(db))} dB`;
+}
+
+/** Só o número inteiro, para escalas: `−21`. */
+export function formatLufsNumber(lufs: number): string {
+  const rounded = Math.round(lufs);
+  return `${rounded < 0 ? MINUS : ""}${integer.format(Math.abs(rounded))}`;
+}
+
 /** `−21 LUFS`. */
 export function formatLufs(lufs: number): string {
-  const rounded = Math.round(lufs);
-  return `${rounded < 0 ? MINUS : ""}${integer.format(Math.abs(rounded))} LUFS`;
+  return `${formatLufsNumber(lufs)} LUFS`;
 }
 
 /** Só o número, para colunas de tabela: `−17,5`. */
@@ -37,11 +47,12 @@ export function formatLufsValue(lufs: number): string {
   return `${rounded < 0 ? MINUS : ""}${decimal.format(Math.abs(rounded))}`;
 }
 
-/** Escala do medidor: −40 a −6 LUFS em 32 segmentos, de 0 a 1. */
-export const METER_SEGMENTS = 32;
-const METER_FLOOR = -40;
-const METER_CEILING = -6;
+/** Escala do medidor, em LUFS e em segmentos. */
+export const METER_FLOOR = -40;
+export const METER_CEILING = -6;
+const METER_SEGMENTS = 32;
 
+/** Onde um volume cai na escala do medidor, de 0 a 1, no segmento mais próximo. */
 export function meterPosition(lufs: number): number {
   const linear = (lufs - METER_FLOOR) / (METER_CEILING - METER_FLOOR);
   const clamped = Math.min(1, Math.max(0, linear));
@@ -69,11 +80,9 @@ export function describeState(state: SessionState): { text: string; tone: "on" |
     case "adjusting":
       return { text: "Protegendo", tone: "on" };
     case "measuring":
-      return { text: `Medindo · ${Math.floor(state.elapsedMs / 1000)} s`, tone: "wait" };
+      return { text: `Medindo · ${state.heardSeconds} de ${state.neededSeconds} s`, tone: "wait" };
     case "paused":
       return { text: "Pausado", tone: "idle" };
-    case "ignored":
-      return { text: "Ignorado", tone: "idle" };
   }
 }
 

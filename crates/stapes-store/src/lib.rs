@@ -3,8 +3,8 @@
 //! One SQLite file in `%LOCALAPPDATA%\Stapes\stapes.db`, with versioned
 //! migrations and WAL mode. It holds loudness profiles (measured here and
 //! cached from the community), per-game fine tuning, ignored games, the
-//! reference loudness and the **volume journal**: the volume each app had
-//! before Stapes first changed it, so it can always be put back (ADR 0005).
+//! preferences and the **volume journal**: the volume each game had before
+//! Stapes changed it, so it can always be put back (ADR 0005 and 0010).
 
 use std::path::Path;
 
@@ -46,6 +46,12 @@ const MIGRATIONS: &[&str] = &[
         gain      REAL    NOT NULL,
         last_seen INTEGER NOT NULL
     );
+",
+    // What Stapes last set in the mixer, to tell it from a volume the player chose (ADR 0010).
+    // And the last session's gain goes away: the interface shows the next one.
+    r"
+    ALTER TABLE volume_journal ADD COLUMN applied REAL;
+    ALTER TABLE seen DROP COLUMN gain;
 ",
 ];
 
@@ -93,19 +99,19 @@ pub struct SeenGame {
     pub game: GameId,
     /// Its display name.
     pub title: String,
-    /// The gain it had the last time it played.
-    pub gain: Decibels,
     /// When it was last seen, in Unix milliseconds.
     pub last_seen_ms: u64,
 }
 
-/// An app whose original volume Stapes must be able to restore.
+/// A game's volume in the Windows mixer, as Stapes last left it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JournalEntry {
     /// Full path of the executable, lowercased.
     pub executable: String,
-    /// The mixer volume (0.0 to 1.0) it had before Stapes changed it.
+    /// The volume (0.0 to 1.0) the player had chosen.
     pub original: f32,
+    /// The volume Stapes last set. `None` in entries written before Stapes recorded it.
+    pub applied: Option<f32>,
 }
 
 /// The local database.
@@ -350,17 +356,10 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn reference(&self) -> Result<Reference, StoreError> {
-        let value: Option<String> = self
-            .connection
-            .query_row(
-                "SELECT value FROM settings WHERE key = ?1",
-                [REFERENCE_KEY],
-                |row| row.get(0),
-            )
-            .optional()?;
-        Ok(value
-            .and_then(|v| v.parse::<f32>().ok())
-            .map_or(Reference::DEFAULT, |v| Reference::new(Lufs::new(v))))
+        Ok(self
+            .setting(REFERENCE_KEY)?
+            .and_then(|value| value.parse::<f32>().ok())
+            .map_or(Reference::DEFAULT, |value| Reference::new(Lufs::new(value))))
     }
 
     /// Stores the reference loudness.
@@ -369,12 +368,7 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn set_reference(&self, reference: Reference) -> Result<(), StoreError> {
-        self.connection.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![REFERENCE_KEY, reference.get().get().to_string()],
-        )?;
-        Ok(())
+        self.set_setting(REFERENCE_KEY, &reference.get().get().to_string())
     }
 
     /// A preference stored as text, if the player ever set it.
@@ -411,13 +405,7 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn flag(&self, key: &str, default: bool) -> Result<bool, StoreError> {
-        let value: Option<String> = self
-            .connection
-            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
-                row.get(0)
-            })
-            .optional()?;
-        Ok(value.map_or(default, |v| v == "1"))
+        Ok(self.setting(key)?.map_or(default, |value| value == "1"))
     }
 
     /// Stores a yes/no preference.
@@ -426,34 +414,22 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn set_flag(&self, key: &str, value: bool) -> Result<(), StoreError> {
-        self.connection.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![key, if value { "1" } else { "0" }],
-        )?;
-        Ok(())
+        self.set_setting(key, if value { "1" } else { "0" })
     }
 
-    /// Remembers that a game played just now, with the gain it had.
+    /// Remembers that a game played just now.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
-    pub fn record_seen(
-        &self,
-        game: &GameId,
-        title: &str,
-        gain: Decibels,
-        now_ms: u64,
-    ) -> Result<(), StoreError> {
+    pub fn record_seen(&self, game: &GameId, title: &str, now_ms: u64) -> Result<(), StoreError> {
         self.connection.execute(
-            "INSERT INTO seen (game, title, gain, last_seen) VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO seen (game, title, last_seen) VALUES (?1, ?2, ?3)
              ON CONFLICT (game) DO UPDATE SET
-                 title = excluded.title, gain = excluded.gain, last_seen = excluded.last_seen",
+                 title = excluded.title, last_seen = excluded.last_seen",
             params![
                 game.to_string(),
                 title,
-                f64::from(gain.get()),
                 i64::try_from(now_ms).unwrap_or(i64::MAX)
             ],
         )?;
@@ -466,25 +442,23 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn recent(&self, limit: usize) -> Result<Vec<SeenGame>, StoreError> {
-        let mut statement = self.connection.prepare(
-            "SELECT game, title, gain, last_seen FROM seen ORDER BY last_seen DESC LIMIT ?1",
-        )?;
+        let mut statement = self
+            .connection
+            .prepare("SELECT game, title, last_seen FROM seen ORDER BY last_seen DESC LIMIT ?1")?;
         let rows = statement.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
-                row.get::<_, f64>(2)?,
-                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(2)?,
             ))
         })?;
         let mut games = Vec::new();
         for row in rows {
-            let (key, title, gain, last_seen) = row?;
+            let (key, title, last_seen) = row?;
             if let Ok(game) = key.parse() {
                 games.push(SeenGame {
                     game,
                     title,
-                    gain: decibels(gain),
                     last_seen_ms: u64::try_from(last_seen).unwrap_or(0),
                 });
             }
@@ -492,71 +466,48 @@ impl Store {
         Ok(games)
     }
 
-    /// Records an app's volume before Stapes changes it.
-    ///
-    /// Only the first recording counts: later calls for the same executable
-    /// keep the true original instead of a volume Stapes already set.
+    /// Records the volume the player had chosen for a game and the one Stapes set.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
-    pub fn remember_original(&self, executable: &str, amplitude: f32) -> Result<(), StoreError> {
-        self.connection.execute(
-            "INSERT OR IGNORE INTO volume_journal (executable, original) VALUES (?1, ?2)",
-            params![
+    pub fn record_volume(
+        &self,
+        executable: &str,
+        original: f32,
+        applied: f32,
+    ) -> Result<(), StoreError> {
+        self.connection
+            .prepare_cached(
+                "INSERT INTO volume_journal (executable, original, applied) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (executable) DO UPDATE SET
+                     original = excluded.original, applied = excluded.applied, changed_at = unixepoch()",
+            )?
+            .execute(params![
                 executable.to_lowercase(),
-                f64::from(amplitude.clamp(0.0, 1.0))
-            ],
-        )?;
+                f64::from(original),
+                f64::from(applied)
+            ])?;
         Ok(())
     }
 
-    /// The volume an app had before Stapes changed it, if recorded.
-    ///
-    /// # Errors
-    ///
-    /// Fails on a database error.
-    pub fn original(&self, executable: &str) -> Result<Option<f32>, StoreError> {
-        let value: Option<f64> = self
-            .connection
-            .query_row(
-                "SELECT original FROM volume_journal WHERE executable = ?1",
-                [executable.to_lowercase()],
-                |row| row.get(0),
-            )
-            .optional()?;
-        Ok(value.map(amplitude))
-    }
-
-    /// Every app whose original volume is still recorded.
+    /// The volume of every game Stapes ever changed.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
     pub fn journal(&self) -> Result<Vec<JournalEntry>, StoreError> {
-        let mut statement = self
-            .connection
-            .prepare("SELECT executable, original FROM volume_journal ORDER BY executable")?;
+        let mut statement = self.connection.prepare(
+            "SELECT executable, original, applied FROM volume_journal ORDER BY executable",
+        )?;
         let rows = statement.query_map([], |row| {
             Ok(JournalEntry {
                 executable: row.get(0)?,
                 original: amplitude(row.get(1)?),
+                applied: row.get::<_, Option<f64>>(2)?.map(amplitude),
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
-    }
-
-    /// Forgets an app's original volume, once it was restored.
-    ///
-    /// # Errors
-    ///
-    /// Fails on a database error.
-    pub fn forget_original(&self, executable: &str) -> Result<(), StoreError> {
-        self.connection.execute(
-            "DELETE FROM volume_journal WHERE executable = ?1",
-            [executable.to_lowercase()],
-        )?;
-        Ok(())
     }
 }
 
@@ -714,21 +665,16 @@ mod tests {
     }
 
     #[test]
-    fn journal_keeps_the_first_original_volume() {
+    fn the_journal_keeps_one_entry_per_game_with_the_latest_volumes() {
         let store = store();
         let exe = r"D:\SteamLibrary\steamapps\common\Game\Game.exe";
-        store.remember_original(exe, 0.8).unwrap();
-        // Stapes already lowered it; a second recording must not overwrite the true original.
-        store.remember_original(exe, 0.1).unwrap();
-        assert!(
-            store
-                .original(&exe.to_uppercase())
-                .unwrap()
-                .is_some_and(|v| close(v, 0.8))
-        );
-        assert_eq!(store.journal().unwrap().len(), 1);
-        store.forget_original(exe).unwrap();
-        assert!(store.original(exe).unwrap().is_none());
+        store.record_volume(exe, 0.8, 0.2).unwrap();
+        store.record_volume(&exe.to_uppercase(), 0.8, 0.4).unwrap();
+        let journal = store.journal().unwrap();
+        assert_eq!(journal.len(), 1);
+        assert_eq!(journal[0].executable, exe.to_lowercase());
+        assert!(close(journal[0].original, 0.8));
+        assert!(journal[0].applied.is_some_and(|v| close(v, 0.4)));
     }
 
     #[test]
@@ -736,19 +682,36 @@ mod tests {
         let store = store();
         let r6 = GameId::Steam(SteamAppId::new(359_550));
         store
-            .record_seen(&cs2(), "Counter-Strike 2", Decibels::new(-5.0), 1_000)
+            .record_seen(&cs2(), "Counter-Strike 2", 1_000)
             .unwrap();
+        store.record_seen(&r6, "Rainbow Six Siege", 2_000).unwrap();
         store
-            .record_seen(&r6, "Rainbow Six Siege", Decibels::new(-8.6), 2_000)
-            .unwrap();
-        store
-            .record_seen(&cs2(), "Counter-Strike 2", Decibels::new(-4.5), 3_000)
+            .record_seen(&cs2(), "Counter-Strike 2", 3_000)
             .unwrap();
         let recent = store.recent(5).unwrap();
         assert_eq!(recent.len(), 2);
         assert_eq!(recent[0].game, cs2());
-        assert!(close(recent[0].gain.get(), -4.5));
+        assert_eq!(recent[0].last_seen_ms, 3_000);
         assert_eq!(store.recent(1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_database_from_an_older_version_keeps_its_games_and_volumes() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(MIGRATIONS[0]).unwrap();
+        connection.execute_batch(MIGRATIONS[1]).unwrap();
+        connection
+            .execute_batch(
+                r"PRAGMA user_version = 2;
+                  INSERT INTO seen (game, title, gain, last_seen) VALUES ('steam:730', 'CS2', -5.0, 7);
+                  INSERT INTO volume_journal (executable, original) VALUES ('c:\game.exe', 0.6);",
+            )
+            .unwrap();
+        let store = Store::prepare(connection).unwrap();
+        assert_eq!(store.recent(5).unwrap()[0].last_seen_ms, 7);
+        let journal = store.journal().unwrap();
+        assert!(close(journal[0].original, 0.6));
+        assert_eq!(journal[0].applied, None);
     }
 
     #[test]

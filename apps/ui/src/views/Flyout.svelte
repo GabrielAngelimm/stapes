@@ -20,34 +20,41 @@
     formatGainValue,
     formatLufs,
   } from "../lib/format";
+  import { DEFAULT_REFERENCE, isCut, sessionLevels } from "../lib/levels";
   import type { MeterFrame, Snapshot } from "../lib/protocol";
 
-  let { engine, onsnapshot }: { engine: EngineLink; onsnapshot?: () => void } = $props();
+  interface Props {
+    engine: EngineLink;
+    /** O painel está na tela: só então o motor mede o som ao vivo. */
+    visible: boolean;
+    onsnapshot?: () => void;
+  }
+  let { engine, visible, onsnapshot }: Props = $props();
 
   let snapshot = $state<Snapshot | null>(null);
   let meter = $state<MeterFrame | null>(null);
 
-  $effect(() => {
-    const disconnect = engine.connect({
+  $effect(() =>
+    engine.connect({
       snapshot: (next) => {
         snapshot = next;
         onsnapshot?.();
       },
       meter: (frame) => (meter = frame),
-    });
-    engine.send({ type: "watchMeters", enabled: true });
-    return () => {
-      engine.send({ type: "watchMeters", enabled: false });
-      disconnect();
-    };
+    }),
+  );
+  $effect(() => {
+    engine.watch("meters", visible);
+    // Ao reabrir, o painel não mostra o som de quando foi escondido.
+    if (!visible) meter = null;
   });
 
   const now = $derived(snapshot?.sessions[0] ?? null);
+  const referenceLufs = $derived(snapshot?.referenceLufs ?? DEFAULT_REFERENCE);
   const status = $derived(now ? describeState(now.state) : { text: "Em espera", tone: "idle" as const });
   const plate = $derived(status.tone === "on" ? "muff" : status.tone === "idle" && snapshot?.pausedUntilMs ? "dim" : "ink");
   // O painel se esconde sozinho quando a janela principal recebe o foco.
   const openMain = () => isTauri() && void invoke("open_main");
-  const liveMeter = $derived(meter && now && meter.session === now.id ? meter : null);
 </script>
 
 <div class="st-flyout" role="dialog" aria-label="Stapes">
@@ -70,17 +77,11 @@
           <div class="heading title-line">{now.title}</div>
           <div class="caption muted">{describeSource(now.source)}</div>
         </div>
-        <div class="readout-lg" class:gain={Math.round(now.gainDb * 10) < 0} class:muted={Math.round(now.gainDb * 10) >= 0}>
+        <div class="readout-lg" class:gain={isCut(now.gainDb)} class:muted={!isCut(now.gainDb)}>
           {formatGainValue(now.gainDb)}<span class="readout muted unit">dB</span>
         </div>
       </div>
-      <LevelMeter
-        inputLufs={liveMeter?.inputLufs ?? now.loudnessLufs ?? -40}
-        outputLufs={liveMeter?.outputLufs ?? (now.loudnessLufs ?? -40) + now.gainDb}
-        referenceLufs={snapshot?.referenceLufs ?? -21}
-        large
-        showScale
-      />
+      <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large showScale />
       <div class="tune">
         <span class="caption muted">Ajuste fino</span>
         {#if now.loudnessLufs === null}
@@ -90,7 +91,7 @@
           <FineTune
             value={now.adjustmentDb}
             label={`Ajuste fino de ${now.title}`}
-            canRaise={Math.round(now.gainDb * 10) < 0}
+            canRaise={isCut(now.gainDb)}
             onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
           />
         {/if}
@@ -125,7 +126,7 @@
   {/if}
 
   <footer class="st-flyout__foot">
-    <span class="caption muted">Referência <span class="readout ref">{formatLufs(snapshot?.referenceLufs ?? -21)}</span></span>
+    <span class="caption muted">Referência <span class="readout ref">{formatLufs(referenceLufs)}</span></span>
     <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={openMain}><Icon name="open" />Abrir o Stapes</button>
   </footer>
 </div>

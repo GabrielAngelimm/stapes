@@ -5,10 +5,31 @@
 
 use std::path::Path;
 
+use stapes_store::Store;
+
+use crate::settings;
+
 /// Where Windows looks for programs to start at sign-in, for this user only.
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// The entry's name, as Task Manager shows it.
 const ENTRY: &str = "Stapes";
+
+/// Keeps the startup entry in line with the player's preference (on unless they turned it off).
+pub(crate) fn sync(store: &Store) {
+    let wanted = store
+        .flag(settings::START_WITH_WINDOWS, true)
+        .unwrap_or(true);
+    let result = if wanted {
+        std::env::current_exe()
+            .map_err(|e| e.to_string())
+            .and_then(|exe| enable(&exe).map_err(|e| e.to_string()))
+    } else {
+        disable().map_err(|e| e.to_string())
+    };
+    if let Err(error) = result {
+        tracing::warn!(%error, "could not update the Windows startup entry");
+    }
+}
 
 /// Points the startup entry at `engine`, creating it if needed.
 ///
@@ -17,7 +38,7 @@ const ENTRY: &str = "Stapes";
 /// # Errors
 ///
 /// Fails if the registry key cannot be written.
-pub(crate) fn enable(engine: &Path) -> windows_registry::Result<()> {
+fn enable(engine: &Path) -> windows_registry::Result<()> {
     let command = format!("\"{}\"", engine.display());
     let key = windows_registry::CURRENT_USER.create(RUN_KEY)?;
     if key.get_string(ENTRY).ok().as_deref() != Some(command.as_str()) {

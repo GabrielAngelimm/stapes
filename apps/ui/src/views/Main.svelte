@@ -8,6 +8,7 @@
   import TitleBar from "../lib/components/TitleBar.svelte";
   import type { EngineLink } from "../lib/engine";
   import { describeState, formatLufs } from "../lib/format";
+  import { DEFAULT_BLIND_SHIELD, DEFAULT_REFERENCE } from "../lib/levels";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
   import GameDetail from "./main/GameDetail.svelte";
   import LibraryView from "./main/LibraryView.svelte";
@@ -32,11 +33,12 @@
         onready?.();
       },
     });
-    engine.send({ type: "watchLibrary", enabled: true });
-    engine.send({ type: "watchMeters", enabled: true });
+    engine.watch("library", true);
+    engine.watch("meters", true);
     return disconnect;
   });
 
+  const referenceLufs = $derived(snapshot?.referenceLufs ?? DEFAULT_REFERENCE);
   const selectedGame = $derived(games.find((g) => g.game === selected) ?? null);
   const selectedSession = $derived(snapshot?.sessions.find((s) => s.game === selected));
 
@@ -51,7 +53,7 @@
 <svelte:window onkeydown={(event) => event.key === "Escape" && (selected = null)} />
 
 <div class="win">
-  <TitleBar onclose={() => engine.send({ type: "watchLibrary", enabled: false })} />
+  <TitleBar />
   <div class="body" class:with-detail={section === "library" && selectedGame}>
     <nav class="side" aria-label="Seções">
       <div class="nav">
@@ -76,7 +78,7 @@
         <StatusText text={status.text} tone={status.tone} />
         <div class="pair">
           <span class="label">Referência</span>
-          <span class="readout-sm">{formatLufs(snapshot?.referenceLufs ?? -21)}</span>
+          <span class="readout-sm">{formatLufs(referenceLufs)}</span>
         </div>
         {#if snapshot}
           <div class="pair">
@@ -95,14 +97,14 @@
         send={(message) => engine.send(message)}
       />
     {:else}
-      <LibraryView {snapshot} {games} {meter} {selected} onselect={(game) => (selected = game)} />
+      <LibraryView {snapshot} {referenceLufs} {games} {meter} {selected} onselect={(game) => (selected = game)} />
     {/if}
     {#if section === "library" && selectedGame}
       <GameDetail
         game={selectedGame}
         session={selectedSession}
-        referenceLufs={snapshot?.referenceLufs ?? -21}
-        blindShieldDb={snapshot?.settings.blindShieldDb ?? -12}
+        {referenceLufs}
+        blindShieldDb={snapshot?.settings.blindShieldDb ?? DEFAULT_BLIND_SHIELD}
         marginDb={snapshot?.settings.mode === "againstJumpScares" ? snapshot.settings.jumpScareMarginDb : 0}
         send={(message) => engine.send(message)}
         onclose={() => (selected = null)}

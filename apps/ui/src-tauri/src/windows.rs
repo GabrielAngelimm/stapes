@@ -1,0 +1,195 @@
+//! The interface's three windows: creating, placing and showing them.
+//!
+//! Each window is created the first time it is needed, since every web view
+//! costs startup time and memory: opening the panel does not pay for the notice.
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::thread;
+
+use stapes_ipc::Library;
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+/// The tray panel, as labeled in `tauri.conf.json`.
+pub(crate) const FLYOUT: &str = "flyout";
+/// The launch notice, as labeled in `tauri.conf.json`.
+pub(crate) const NOTICE: &str = "notice";
+/// The main window, as labeled in `tauri.conf.json`.
+pub(crate) const MAIN: &str = "main";
+
+/// Gap between a window and the screen edges, in logical pixels.
+const EDGE_GAP: f64 = 12.0;
+/// Width of the panel and the notice, as in the design system.
+const WINDOW_WIDTH: f64 = 360.0;
+/// The only kinds of file the library's covers may be.
+const COVER_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
+
+/// Held while a window is being created, so two requests for the same window (a double
+/// click on the tray icon, two games opening at once) cannot build it twice.
+static OPENING: Mutex<()> = Mutex::new(());
+
+/// Opens the main window, or brings it to the front.
+#[tauri::command]
+pub(crate) fn open_main(app: AppHandle) {
+    show_main(&app);
+}
+
+/// Sizes a window to its content and places it above the notification area.
+///
+/// The panel is also focused (it hides when it loses focus); the notice is
+/// shown without ever taking focus, so a game that is starting keeps it.
+#[tauri::command]
+pub(crate) fn place_window(window: WebviewWindow, height: f64) -> Result<(), String> {
+    place(&window, height).map_err(|e| e.to_string())
+}
+
+fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
+    window.set_size(LogicalSize::new(WINDOW_WIDTH, height))?;
+    let monitor = match window.current_monitor()? {
+        Some(monitor) => Some(monitor),
+        None => window.primary_monitor()?,
+    };
+    if let Some(monitor) = monitor {
+        let area = monitor.work_area();
+        let size = window.outer_size()?;
+        let gap = physical(EDGE_GAP * monitor.scale_factor());
+        window.set_position(PhysicalPosition::new(
+            area.position.x + signed(area.size.width) - signed(size.width) - gap,
+            area.position.y + signed(area.size.height) - signed(size.height) - gap,
+        ))?;
+    }
+    window.show()?;
+    if window.label() == FLYOUT {
+        window.set_focus()?;
+    }
+    Ok(())
+}
+
+/// Shows the panel: tells its page to, or creates its window, which shows itself when ready.
+pub(crate) fn show_panel(app: &AppHandle) {
+    if app.get_webview_window(FLYOUT).is_some() {
+        let _ = app.emit_to(FLYOUT, "engine", r#"{"type":"showPanel"}"#);
+    } else {
+        open_later(app, FLYOUT);
+    }
+}
+
+/// Shows the main window: brings it to the front, or creates it (its page shows it when ready).
+pub(crate) fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    } else {
+        open_later(app, MAIN);
+    }
+}
+
+/// Whether the player can see any window.
+pub(crate) fn any_visible(app: &AppHandle) -> bool {
+    app.webview_windows()
+        .values()
+        .any(|window| window.is_visible().unwrap_or(false))
+}
+
+/// Creates a window from its entry in `tauri.conf.json`, unless it exists already.
+pub(crate) fn open(app: &AppHandle, label: &str) -> Result<(), String> {
+    let _opening = OPENING.lock().map_err(|e| e.to_string())?;
+    if app.get_webview_window(label).is_some() {
+        return Ok(());
+    }
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == label)
+        .ok_or_else(|| format!("the {label} window is missing from tauri.conf.json"))?;
+    let window = WebviewWindowBuilder::from_config(app, config)
+        .and_then(WebviewWindowBuilder::build)
+        .map_err(|e| e.to_string())?;
+    if label == MAIN {
+        fit_to_screen(&window);
+    }
+    Ok(())
+}
+
+/// Creates a window off the calling thread: building one on the event loop's own thread
+/// (where the single-instance callback runs) would deadlock on Windows.
+pub(crate) fn open_later(app: &AppHandle, label: &'static str) {
+    let app = app.clone();
+    thread::spawn(move || {
+        if let Err(error) = open(&app, label) {
+            eprintln!("Stapes interface could not open the {label} window: {error}");
+        }
+    });
+}
+
+/// Shrinks a window that is larger than the screen's work area (a small laptop screen, a
+/// remote desktop session) so its title bar and edges stay reachable, and centers it.
+fn fit_to_screen(window: &WebviewWindow) {
+    let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.outer_size()) else {
+        return;
+    };
+    let area = monitor.work_area().size;
+    let fitted = PhysicalSize::new(
+        size.width.min(area.width * 96 / 100),
+        size.height.min(area.height * 96 / 100),
+    );
+    if fitted != size {
+        let _ = window.set_size(fitted);
+        let _ = window.center();
+    }
+}
+
+/// Lets the main window load each game's cover from Steam's cache: only the image files the
+/// engine listed, never their folders.
+pub(crate) fn allow_covers(app: &AppHandle, library: &Library) {
+    let scope = app.asset_protocol_scope();
+    for cover in library
+        .games
+        .iter()
+        .filter_map(|game| game.cover.as_deref())
+        .map(Path::new)
+        .filter(|path| is_cover(path))
+    {
+        let _ = scope.allow_file(cover);
+    }
+}
+
+fn is_cover(path: &Path) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    path.is_absolute()
+        && COVER_EXTENSIONS
+            .iter()
+            .any(|allowed| extension.eq_ignore_ascii_case(allowed))
+}
+
+/// Rounds a logical measurement scaled to physical pixels.
+#[allow(clippy::cast_possible_truncation)]
+fn physical(value: f64) -> i32 {
+    // Screen gaps are a few dozen pixels: far inside i32.
+    value.round() as i32
+}
+
+/// A size as a coordinate offset.
+fn signed(pixels: u32) -> i32 {
+    i32::try_from(pixels).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_absolute_image_files_are_covers() {
+        assert!(is_cover(Path::new(
+            r"C:\Steam\appcache\librarycache\730.JPG"
+        )));
+        assert!(!is_cover(Path::new(r"librarycache\730.jpg")));
+        assert!(!is_cover(Path::new(r"C:\Windows\System32\config\SAM")));
+    }
+}

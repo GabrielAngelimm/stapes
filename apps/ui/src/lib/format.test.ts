@@ -5,6 +5,7 @@ import {
   describeState,
   describeWhen,
   formatAdjustment,
+  formatAmount,
   formatGain,
   formatGainValue,
   formatLufs,
@@ -24,6 +25,9 @@ describe("formatGain", () => {
   it("mostra o ajuste fino sempre com sinal", () => {
     expect(formatAdjustment(0)).toBe("+0,0 dB");
     expect(formatAdjustment(-1.5)).toBe("−1,5 dB");
+  });
+  it("escreve um corte sem sinal no meio de uma frase", () => {
+    expect(formatAmount(-1.5)).toBe("1,5 dB");
   });
   it("tem uma versão só com o número para o mostrador", () => {
     expect(formatGainValue(-12)).toBe("−12,0");
@@ -54,7 +58,7 @@ describe("textos de estado", () => {
     expect(describeSource({ kind: "unknown" })).toBe("Primeira vez · escudo cego");
   });
   it("descreve o estado sem caixa alta", () => {
-    expect(describeState({ kind: "measuring", elapsedMs: 14_300 })).toEqual({ text: "Medindo · 14 s", tone: "wait" });
+    expect(describeState({ kind: "measuring", heardSeconds: 14, neededSeconds: 20 })).toEqual({ text: "Medindo · 14 de 20 s", tone: "wait" });
     expect(describeState({ kind: "protecting" })).toEqual({ text: "Protegendo", tone: "on" });
   });
   it("descreve quando o jogo foi visto", () => {

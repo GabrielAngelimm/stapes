@@ -74,7 +74,7 @@ fn row(
 
 #[cfg(test)]
 mod tests {
-    use stapes_core::{Decibels, LoudnessProfile, Lufs, Timing};
+    use stapes_core::{LoudnessProfile, Lufs, Timing};
     use stapes_ipc::ProfileSourceView;
     use stapes_steam::Catalog;
     use stapes_store::Store;
@@ -93,7 +93,6 @@ mod tests {
         SeenGame {
             game,
             title: title.into(),
-            gain: Decibels::ZERO,
             last_seen_ms,
         }
     }

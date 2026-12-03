@@ -62,10 +62,7 @@ impl Default for Timing {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Phase {
     /// Unknown game: held at the blind shield while its loudness is measured.
-    Measuring {
-        /// When measuring started.
-        since: Duration,
-    },
+    Measuring,
     /// Gliding from one gain to another.
     Ramping {
         /// Gain at the start of the glide.
@@ -119,7 +116,6 @@ impl Session {
         adjustment: Adjustment,
         policy: GainPolicy,
         timing: Timing,
-        now: Duration,
     ) -> (Self, Vec<Effect>) {
         let loudness = profile.map(|p| p.loudness);
         let (phase, gain, effects) = if let Some(loudness) = loudness {
@@ -128,7 +124,7 @@ impl Session {
         } else {
             let gain = policy.blind_shield();
             (
-                Phase::Measuring { since: now },
+                Phase::Measuring,
                 gain,
                 vec![Effect::SetGain(gain), Effect::StartMeasuring],
             )
@@ -185,7 +181,7 @@ impl Session {
     /// A loudness reading finished. Ignored unless the session is measuring.
     #[must_use]
     pub fn on_measured(&mut self, loudness: Lufs, now: Duration) -> Vec<Effect> {
-        if !matches!(self.phase, Phase::Measuring { .. }) {
+        if !matches!(self.phase, Phase::Measuring) {
             return Vec::new();
         }
         self.loudness = Some(loudness);
@@ -276,7 +272,6 @@ mod tests {
             Adjustment::NONE,
             GainPolicy::default(),
             Timing::default(),
-            Duration::ZERO,
         )
     }
 
@@ -304,7 +299,7 @@ mod tests {
         let (session, effects) = start(None);
         assert!(close(gain_of(&effects), -12.0));
         assert!(effects.contains(&Effect::StartMeasuring));
-        assert!(matches!(session.phase(), Phase::Measuring { .. }));
+        assert_eq!(session.phase(), Phase::Measuring);
     }
 
     #[test]
@@ -353,7 +348,7 @@ mod tests {
                 .set_adjustment(Adjustment::new(Decibels::new(-1.5)))
                 .is_empty()
         );
-        assert!(matches!(session.phase(), Phase::Measuring { .. }));
+        assert_eq!(session.phase(), Phase::Measuring);
     }
 
     #[test]

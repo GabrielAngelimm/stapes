@@ -5,13 +5,15 @@
 //! [`PROTOCOL_VERSION`], and deliberately separate from the domain types in
 //! `stapes-core` so the core can evolve without breaking the interface.
 //!
-//! Both sides send [`Hello`](ToUi::Hello) first. A peer that sees a different
-//! protocol version closes the connection and asks the user to update.
+//! The interface speaks first: each window says [`Hello`](ToEngine::Hello) once it is
+//! listening, and the engine answers with its own and the full state. The two programs
+//! are installed together, so they speak different versions only halfway through an
+//! update; the engine leaves such a hello unanswered.
 
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a message changes in a way an older peer cannot read.
-pub const PROTOCOL_VERSION: u16 = 1;
+pub const PROTOCOL_VERSION: u16 = 2;
 
 /// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
 ///
@@ -35,22 +37,15 @@ pub struct GameKey(pub String);
     rename_all_fields = "camelCase"
 )]
 pub enum ToUi {
-    /// First message on every connection.
+    /// The answer to a window's hello.
     Hello {
         /// The engine's protocol version.
         protocol: u16,
         /// The engine's version, shown in Settings.
         engine_version: String,
     },
-    /// Everything the interface needs to draw, sent after `Hello` and on reconnect.
+    /// Everything the interface needs to draw, sent after `Hello` and whenever it changes.
     Snapshot(Snapshot),
-    /// One session changed state or gain.
-    SessionChanged(SessionView),
-    /// A session closed (the game exited or released audio).
-    SessionEnded {
-        /// The session that ended.
-        session: u64,
-    },
     /// Live meter values for the session in focus, about 15 per second while the panel is open.
     Meter(MeterFrame),
     /// The player clicked the tray icon: show the panel (the interface may be hidden but alive).
@@ -72,7 +67,7 @@ pub enum ToUi {
     rename_all_fields = "camelCase"
 )]
 pub enum ToEngine {
-    /// First message on every connection.
+    /// A window is listening and wants the full state.
     Hello {
         /// The interface's protocol version.
         protocol: u16,
@@ -271,13 +266,13 @@ pub enum SessionState {
     Protecting,
     /// Measuring an unknown game behind the blind shield.
     Measuring {
-        /// Time measured so far, in milliseconds.
-        elapsed_ms: u32,
+        /// Audible sound heard so far. Loading screens and silence do not count.
+        heard_seconds: u32,
+        /// Audible sound the measurement needs.
+        needed_seconds: u32,
     },
     /// Gliding to the computed gain after a measurement.
     Adjusting,
-    /// The player chose to leave this app alone.
-    Ignored,
     /// Protection is paused.
     Paused,
 }
@@ -346,11 +341,14 @@ mod tests {
 
     #[test]
     fn messages_survive_a_round_trip() {
-        let message = ToUi::SessionChanged(SessionView {
+        let message = ToUi::GameOpened(SessionView {
             id: 7,
             game: GameKey("steam:730".into()),
             title: "Counter-Strike 2".into(),
-            state: SessionState::Measuring { elapsed_ms: 14_000 },
+            state: SessionState::Measuring {
+                heard_seconds: 14,
+                needed_seconds: 20,
+            },
             gain_db: -12.0,
             adjustment_db: 0.0,
             loudness_lufs: None,

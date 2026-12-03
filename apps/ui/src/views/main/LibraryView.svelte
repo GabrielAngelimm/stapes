@@ -8,6 +8,7 @@
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import StatusText from "../../lib/components/StatusText.svelte";
   import { describeSource, describeState, formatGain, formatLufsValue } from "../../lib/format";
+  import { isCut, sessionLevels } from "../../lib/levels";
   import {
     FILTERS,
     countByFilter,
@@ -21,22 +22,21 @@
 
   interface Props {
     snapshot: Snapshot | null;
+    referenceLufs: number;
     games: LibraryGame[];
     meter: MeterFrame | null;
     selected: GameKey | null;
     onselect: (game: GameKey) => void;
   }
-  let { snapshot, games, meter, selected, onselect }: Props = $props();
+  let { snapshot, referenceLufs, games, meter, selected, onselect }: Props = $props();
 
   let filter = $state<LibraryFilter>("all");
   let query = $state("");
   let list = $state<HTMLElement | null>(null);
 
-  const referenceLufs = $derived(snapshot?.referenceLufs ?? -21);
   const sessions = $derived(new Map((snapshot?.sessions ?? []).map((s) => [s.game, s] as const)));
   const now = $derived(snapshot?.sessions[0] ?? null);
   const nowGame = $derived(now ? games.find((g) => g.game === now.game) : undefined);
-  const liveMeter = $derived(meter && now && meter.session === now.id ? meter : null);
 
   const counts = $derived(countByFilter(games));
   const sorted = $derived(sortLibrary(games, new Set(sessions.keys())));
@@ -50,7 +50,6 @@
   });
 
   const gainOf = (game: LibraryGame, session: SessionView | undefined) => session?.gainDb ?? game.gainDb;
-  const isCut = (db: number | null) => db !== null && Math.round(db * 10) < 0;
 
   /** Setas para cima e para baixo andam pela lista, como em qualquer lista do Windows. */
   function onkeydown(event: KeyboardEvent) {
@@ -86,7 +85,7 @@
 
   {#if now}
     {@const status = describeState(now.state)}
-    {@const cut = Math.round(now.gainDb * 10) < 0}
+    {@const cut = isCut(now.gainDb)}
     <section class="now" aria-label={`Tocando agora: ${now.title}`}>
       <div class="now-top">
         <Cover game={now.game} title={now.title} src={nowGame?.cover ?? null} large />
@@ -101,13 +100,7 @@
           </span>
         </div>
       </div>
-      <LevelMeter
-        inputLufs={liveMeter?.inputLufs ?? now.loudnessLufs ?? -40}
-        outputLufs={liveMeter?.outputLufs ?? (now.loudnessLufs ?? -40) + now.gainDb}
-        {referenceLufs}
-        large
-        showScale
-      />
+      <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large showScale />
     </section>
   {/if}
 

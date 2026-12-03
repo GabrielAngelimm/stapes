@@ -1,16 +1,16 @@
 // O contrato com o motor, espelho de `crates/stapes-ipc`.
 // Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION.
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Chave estável de um jogo: `steam:<appid>` ou `exe:<nome>`. */
 export type GameKey = string;
 
 export type SessionState =
   | { kind: "protecting" }
-  | { kind: "measuring"; elapsedMs: number }
+  /** Quanto som de verdade o Stapes já ouviu. Telas de carregamento e silêncio não contam. */
+  | { kind: "measuring"; heardSeconds: number; neededSeconds: number }
   | { kind: "adjusting" }
-  | { kind: "ignored" }
   | { kind: "paused" };
 
 export type ProfileSource =
@@ -93,18 +93,18 @@ export interface MeterFrame {
 export type ToUi =
   | { type: "hello"; protocol: number; engineVersion: string }
   | ({ type: "snapshot" } & Snapshot)
-  | ({ type: "sessionChanged" } & SessionView)
-  | { type: "sessionEnded"; session: number }
   | ({ type: "meter" } & MeterFrame)
   | { type: "showPanel" }
   | ({ type: "gameOpened" } & SessionView)
   | { type: "showMain" }
   | ({ type: "library" } & Library);
 
+/**
+ * `watchMeters` e `watchLibrary` não aparecem aqui: as telas usam `EngineLink.watch`, e a parte
+ * Rust da interface soma o que todas as janelas acompanham antes de avisar o motor.
+ */
 export type ToEngine =
   | { type: "hello"; protocol: number }
-  | { type: "watchMeters"; enabled: boolean }
-  | { type: "watchLibrary"; enabled: boolean }
   | { type: "setReference"; lufs: number }
   | { type: "setMode"; mode: ModeView }
   | { type: "setBlindShield"; db: number }

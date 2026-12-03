@@ -3,7 +3,10 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use stapes_core::{Adjustment, LoudnessProfile, Phase, ProfileSource, Session};
-use stapes_ipc::{GameKey, ProfileSourceView, SessionState, SessionView};
+use stapes_ipc::{GameKey, ProfileSourceView, RecentGame, SessionState, SessionView};
+use stapes_store::SeenGame;
+
+use crate::knowledge::Knowledge;
 
 /// Milliseconds since the Unix epoch, for "last seen" times.
 pub(crate) fn now_ms() -> u64 {
@@ -29,17 +32,23 @@ pub(crate) fn source(
     }
 }
 
-/// One managed session, ready to draw.
+fn whole_seconds(duration: Duration) -> u32 {
+    u32::try_from(duration.as_secs()).unwrap_or(u32::MAX)
+}
+
+/// One managed session, ready to draw. `heard` is how far its measurement got, if it is
+/// being measured.
 pub(crate) fn session(
     session: &Session,
     title: &str,
     adjustment: Adjustment,
     profile: Option<LoudnessProfile>,
-    now: Duration,
+    heard: Duration,
 ) -> SessionView {
     let state = match session.phase() {
-        Phase::Measuring { since } => SessionState::Measuring {
-            elapsed_ms: u32::try_from(now.saturating_sub(since).as_millis()).unwrap_or(u32::MAX),
+        Phase::Measuring => SessionState::Measuring {
+            heard_seconds: whole_seconds(heard),
+            needed_seconds: whole_seconds(session.timing().measure_for),
         },
         Phase::Ramping { .. } => SessionState::Adjusting,
         Phase::Holding => SessionState::Protecting,
@@ -53,6 +62,23 @@ pub(crate) fn session(
         adjustment_db: adjustment.get().get(),
         loudness_lufs: session.loudness().map(stapes_core::Lufs::get),
         source: source(adjustment, profile),
+    }
+}
+
+/// One game seen before that is not open now, with the gain it opens with next time.
+pub(crate) fn recent(seen: &SeenGame, knowledge: &Knowledge) -> RecentGame {
+    let adjustment = knowledge.adjustment(&seen.game);
+    let profile = knowledge.profile(&seen.game);
+    let policy = knowledge.policy();
+    let gain = profile.map_or(policy.blind_shield(), |profile| {
+        policy.gain_for(profile.loudness, adjustment)
+    });
+    RecentGame {
+        game: GameKey(seen.game.to_string()),
+        title: seen.title.clone(),
+        gain_db: gain.get(),
+        source: source(adjustment, profile),
+        last_seen_ms: seen.last_seen_ms,
     }
 }
 
@@ -70,7 +96,6 @@ mod tests {
             Adjustment::NONE,
             GainPolicy::default(),
             Timing::default(),
-            Duration::ZERO,
         )
         .0
     }
@@ -94,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_game_reports_how_long_it_has_been_measured() {
+    fn an_unknown_game_reports_how_far_its_measurement_got() {
         let view = session(
             &started(None),
             "CS2",
@@ -102,7 +127,13 @@ mod tests {
             None,
             Duration::from_millis(14_300),
         );
-        assert_eq!(view.state, SessionState::Measuring { elapsed_ms: 14_300 });
+        assert_eq!(
+            view.state,
+            SessionState::Measuring {
+                heard_seconds: 14,
+                needed_seconds: 20
+            }
+        );
         assert_eq!(view.source, ProfileSourceView::Unknown);
     }
 

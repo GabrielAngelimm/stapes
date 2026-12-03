@@ -5,7 +5,7 @@
 //! and restores every original volume when it stops. It shows itself only as
 //! a tray icon; the panel is a separate process it starts on demand.
 //!
-//! Logs go to `%LOCALAPPDATA%Stapeslogsengine.log` (and to the console in
+//! Logs go to `%LOCALAPPDATA%\Stapes\logs\engine.log` (and to the console in
 //! debug builds).
 //!
 //! ```text
@@ -18,6 +18,7 @@
 // Release builds run in the background with no console window; debug builds keep one.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod args;
 mod autostart;
 mod ceiling;
 mod events;
@@ -25,109 +26,32 @@ mod fast_path;
 mod ipc;
 mod knowledge;
 mod library;
+mod logging;
 mod measure;
 mod orchestrator;
 mod settings;
 mod shell;
 mod steam;
+mod tracked;
 mod view;
 
-use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use stapes_audio_win::{Com, DeviceWatcher, SessionWatcher};
-use stapes_core::{ExecutableName, Timing};
+use stapes_core::Timing;
 use stapes_steam::Catalog;
 use stapes_store::Store;
 use stapes_win::instance;
 use stapes_win::tray::Tray;
-use tracing_subscriber::fmt::writer::MakeWriterExt;
 
+use crate::args::{Args, Mode};
 use crate::events::EngineEvent;
 use crate::knowledge::Knowledge;
-use crate::orchestrator::Orchestrator;
-
-/// What this run of the program should do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    /// Run the engine.
-    Run,
-    /// Print the recognized Steam games and exit.
-    ListGames,
-    /// Remove the Windows startup entry and exit.
-    DisableAutostart,
-}
-
-/// Command-line settings.
-struct Args {
-    managed: Vec<ExecutableName>,
-    data_dir: Option<PathBuf>,
-    measure_for: Duration,
-    run_for: Option<Duration>,
-    use_steam: bool,
-    use_tray: bool,
-    mode: Mode,
-    log_level: &'static str,
-}
-
-impl Args {
-    fn parse() -> Result<Self, String> {
-        let mut args = Self {
-            managed: Vec::new(),
-            data_dir: None,
-            measure_for: Timing::default().measure_for,
-            run_for: None,
-            use_steam: true,
-            use_tray: true,
-            mode: Mode::Run,
-            log_level: "info",
-        };
-        let mut raw = std::env::args().skip(1);
-        while let Some(arg) = raw.next() {
-            let mut value = |name: &str| raw.next().ok_or(format!("{name} needs a value"));
-            match arg.as_str() {
-                "--manage" => {
-                    let exe = value("--manage")?;
-                    args.managed.push(
-                        ExecutableName::from_path(&exe)
-                            .ok_or(format!("not an executable: {exe}"))?,
-                    );
-                }
-                "--data-dir" => args.data_dir = Some(value("--data-dir")?.into()),
-                "--measure-seconds" => {
-                    args.measure_for = Duration::from_secs(seconds(&value("--measure-seconds")?)?);
-                }
-                "--run-for" => {
-                    args.run_for = Some(Duration::from_secs(seconds(&value("--run-for")?)?));
-                }
-                "--no-steam" => args.use_steam = false,
-                "--no-tray" => args.use_tray = false,
-                "--list-games" => args.mode = Mode::ListGames,
-                "--disable-autostart" => args.mode = Mode::DisableAutostart,
-                "--verbose" => args.log_level = "debug",
-                other => return Err(format!("unknown option {other}")),
-            }
-        }
-        Ok(args)
-    }
-
-    /// Any testing option: a development run must not register itself to start with Windows.
-    fn is_development(&self) -> bool {
-        !self.managed.is_empty()
-            || self.data_dir.is_some()
-            || !self.use_steam
-            || self.run_for.is_some()
-    }
-}
-
-fn seconds(text: &str) -> Result<u64, String> {
-    text.parse()
-        .map_err(|_| format!("not a number of seconds: {text}"))
-}
+use crate::orchestrator::{Orchestrator, Outputs, WatchOutputs};
 
 /// `%LOCALAPPDATA%\Stapes`, where the database and logs live.
 fn default_data_dir() -> PathBuf {
@@ -137,7 +61,7 @@ fn default_data_dir() -> PathBuf {
 }
 
 fn main() -> ExitCode {
-    let args = match Args::parse() {
+    let args = match Args::parse(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");
@@ -145,7 +69,7 @@ fn main() -> ExitCode {
         }
     };
     let data_dir = args.data_dir.clone().unwrap_or_else(default_data_dir);
-    init_logging(&data_dir, args.log_level);
+    logging::init(&data_dir, args.log_level);
 
     if args.mode == Mode::ListGames {
         return list_games();
@@ -161,7 +85,7 @@ fn main() -> ExitCode {
     }
     // One engine per Windows session. Starting it again (from the Start menu, say) just
     // opens the main window of the one already running.
-    let _instance = match instance::acquire(r"LocalStapesEngine") {
+    let _instance = match instance::acquire(r"Local\StapesEngine") {
         Ok(Some(guard)) => guard,
         Ok(None) => {
             tracing::info!("engine already running; opening its main window");
@@ -182,71 +106,29 @@ fn main() -> ExitCode {
     }
 }
 
-/// Builds a session watcher over every active output, and takes over the sessions that are
-/// already open (games that kept running across an engine restart or an output change).
-fn session_watcher_factory(
+/// How to watch every active output and take over the sessions already open on them (games
+/// that kept running across an engine restart or an output change).
+fn watch_outputs(
     knowledge: &Arc<Mutex<Knowledge>>,
     events: &mpsc::Sender<EngineEvent>,
-    epoch: Instant,
-) -> impl Fn() -> Result<SessionWatcher, String> + use<> {
+) -> WatchOutputs {
     let knowledge = Arc::clone(knowledge);
     let events = events.clone();
-    move || {
+    Box::new(move || {
         let watcher = {
             let knowledge = Arc::clone(&knowledge);
             let events = events.clone();
             SessionWatcher::start(move |audio, created_at| {
-                fast_path::on_session(&knowledge, &events, audio, created_at, epoch, true);
+                fast_path::on_session(&knowledge, &events, audio, created_at, true);
             })
             .map_err(|e| e.to_string())?
         };
         for audio in watcher.existing_sessions() {
-            fast_path::on_session(&knowledge, &events, audio, Instant::now(), epoch, false);
+            fast_path::on_session(&knowledge, &events, audio, Instant::now(), false);
         }
         tracing::info!(devices = watcher.device_count(), "watching audio outputs");
         Ok(watcher)
-    }
-}
-
-/// Keeps the startup entry in line with the player's preference (on unless they turned it off).
-pub(crate) fn sync_autostart(store: &Store) {
-    let wanted = store
-        .flag(settings::START_WITH_WINDOWS, true)
-        .unwrap_or(true);
-    let result = if wanted {
-        std::env::current_exe()
-            .map_err(|e| e.to_string())
-            .and_then(|exe| autostart::enable(&exe).map_err(|e| e.to_string()))
-    } else {
-        autostart::disable().map_err(|e| e.to_string())
-    };
-    if let Err(error) = result {
-        tracing::warn!(%error, "could not update the Windows startup entry");
-    }
-}
-
-/// Logs to `data_dir/logs/engine.log`, keeping the previous log once it passes 5 MB.
-fn init_logging(data_dir: &Path, level: &str) {
-    let builder = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::new(level))
-        .with_target(false)
-        .with_ansi(false);
-    match open_log(&data_dir.join("logs")) {
-        Some(file) => builder
-            .with_writer(std::io::stderr.and(Mutex::new(file)))
-            .init(),
-        None => builder.init(),
-    }
-}
-
-fn open_log(folder: &Path) -> Option<File> {
-    const KEEP_UNDER: u64 = 5 * 1024 * 1024;
-    std::fs::create_dir_all(folder).ok()?;
-    let path = folder.join("engine.log");
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() > KEEP_UNDER) {
-        let _ = std::fs::rename(&path, folder.join("engine.previous.log"));
-    }
-    OpenOptions::new().create(true).append(true).open(path).ok()
+    })
 }
 
 /// Shows the tray icon. The engine keeps working without it if the shell refuses.
@@ -290,13 +172,12 @@ fn list_games() -> ExitCode {
 
 fn run(args: Args, data_dir: &Path) -> Result<(), String> {
     let _com = Com::init_mta().map_err(|e| e.to_string())?;
-    let epoch = Instant::now();
 
     std::fs::create_dir_all(data_dir)
         .map_err(|e| format!("cannot create {}: {e}", data_dir.display()))?;
     let store = Store::open(&data_dir.join("stapes.db")).map_err(|e| e.to_string())?;
     if !args.is_development() {
-        sync_autostart(&store);
+        autostart::sync(&store);
     }
 
     let catalog = if args.use_steam {
@@ -310,12 +191,11 @@ fn run(args: Args, data_dir: &Path) -> Result<(), String> {
     };
     let knowledge =
         Knowledge::load(&store, catalog, args.managed, timing).map_err(|e| e.to_string())?;
-    tracing::info!(steam_games = knowledge.catalog_size(), data = %data_dir.display(), "engine starting");
+    tracing::info!(steam_games = knowledge.installed().len(), data = %data_dir.display(), "engine starting");
     let knowledge = Arc::new(Mutex::new(knowledge));
 
     let (events_tx, events_rx) = mpsc::channel();
-    let watch_sessions = session_watcher_factory(&knowledge, &events_tx, epoch);
-    let sessions = watch_sessions()?;
+    let outputs = Outputs::watch(watch_outputs(&knowledge, &events_tx))?;
     // Outputs that appear later (a headset plugged in after sign-in) trigger a rescan.
     let _devices = {
         let events = events_tx.clone();
@@ -340,7 +220,7 @@ fn run(args: Args, data_dir: &Path) -> Result<(), String> {
             let _ = events.send(EngineEvent::Shutdown);
         });
     }
-    tracing::info!("watching for games; Ctrl+C stops and restores volumes");
+    tracing::info!("watching for games; Ctrl+C stops and gives the volumes back");
 
     let ui = ipc::start(&events_tx);
     let tray = if args.use_tray {
@@ -348,8 +228,6 @@ fn run(args: Args, data_dir: &Path) -> Result<(), String> {
     } else {
         None
     };
-    Orchestrator::new(store, knowledge, events_tx, epoch, ui, tray)
-        .with_session_watcher(sessions, Box::new(watch_sessions))
-        .run(&events_rx);
+    Orchestrator::new(store, knowledge, events_tx, outputs, ui, tray).run(&events_rx);
     Ok(())
 }

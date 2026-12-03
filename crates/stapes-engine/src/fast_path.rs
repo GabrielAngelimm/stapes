@@ -11,7 +11,6 @@ use std::time::Instant;
 use stapes_audio_win::{AudioSession, executable_path};
 use stapes_core::{Effect, Session};
 
-use crate::ceiling::Ceiling;
 use crate::events::{EngineEvent, Opened};
 use crate::knowledge::Knowledge;
 
@@ -21,7 +20,6 @@ pub(crate) fn on_session(
     events: &Sender<EngineEvent>,
     audio: AudioSession,
     created_at: Instant,
-    epoch: Instant,
     fresh: bool,
 ) {
     if audio.process_id() == 0 || audio.is_system_sounds() {
@@ -36,12 +34,14 @@ pub(crate) fn on_session(
     let Some(identity) = knowledge.identify(&executable) else {
         return;
     };
-    if knowledge.is_ignored(&identity.game) || !knowledge.claim_session(audio.instance_id()) {
+    if knowledge.is_ignored(&identity.game) {
+        return;
+    }
+    let ceiling = knowledge.ceiling(&executable, audio.amplitude().ok());
+    if !knowledge.claim_session(audio.instance_id(), &executable) {
         return;
     }
 
-    let original = audio.amplitude().ok();
-    let ceiling: Ceiling = knowledge.ceiling(&executable, original);
     let (session, effects) = Session::start(
         knowledge.next_session_id(),
         identity.game.clone(),
@@ -49,8 +49,8 @@ pub(crate) fn on_session(
         knowledge.adjustment(&identity.game),
         knowledge.policy(),
         knowledge.timing(),
-        created_at.saturating_duration_since(epoch),
     );
+    knowledge.remember_volume(&executable, ceiling, ceiling.amplitude(session.gain()));
     drop(knowledge);
 
     let mut pending = Vec::new();
@@ -71,7 +71,6 @@ pub(crate) fn on_session(
         session,
         identity,
         executable,
-        original,
         ceiling,
         pending,
         latency,

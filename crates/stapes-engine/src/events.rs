@@ -20,8 +20,6 @@ pub(crate) struct Opened {
     pub(crate) identity: GameIdentity,
     /// Full path of the game's executable.
     pub(crate) executable: String,
-    /// The mixer volume before Stapes touched it, for the journal.
-    pub(crate) original: Option<f32>,
     /// The player's own mixer volume, which Stapes' gain is relative to.
     pub(crate) ceiling: Ceiling,
     /// Effects the fast path left for the orchestrator (everything but the first gain).
@@ -36,6 +34,13 @@ pub(crate) struct Opened {
 pub(crate) enum EngineEvent {
     /// A recognized game opened an audio session.
     Opened(Box<Opened>),
+    /// A running measurement heard one more second of audible sound.
+    Heard {
+        /// The session being measured.
+        session: SessionId,
+        /// How much was heard so far.
+        audible: Duration,
+    },
     /// A measurement finished: the game's loudness, or `None` if it stayed silent.
     Measured {
         /// The measured session.
@@ -52,8 +57,8 @@ pub(crate) enum EngineEvent {
         /// What reaches the player after Stapes' gain.
         output: Lufs,
     },
-    /// The interface connected to the events pipe.
-    UiConnected,
+    /// The interface that was sending commands closed.
+    UiClosed,
     /// The interface sent a command.
     Command(ToEngine),
     /// An audio output appeared, disappeared or became the default.
