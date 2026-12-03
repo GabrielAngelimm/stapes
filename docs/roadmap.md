@@ -30,6 +30,7 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 - [ ] Movimento: abertura do painel, troca de seção, entrada do aviso. Só onde ajuda a entender. _2026-12-03: feito, e desligado para quem pede menos movimento no Windows. Falta o OK de quem usa._
 - [x] Tema claro conferido em todas as telas. _2026-12-03: 16 situações no navegador; painel, biblioteca, detalhe e aviso também no app._
 - [ ] Primeira abertura do painel com folga nos 450 ms. _2026-12-03: 434 a 464 ms em 5 de 6 aberturas, ainda no limite._
+- [ ] Design system publicado com o que mudou (medidor, progresso, capas, controle segmentado), depois da lista de quem usa.
 - [ ] Revisão final com capturas de todas as telas, nos dois temas, contra o design system.
 
 ### Etapa 3: o que falta da fase 3 (≈ 27 rodadas)
