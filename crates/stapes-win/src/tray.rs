@@ -1,8 +1,12 @@
 //! The notification-area (tray) icon.
 //!
-//! Runs on its own thread with a hidden message-only window, the way the
-//! Windows shell expects. The icon shows one of three states, opens the panel
-//! on a left click, and offers a small menu on a right click.
+//! Runs on its own thread with a hidden window, the way the Windows shell
+//! expects. The icon shows one of three states, opens the panel on a left click,
+//! and offers a small menu on a right click.
+//!
+//! The window is a top-level one that is never shown, not a message-only one:
+//! only top-level windows hear that Explorer restarted (the icon has to be added
+//! again) and that someone outside wants the program closed.
 
 use core::ffi::c_void;
 use core::mem::size_of;
@@ -21,12 +25,11 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
     DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos,
-    GetMessageW, GetSystemMetrics, HICON, HWND_MESSAGE, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW,
-    MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
-    RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_BOTTOMALIGN,
-    TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP,
-    WM_RBUTTONUP, WNDCLASSW,
+    GetMessageW, GetSystemMetrics, HICON, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW, MF_SEPARATOR,
+    MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_RIGHTALIGN,
+    TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
+    WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
 };
 use windows_core::{HSTRING, PCWSTR, w};
 
@@ -66,7 +69,7 @@ pub enum TrayEvent {
     Open,
     /// "Abrir o Stapes" in the menu: show the main window.
     OpenWindow,
-    /// "Sair e devolver os volumes" in the menu.
+    /// "Sair e devolver os volumes" in the menu, or a request from outside to close.
     Quit,
 }
 
@@ -83,6 +86,7 @@ pub struct TrayIcons {
 
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_SET_STATE: u32 = WM_APP + 2;
+const WM_REMOVE: u32 = WM_APP + 3;
 const MENU_OPEN: usize = 1;
 const MENU_QUIT: usize = 2;
 const TOOLTIP: &str = "Stapes";
@@ -132,7 +136,7 @@ impl Tray {
 
 impl Drop for Tray {
     fn drop(&mut self) {
-        post(self.window, WM_CLOSE, 0);
+        post(self.window, WM_REMOVE, 0);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -164,7 +168,7 @@ fn create(icons: &TrayIcons, on_event: Box<dyn Fn(TrayEvent)>) -> io::Result<HWN
     // SAFETY: the class struct is fully initialized and outlives the call. A zero return
     // (already registered by an earlier tray in this process) is harmless.
     let _ = unsafe { RegisterClassW(&raw const window_class) };
-    // SAFETY: a message-only window (HWND_MESSAGE parent) of the class registered above.
+    // SAFETY: a top-level window, never shown, of the class registered above.
     let window = unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -175,7 +179,7 @@ fn create(icons: &TrayIcons, on_event: Box<dyn Fn(TrayEvent)>) -> io::Result<HWN
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
+            None,
             None,
             Some(instance.into()),
             None,
@@ -314,7 +318,13 @@ extern "system" fn window_proc(
             }
             LRESULT(0)
         }
+        // An installer or `taskkill` asked the program to close: leave as from the menu, with
+        // every volume given back.
         WM_CLOSE => {
+            emit(TrayEvent::Quit);
+            LRESULT(0)
+        }
+        WM_REMOVE => {
             notify(window, NIM_DELETE);
             if let Some(context) = CONTEXT.with(|c| c.borrow_mut().take()) {
                 for icon in context.icons {
