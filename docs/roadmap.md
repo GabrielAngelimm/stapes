@@ -4,6 +4,53 @@ Cada fase termina com um critério de pronto verificável. A ordem existe para a
 
 A estimativa em rodadas de agente está em [`estimation.md`](estimation.md).
 
+## Próximos passos
+
+Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado até ficar excepcional. As etapas são feitas nesta ordem, e cada uma só termina com o OK de quem usa.
+
+### Etapa 1: jogos de verdade (≈ 6 rodadas, mais 1 a 2 h de jogo)
+
+- [ ] Reiniciar o PC: o motor volta sozinho, o ícone aparece e o primeiro jogo já abre protegido.
+- [ ] Rainbow Six Siege e For Honor: medir de novo, com o progresso aparecendo, e abrir a segunda vez já no volume certo.
+- [ ] Três jogos que nunca abriram com o Stapes. Com eles, o placar da fase 0 vai a 6 de 10.
+- [ ] Um jogo em janela mostra o aviso de abertura; um em tela cheia, não.
+- [ ] Trocar a saída de áudio (fone e caixa) com o jogo aberto.
+- [ ] Mexer no controle do jogo no mixer do Windows, e conferir que o volume volta ao sair.
+- [ ] CPU e memória com um jogo protegido, durante a medição e com o medidor na tela.
+- [ ] Pergunta 2 da fase 0, observando a saída do escudo num jogo real, sem som de teste.
+
+### Etapa 2: refinamento visual (≈ 10 rodadas)
+
+- [ ] A lista de ajustes de quem usa, que vem primeiro.
+- [ ] Capas dos jogos também no painel e no aviso, como na biblioteca.
+- [ ] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor.
+- [ ] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão.
+- [ ] Um jogo sem medição mostra −12,0 dB nos recentes e um traço na biblioteca: escolher um só.
+- [ ] O progresso da medição desenhado, não só escrito.
+- [ ] Movimento: abertura do painel, troca de seção, entrada do aviso. Só onde ajuda a entender.
+- [ ] Tema claro conferido em todas as telas.
+- [ ] Primeira abertura do painel com folga nos 450 ms.
+- [ ] Revisão final com capturas de todas as telas, nos dois temas, contra o design system.
+
+### Etapa 3: o que falta da fase 3 (≈ 27 rodadas)
+
+- [ ] Primeira execução (3.5) e som de teste (3.6, só com o OK explícito).
+- [ ] Histórico de volume e gráfico do detalhe (3.7).
+- [ ] "Nivelar todos" ouvindo o jogo durante a partida (3.8).
+- [ ] Botão de pausar. As mensagens já existem no contrato; faltam o motor e a tela.
+- [ ] Atalhos globais (parte da 3.4).
+- [ ] Teclado, leitor de tela e estados vazios (3.9).
+
+### Etapa 4: robustez (≈ 8 rodadas)
+
+- [ ] Um jogo que muda o próprio volume no mixer ao abrir não pode furar o escudo ([ADR 0010](adr/0010-devolver-o-volume-ao-fechar.md)).
+- [ ] Uma medição que desiste (5 minutos sem som suficiente) tenta de novo e diz isso na tela.
+- [ ] O medidor para com a janela principal minimizada.
+- [ ] O teste mudo de ponta a ponta vira ferramenta do repositório, para rodar antes de cada versão.
+- [ ] Dois dias de uso normal sem nada estranho no log.
+
+Com as quatro prontas, sai a primeira versão marcada no GitHub (`v0.9.0`), e seguem o beta com amigos (fase 5), o banco da comunidade (fase 4) e a Steam (fase 6). Enquanto a etapa 3 anda, vale começar o que depende de terceiros: a verificação de identidade para assinar o instalador e a conta de desenvolvedor da Steam, que levam dias.
+
 ## Fase 0: protótipo de risco
 
 Um programa de linha de comando (`tools/probe`) que responde cinco perguntas com jogos reais.
@@ -27,6 +74,7 @@ Pronto quando:
 - [x] Um jogo desconhecido abre atrás do escudo cego (−12 dB), em menos de 1 ms. _Teste mudo, 2026-11-29: 0,26 ms._
 - [x] Matar o motor no meio de uma partida e abri-lo de novo retoma o jogo aberto. _Teste mudo, 2026-11-29._
 - [x] Encerrar o motor normalmente devolve o volume original, mesmo depois de um travamento. _Teste mudo, 2026-11-29: 0,25 → 1,00._
+- [x] Fechar o jogo devolve o volume do jogador, e uma mudança dele no mixer é respeitada. _Teste mudo, 2026-12-02, 10 de 10 verificações ([ADR 0010](adr/0010-devolver-o-volume-ao-fechar.md))._
 - [x] Um jogo novo é medido e termina no volume certo. _Resident Evil 5, 2026-11-29: escudo em 0,28 ms, medido em −20,1 LUFS, rampa até −0,9 dB; o jogador ouviu o menu num volume normal, sem o estouro de sempre._
 - [x] Um jogo conhecido abre já no volume certo, com um jogo de verdade. _For Honor, 2026-11-30: a segunda sessão de áudio do jogo já abriu com o perfil medido, em 0 dB, em 0,30 ms._
 - [x] O orçamento de desempenho do motor parado é cumprido. _2026-11-29: 0,000% de CPU e 11,9 MB em 30 s._
@@ -51,20 +99,20 @@ Biblioteca, detalhe do jogo com gráfico, ajustes e a primeira execução com o 
 Decisões de produto, 2026-12-01:
 
 - **O Stapes só abaixa.** O ganho vale em cima do volume que o jogador deixou no mixer do Windows e nunca passa dele.
-- **Dois modos.** "Contra susto" é o padrão: baixa só os jogos que abrem bem acima da referência, e um jogo que o jogador já ajustou fica como está. "Nivelar todos" é opcional: mantém todos os jogos perto da referência e segue medindo durante a partida.
+- **Dois modos.** "Contra susto" é o padrão: baixa só os jogos que abrem bem acima da referência, e um jogo que o jogador já ajustou fica como está. "Nivelar todos" é opcional: mantém todos os jogos perto da referência e, quando a 3.8 chegar, segue medindo durante a partida.
 - **"Bem acima" são 4 dB** (2026-12-01). No "Contra susto", um jogo até 4 dB acima da referência fica como está; um jogo mais alto é baixado até 4 dB acima dela, nunca mais. O Rainbow Six Siege do jeito que o jogador deixou (−17,5 LUFS com referência de −21) não é cortado. A margem é uma constante do núcleo (`Mode::JUMP_SCARE_MARGIN`) e pode virar ajuste se os testes pedirem.
 
-| # | Módulo | Rodadas |
-| --- | --- | --- |
-| 3.1 | Janela principal: criada sob demanda, barra de título própria, navegação, tema | 4 |
-| 3.2 | Biblioteca: jogos da Steam pelo IPC, estados, filtros, busca, capas da biblioteca Steam | 5 |
-| 3.3 | Detalhe do jogo: fatos, ajuste fino sob o teto, medir de novo, "não é um jogo" | 3 |
-| 3.4 | Ajustes: os dois modos, referência, volume da primeira abertura, aviso, iniciar com o Windows, tema, atalhos globais | 7 |
-| 3.5 | Primeira execução: os quatro passos e o destaque do ícone na bandeja | 3 |
-| 3.6 | Som de teste: ruído rosa na referência, entrando baixo e subindo aos poucos | 5 |
-| 3.7 | Histórico de volume e o gráfico do detalhe | 6 |
-| 3.8 | Modo "Nivelar todos": medição leve durante a partida e ajuste lento | 6 |
-| 3.9 | Estados vazios, tema claro, teclado e leitor de tela, revisão com capturas de tela | 3 |
+| # | Módulo | Rodadas | Estado |
+| --- | --- | --- | --- |
+| 3.1 | Janela principal: criada sob demanda, barra de título própria, navegação, tema | 4 | Feito |
+| 3.2 | Biblioteca: jogos da Steam pelo IPC, estados, filtros, busca, capas da biblioteca Steam | 5 | Feito |
+| 3.3 | Detalhe do jogo: fatos, ajuste fino sob o teto, medir de novo, "não é um jogo" | 3 | Feito |
+| 3.4 | Ajustes: os dois modos, referência, volume da primeira abertura, aviso, iniciar com o Windows, tema, atalhos globais | 7 | Feito, menos os atalhos globais |
+| 3.5 | Primeira execução: os quatro passos e o destaque do ícone na bandeja | 3 | |
+| 3.6 | Som de teste: ruído rosa na referência, entrando baixo e subindo aos poucos | 5 | |
+| 3.7 | Histórico de volume e o gráfico do detalhe | 6 | |
+| 3.8 | Modo "Nivelar todos": medição leve durante a partida e ajuste lento | 6 | O modo existe, sem a parte durante a partida |
+| 3.9 | Estados vazios, tema claro, teclado e leitor de tela, revisão com capturas de tela | 3 | |
 
 O som de teste (3.6) só é ouvido com o OK explícito do jogador. O gráfico (3.7) depende de uma decisão: no modo "Contra susto" o motor não ouve o jogo depois da medição, para ficar leve, então o gráfico mostra a medição e as mudanças de ganho; a curva da partida inteira existe no modo "Nivelar todos".
 
@@ -82,7 +130,7 @@ Pronto quando: um jogo popular instalado pela primeira vez abre protegido, sem p
 
 ## Fase 5: beta com amigos
 
-Instalador assinado, atualização automática e um canal para receber relatos.
+Instalador assinado, atualização automática e um canal para receber relatos. O desinstalador devolve o volume de qualquer jogo que tenha ficado para trás ([ADR 0010](adr/0010-devolver-o-volume-ao-fechar.md)), e uma interface de versão diferente da do motor, no meio de uma atualização, fecha e reabre na nova em vez de ficar sem estado.
 
 Pronto quando: duas semanas de uso por pelo menos 5 pessoas sem nenhum volume preso nem travamento do motor.
 

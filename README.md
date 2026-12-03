@@ -2,7 +2,9 @@
 
 **Mais rápido que o seu reflexo.** Abra o jogo sem levar susto.
 
-Stapes é um app de bandeja do Windows que deixa todos os jogos no mesmo volume e baixa o som de um jogo antes do primeiro estouro. Ele não toca no jogo: usa só o mixer de volume do Windows, então é seguro com anti-cheat.
+Stapes é um app de bandeja do Windows que baixa o som de um jogo alto demais antes do primeiro estouro. Por padrão, ele só mexe nos jogos que abrem bem acima do volume que é confortável para você; se quiser, deixa todos no mesmo volume. Nunca aumenta nada.
+
+Ele não toca no jogo: usa só o mixer de volume do Windows, sem injetar código nem ler a memória de ninguém.
 
 - Identidade visual e design system: [Stapes, o design system](https://claude.ai/artifact/C4TYJ7BkeMNzJfkwMUjq62)
 - Arquitetura: [`docs/architecture/overview.md`](docs/architecture/overview.md)
@@ -18,10 +20,12 @@ Stapes é um app de bandeja do Windows que deixa todos os jogos no mesmo volume 
 | `crates/stapes-core` | Domínio puro: unidades de áudio, regras de ganho, ciclo de vida de cada sessão |
 | `crates/stapes-steam` | Leitura dos arquivos da Steam e descoberta de qual jogo é dono de um executável |
 | `crates/stapes-ipc` | Mensagens entre o motor e a interface |
-| `crates/stapes-audio-win` | Áudio do Windows: sessões do mixer, volume e medidor. Único crate com `unsafe` |
+| `crates/stapes-audio-win` | Áudio do Windows: sessões do mixer, volume e captura por processo |
 | `crates/stapes-loudness` | Medição de loudness EBU R128 |
 | `crates/stapes-store` | Banco local SQLite: perfis, ajustes, diário de volumes |
-| `crates/stapes-engine` | O motor: reconhece jogos, aplica o volume, mede e restaura |
+| `crates/stapes-win` | O resto do Windows: ícone da bandeja, pipes, instância única, "não perturbe" |
+| `crates/stapes-engine` | O motor: reconhece jogos, aplica o volume, mede e devolve |
+| `apps/ui` | A interface: painel da bandeja, aviso de abertura e janela principal (Tauri 2 + Svelte 5) |
 | `tools/probe` | Protótipo da fase 0: mede se o volume chega antes do primeiro som |
 | `packages/design-tokens` | Tokens do design system convertidos em CSS e TypeScript |
 | `packages/ui-kit` | CSS dos componentes: medidor, botões, toggle, estados |
@@ -34,23 +38,38 @@ Stapes é um app de bandeja do Windows que deixa todos os jogos no mesmo volume 
 - Visual Studio 2022 Build Tools com a carga "Desenvolvimento para desktop com C++"
 - Node 22 ou mais recente
 
-## Rodar o motor
+## Rodar o app
+
+A interface é embutida no `stapes-ui.exe`, então ela é gerada primeiro:
 
 ```powershell
-cargo run --release -p stapes-engine -- --list-games
-cargo run --release -p stapes-engine
+npm ci
+npm run ui:build
+cargo build --release -p stapes-engine -p stapes-ui
+.\target\release\stapes-engine.exe
 ```
 
-O motor reconhece os jogos da biblioteca Steam e aplica o volume em cada um. `Ctrl+C` encerra e devolve os volumes originais. Para testar sem tocar nos seus jogos: `--no-steam --manage <app.exe>`.
+O motor fica na bandeja, passa a iniciar com o Windows e abre a interface quando é preciso. "Sair e devolver os volumes", no menu do ícone, encerra os dois.
 
-## Comandos
+Para testar sem tocar nos seus jogos nem na sua configuração, aponte o motor para outro programa e outra pasta:
 
 ```powershell
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --all
-npm run tokens
+cargo run -p stapes-engine -- --no-steam --manage <app.exe> --data-dir <pasta> --verbose
 ```
+
+## Verificar
+
+O CI roda estes comandos a cada push:
+
+```powershell
+npm run ui:check
+npm run ui:build
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+```
+
+`npm run ui:dev` abre as telas no navegador com dados de exemplo (`#main` e `#notice` mostram as outras janelas).
 
 ## Licença
 

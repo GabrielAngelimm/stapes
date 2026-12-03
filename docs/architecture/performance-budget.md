@@ -35,6 +35,7 @@ O Stapes só é usado se ninguém perceber que ele está ligado. Estes números 
 | CPU com o painel aberto e parado | 2,97% de um núcleo, nos 10 s depois de abrir | n/a |
 | Motor parado, antes de qualquer jogo | 13,7 MB | < 15 MB |
 | Motor parado, depois de medir um jogo | 21,0 MB (5,4 MB privados) | < 15 MB: **estourado** |
+| Motor parado, em 2026-12-02 | 0 ms de CPU em 20 s, 2,3 MB privados | < 0,1% |
 
 O estouro do motor vem das bibliotecas de áudio do Windows carregadas para a captura: continuam mapeadas depois que a medição termina. São páginas compartilhadas, mas o orçamento conta o working set. Fica para o ajuste fino de desempenho (módulo 19), junto com a primeira abertura do painel, que precisa de folga.
 
@@ -55,9 +56,9 @@ A medição é feita com scripts em PowerShell: o cronômetro vai do início do 
 
 ## Regras que mantêm os números
 
-- O motor não tem loop de varredura: ele dorme até uma notificação do Windows chegar.
+- O motor não tem loop de varredura: sem jogo aberto, dorme até uma notificação chegar. Com um jogo aberto, acorda uma vez por segundo; só durante a rampa de ganho, 15 vezes.
 - A captura de áudio existe só enquanto um jogo é medido, e só para aquele processo.
-- O medidor só envia quadros enquanto o painel está visível (`WatchMeters`).
+- O medidor só existe enquanto uma janela está na tela (`WatchMeters`). Uma janela que fecha sem avisar também o desliga.
 - As janelas da interface são criadas sob demanda, nunca todas na abertura.
 - Nada de runtime assíncrono no motor: threads dedicadas e canais.
-- Toda dependência nova entra com justificativa no PR. Tamanho do binário é verificado no CI a partir da fase 1.
+- Toda dependência nova entra com justificativa no commit. O tamanho dos binários passa a ser verificado no CI junto com o instalador (fase 5); hoje são 3,6 MB do motor e 5,2 MB da interface.

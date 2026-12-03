@@ -25,6 +25,3 @@ apps/*/src-tauri/gen/
 .idea/
 Thumbs.db
 .DS_Store
-
-# Tauri
-/apps/ui/src-tauri/gen/

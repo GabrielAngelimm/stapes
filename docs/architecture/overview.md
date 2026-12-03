@@ -4,7 +4,7 @@ Este documento descreve como o Stapes é construído e por quê. As decisões qu
 
 ## O problema em uma linha
 
-Deixar todos os jogos no mesmo volume e baixar o som de um jogo **antes** do primeiro estouro, gastando quase nada do PC enquanto ele roda em segundo plano.
+Baixar o som de um jogo alto demais **antes** do primeiro estouro, gastando quase nada do PC enquanto roda em segundo plano.
 
 ## Requisitos que moldam tudo
 
@@ -13,32 +13,32 @@ Deixar todos os jogos no mesmo volume e baixar o som de um jogo **antes** do pri
 | Agir antes do primeiro som | Volume aplicado no instante em que o jogo abre o áudio | O motor reage a eventos do Windows; nada de verificação periódica |
 | Leve em segundo plano | Menos de 0,5% de CPU e 15 MB com a janela fechada | Motor nativo em Rust; a interface só existe quando está aberta |
 | Seguro com anti-cheat | Nenhuma injeção, nenhum acesso à memória do jogo | Só APIs públicas de áudio do Windows ([ADR 0008](../adr/0008-sem-injecao.md)) |
-| Nada fica preso em 5% | Volume original restaurado mesmo após travamento | Diário de volumes gravado antes de cada mudança ([ADR 0005](../adr/0005-banco-local-e-diario.md)) |
+| Nada fica preso em 5% | O volume do jogador volta quando o jogo fecha, e mesmo após um travamento | Diário de volumes ([ADR 0005](../adr/0005-banco-local-e-diario.md)) e a regra de quem mexeu no volume ([ADR 0010](../adr/0010-devolver-o-volume-ao-fechar.md)) |
 | Interface muito bonita e fluida | A tela final igual ao design system | Interface web (Tauri) que usa o CSS do design system ([ADR 0003](../adr/0003-interface-tauri-svelte.md)) |
 | Primeira abertura protegida | Jogo novo já chega com perfil | Banco da comunidade, baixado quando o jogo é instalado ([ADR 0007](../adr/0007-banco-da-comunidade.md)) |
 
 ## Visão de contêineres
 
 ```
-┌──────────────────────────────── PC do jogador ────────────────────────────────┐
+┌──────────────────────────────── PC do jogador ─────────────────────────────────┐
 │                                                                                │
 │  stapes-engine.exe  (sempre ligado)                                            │
 │  ┌──────────────────────────────────────────────────────────────────────────┐  │
-│  │ Bandeja · atalhos · inicialização com o Windows                         │  │
+│  │ Ícone da bandeja · inicialização com o Windows                           │  │
 │  │                                                                          │  │
 │  │   Adaptadores (shell imperativo)          Núcleo (stapes-core)           │  │
-│  │   ┌───────────────────────────┐  fatos   ┌──────────────────────────┐   │  │
-│  │   │ Áudio do Windows (WASAPI) │ ───────► │ Session: máquina de      │   │  │
-│  │   │ Steam (registro + VDF)    │          │ estados por jogo         │   │  │
-│  │   │ Banco local (SQLite)      │ ◄─────── │ GainPolicy: regras       │   │  │
-│  │   │ Comunidade (HTTPS)        │  efeitos │ de ganho                 │   │  │
-│  │   │ Servidor IPC (pipe)       │          └──────────────────────────┘   │  │
+│  │   ┌───────────────────────────┐  fatos   ┌──────────────────────────┐    │  │
+│  │   │ Áudio do Windows (WASAPI) │ ───────► │ Session: máquina de      │    │  │
+│  │   │ Steam (registro + VDF)    │          │ estados por jogo         │    │  │
+│  │   │ Banco local (SQLite)      │ ◄─────── │ GainPolicy: regras       │    │  │
+│  │   │ Bandeja e pipes (Win32)   │  efeitos │ de ganho                 │    │  │
+│  │   │ Comunidade (fase 4)       │          └──────────────────────────┘    │  │
 │  │   └───────────────────────────┘                                          │  │
 │  └──────────────────────────────────────────────────────────────────────────┘  │
-│                 ▲  named pipe \\.\pipe\stapes-engine (JSON por linha)          │
+│                 ▲  dois named pipes: eventos e comandos (JSON por linha)       │
 │                 ▼                                                              │
 │  stapes-ui.exe  (Tauri 2 + Svelte, só quando aberta)                           │
-│  Painel da bandeja · aviso de abertura · janela principal · primeira execução  │
+│  Painel da bandeja · aviso de abertura · janela principal                      │
 └────────────────────────────────────────┬───────────────────────────────────────┘
                                          │ HTTPS, opt-in
                          community-api (Cloudflare Workers + D1)
@@ -46,10 +46,10 @@ Deixar todos os jogos no mesmo volume e baixar o som de um jogo **antes** do pri
 
 ## Princípios
 
-1. **Núcleo funcional, casca imperativa.** O `stapes-core` não conhece Windows, Steam, disco nem rede. Ele recebe fatos ("a sessão 12 abriu", "a medição terminou em −12,4 LUFS", "passaram 50 ms") e devolve efeitos (`SetGain`, `StartMeasuring`, `SaveProfile`). Os adaptadores executam os efeitos. Resultado: toda regra do produto é testada em milissegundos, sem abrir um jogo. Ver [ADR 0004](../adr/0004-nucleo-funcional.md).
-2. **Dependências apontam para dentro.** Adaptadores dependem do núcleo, nunca o contrário. O núcleo não tem dependências obrigatórias.
+1. **Núcleo funcional, casca imperativa.** O `stapes-core` não conhece Windows, Steam, disco nem rede. Ele recebe fatos ("o jogo abriu o áudio", "a medição terminou em −12,4 LUFS", "passaram 66 ms") e devolve efeitos (`SetGain`, `StartMeasuring`, `SaveProfile`). Os adaptadores executam os efeitos. Resultado: toda regra do produto é testada em milissegundos, sem abrir um jogo. Ver [ADR 0004](../adr/0004-nucleo-funcional.md).
+2. **Dependências apontam para dentro.** Adaptadores dependem do núcleo, nunca o contrário. O núcleo não tem dependência nenhuma.
 3. **Tipos que impedem erros.** `Lufs` e `Decibels` são tipos diferentes. A única forma de tirar um ganho de duas leituras de loudness é subtraí-las. `Reference` e `Adjustment` não existem fora da faixa permitida.
-4. **Eventos, não varredura.** Sessões novas, troca de dispositivo e jogo iniciado pela Steam chegam como notificações do Windows. O motor fica parado até algo acontecer.
+4. **Eventos, não varredura.** Sessões novas e troca de saída de áudio chegam como notificações do Windows. Sem jogo aberto, o motor dorme até algo acontecer. Com um jogo aberto, confere uma vez por segundo se ele fechou e se o jogador mexeu no controle de volume.
 5. **O contrato entre processos é versionado.** `stapes-ipc` tem seus próprios tipos de mensagem, separados do domínio, com `PROTOCOL_VERSION`. O núcleo pode mudar sem quebrar a interface.
 6. **Um lugar para cada valor de design.** Cores, tipos, espaços e raios vêm de `packages/design-tokens`, gerado do mesmo `tokens.json` do design system publicado.
 
@@ -64,10 +64,13 @@ stapes/
 │  ├─ stapes-audio-win/           WASAPI: sessões, volume, medidor, captura por processo
 │  ├─ stapes-loudness/            medição EBU R128 sobre amostras de áudio
 │  ├─ stapes-store/               SQLite: perfis, ajustes, diário de volumes
-│  ├─ stapes-community/           (fase 4) cliente da API da comunidade
-│  └─ stapes-engine/              executável: compõe tudo (bandeja e atalhos na fase 2)
+│  ├─ stapes-win/                 Win32: ícone da bandeja, pipes, instância única, "não perturbe"
+│  ├─ stapes-engine/              executável: compõe tudo
+│  └─ stapes-community/           (fase 4) cliente da API da comunidade
 ├─ apps/
-│  └─ ui/                         (fase 2) Tauri 2 + Svelte 5 + TypeScript
+│  └─ ui/                         Tauri 2 + Svelte 5 + TypeScript
+│     ├─ src-tauri/               as janelas e a ligação com o motor
+│     └─ src/                     as telas
 ├─ packages/
 │  ├─ design-tokens/              tokens.json → tokens.css + tokens.ts
 │  └─ ui-kit/                     CSS dos componentes do design system
@@ -86,33 +89,50 @@ stapes/
 
 Os itens marcados com a fase ainda não existem no repositório: entram quando a fase começa, para não haver pasta vazia nem código morto.
 
+Dentro do `stapes-engine`:
+
+| Módulo | O que faz |
+| --- | --- |
+| `fast_path` | Na thread do Windows, reconhece o jogo e aplica o primeiro volume ([ADR 0009](../adr/0009-decisao-na-thread-do-windows.md)) |
+| `knowledge` | O que o caminho rápido precisa saber, em memória: jogos, perfis, regras, volumes |
+| `orchestrator` | A thread dona de todas as sessões: o laço, os jogos (`sessions`) e o que as janelas pedem e veem (`interface`) |
+| `tracked`, `ceiling` | Um jogo aberto e o volume do jogador, que o Stapes nunca ultrapassa |
+| `measure` | Ouvir um jogo para medi-lo, e o medidor ao vivo |
+| `ipc` | Os dois pipes e a fila de mensagens para a interface |
+| `library`, `view`, `settings` | O que a interface recebe pronto para desenhar |
+| `args`, `logging`, `autostart`, `shell`, `steam` | Linha de comando, log, início com o Windows, abrir a interface, arquivos da Steam |
+
 ## Fluxo principal: um jogo abre
 
 ```
-Steam grava RunningAppID ──► motor carrega o perfil do jogo em memória (antes do áudio existir)
-        │
 Jogo cria a sessão de áudio ──► IAudioSessionNotification::OnSessionCreated
         │
-        ├─ motor resolve o dono do processo (Catalog::owner_of) e o GameId
-        ├─ lê perfil local e da comunidade (LoudnessProfile::preferred)
-        ├─ grava o volume original no diário (SQLite, síncrono, < 1 ms)
+        │  na thread do Windows, só com dados em memória (≈ 0,3 ms)
+        ├─ descobre de quem é o processo (Catalog::owner_of) e o volume do jogador
+        ├─ lê o perfil do jogo e as regras (Knowledge)
         └─ Session::start ──► Effect::SetGain(−8,6 dB) ──► ISimpleAudioVolume::SetMasterVolume
-                                                     (antes do primeiro som)
+        │                                            (antes do primeiro som)
+        │  na orquestração
+        ├─ grava o diário de volumes, avisa a interface e atualiza o ícone
         │
 Sem perfil ──► Effect::SetGain(−12 dB) + StartMeasuring
-        ├─ captura só o áudio do processo do jogo, mede LUFS por 20 s
-        ├─ Session::on_measured ──► SaveProfile + rampa de 3 s até o ganho final
-        └─ envia a medição à comunidade, se o jogador permitiu
+        ├─ captura só o áudio do processo do jogo, até ouvir 20 s de som de verdade
+        └─ Session::on_measured ──► SaveProfile + rampa de 3 s até o ganho final
+        │
+Jogo fecha ──► o volume do jogador volta para o mixer (ADR 0010)
 ```
+
+O diário vai para o disco logo depois do primeiro volume, não antes: gravar custaria mais do que a decisão inteira, e o volume do jogador continua no mixer até aquele instante.
 
 ## Concorrência no motor
 
-- **Uma thread COM (MTA) de áudio** recebe as notificações do Windows. Ela só traduz o evento e o coloca num canal; nunca bloqueia, porque o Windows chama essas funções em threads próprias.
-- **Uma thread de orquestração** é dona de todas as `Session`. Ela recebe fatos do canal, chama o núcleo e executa os efeitos. Sem locks no domínio: só uma thread toca o estado.
-- **Uma thread de medição por jogo medido**, que só existe enquanto mede. Calcula LUFS e devolve o resultado pelo canal.
-- **A thread do IPC** atende a interface e conversa com a orquestração pelo mesmo canal.
+- **A thread de notificação do Windows** decide e aplica o primeiro volume, sem tocar em disco nem rede, e passa a sessão adiante por um canal ([ADR 0009](../adr/0009-decisao-na-thread-do-windows.md)).
+- **Uma thread de orquestração** é dona de todas as `Session`. Ela recebe eventos do canal, chama o núcleo e executa os efeitos. Sem locks no domínio: só uma thread toca o estado.
+- **Uma thread por medição**, que só existe enquanto mede, e uma para o medidor ao vivo, só enquanto uma janela o mostra.
+- **A thread da bandeja** atende o ícone e o menu.
+- **As threads dos pipes** leem os comandos da interface e escrevem para ela. A escrita passa por uma fila limitada: uma interface travada é desconectada, e o motor nunca espera por ela.
 
-Canais `crossbeam-channel`, sem runtime assíncrono no motor: menos memória e comportamento previsível. A interface (Tauri) usa o runtime assíncrono que já vem com ela.
+Canais da biblioteca padrão (`std::sync::mpsc`), sem runtime assíncrono no motor: menos memória e comportamento previsível. A interface (Tauri) usa o runtime que já vem com ela.
 
 ## Ciclo de vida da interface
 
@@ -121,6 +141,8 @@ Canais `crossbeam-channel`, sem runtime assíncrono no motor: menos memória e c
 | Clique no ícone, interface fechada | O motor inicia `stapes-ui.exe`; o painel aparece em cerca de 400 ms |
 | Clique no ícone, interface aquecida | O painel aparece na hora (menos de 100 ms) |
 | 10 minutos sem uso | A interface fecha e devolve toda a memória |
+| O motor reiniciou | A interface se reconecta e pede o estado de novo, em menos de 1 s |
+| O motor encerrou | A interface fecha sozinha em 5 s |
 | A interface travou | O motor continua protegendo; o próximo clique abre uma nova |
 
 ## Desempenho

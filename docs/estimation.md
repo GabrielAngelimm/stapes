@@ -81,6 +81,19 @@ Feita depois das telas aprovadas, com o que as fases 1 e 2 ensinaram. A janela p
 - Rodadas-base: 32; ajustadas ao risco: 42; integração: +5.
 - **Total: cerca de 47 rodadas.** A estimativa inicial (módulos 13 e 14, 11 rodadas) não previa os dois modos, o teto do mixer, o histórico de volume nem os atalhos globais.
 
+### Refinamento antes do beta (2026-12-02)
+
+As quatro etapas dos [próximos passos](roadmap.md#próximos-passos), já ajustadas ao risco:
+
+| Etapa | Rodadas |
+| --- | --- |
+| 1. Jogos de verdade | 6 |
+| 2. Refinamento visual | 10 |
+| 3. O que falta da fase 3: 3.5 a 3.9, pausa e atalhos | 27 |
+| 4. Robustez | 8 |
+
+**Total: cerca de 51 rodadas**, ou 3 h 30 a 4 h 15 de sessão a 4–5 min por rodada. O refinamento visual é o número menos certo: depende da lista de quem usa.
+
 ## O que não está nas rodadas
 
 O método mede o trabalho do agente com você revisando. Estes itens são tempo seu ou de terceiros, e somam no calendário:
@@ -110,3 +123,5 @@ O arquivo de exemplos de calibração do método não estava disponível no repo
 | 2026-11-29 | 8. Motor (sem bandeja e atalhos) | 7 | 6 | Teste de ponta a ponta mudo, com travamento simulado |
 | 2026-11-30 | 9. IPC: pipes, reconexão, versão | 5 | ≈4 | Contagem aproximada. A corrida do estado na conexão só apareceu ao medir o painel |
 | 2026-11-30 | 10 a 12. Base da interface, painel e aviso | 19 | ≈22 | Contagem aproximada. Inclui janelas sob demanda, o foco no clique da bandeja, a WebView2 sem GPU e achar o build que carregava o servidor de desenvolvimento |
+| 2026-12-01 | 3.1 a 3.4. Janela principal, biblioteca, detalhe, ajustes e os dois modos | 19 | ≈18 | Contagem aproximada. Faltam os atalhos globais |
+| 2026-12-02 | Revisão de arquitetura: volume devolvido ao fechar, motor que não espera a interface, módulos menores | não estimado | ≈12 | Contagem aproximada. Nove problemas achados na revisão, nenhum relatado por quem usa |

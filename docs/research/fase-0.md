@@ -108,13 +108,13 @@ Placar da pergunta 1: **3 de 3 jogos protegidos** (R6 com o probe e com o motor,
 | --- | --- | --- |
 | Rainbow Six Siege | BattlEye | Nenhum aviso ou expulsão relatado com o probe aberto |
 
-## Perguntas 2 a 5
-
 ## Pergunta 2: a captura ouve o jogo antes ou depois do volume?
 
 O experimento está pronto em `stapes-probe-loopback`. Ele mede um som estável a 0 dB e a −12 dB e compara. **Ainda não foi rodado**, porque precisa tocar um som audível: só será feito com o OK explícito do jogador, sem fone na cabeça.
 
 Enquanto isso, o motor assume que a captura ouve o jogo **depois** do volume e corrige a leitura pelo ganho aplicado durante a medição (`CAPTURE_HEARS_SESSION_VOLUME` em `stapes-engine/src/measure.rs`). Se o experimento mostrar o contrário, basta trocar essa constante.
+
+Dá para responder também sem som de teste: enquanto um jogo novo sai do escudo de −12 dB e sobe até o ganho final, o volume do próprio jogo, já corrigido, tem que continuar o mesmo. Está na etapa 1 dos [próximos passos](../roadmap.md#próximos-passos).
 
 **Bug encontrado no caminho (2026-11-29).** A primeira versão da captura corrompia o heap (`0xC0000374`). O `windows-rs` libera um `PROPVARIANT` com `PropVariantClear` ao sair do escopo, e isso entregava ao `CoTaskMemFree` o ponteiro para os parâmetros da ativação, que vivem na pilha. A correção é manter o `PROPVARIANT` em `ManuallyDrop`; o motivo está comentado no código.
 
