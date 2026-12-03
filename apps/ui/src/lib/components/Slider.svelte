@@ -4,23 +4,24 @@
   para o motor não receber um comando a cada pixel.
 -->
 <script lang="ts">
+  import { clampTo, type Range } from "../levels";
+
   interface Props {
     value: number;
-    min: number;
-    max: number;
-    step?: number;
+    range: Range;
     labelledby: string;
     valuetext: (value: number) => string;
     oninput?: (value: number) => void;
     oncommit: (value: number) => void;
   }
-  let { value, min, max, step = 1, labelledby, valuetext, oninput, oncommit }: Props = $props();
+  let { value, range, labelledby, valuetext, oninput, oncommit }: Props = $props();
 
   let track = $state<HTMLElement | null>(null);
   let dragging = false;
 
+  const { min, max, step } = $derived(range);
   const position = $derived((value - min) / (max - min));
-  const snap = (raw: number) => Math.min(max, Math.max(min, Math.round(raw / step) * step));
+  const snap = (raw: number) => clampTo(range, Math.round(raw / step) * step);
 
   function fromPointer(event: PointerEvent): number {
     const box = track?.getBoundingClientRect();

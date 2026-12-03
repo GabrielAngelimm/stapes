@@ -10,10 +10,12 @@
     describeSource,
     describeState,
     describeWhen,
+    formatAmount,
     formatGain,
     formatLufs,
     formatLufsValue,
   } from "../../lib/format";
+  import { isCut } from "../../lib/levels";
   import { isBelowReference, isNearReference } from "../../lib/library";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
@@ -40,7 +42,7 @@
   const loudness = $derived(session?.loudnessLufs ?? game.loudnessLufs);
   const gain = $derived(session?.gainDb ?? game.gainDb);
   const measuring = $derived(session?.state.kind === "measuring");
-  const cut = $derived(gain !== null && Math.round(gain * 10) < 0);
+  const cut = $derived(isCut(gain));
   const below = $derived(!session && isBelowReference(game, referenceLufs));
   const near = $derived(!session && isNearReference(game, referenceLufs));
   const adjustment = $derived(session?.adjustmentDb ?? game.adjustmentDb);
@@ -72,7 +74,7 @@
     if (near)
       return `Este jogo toca um pouco acima da sua referência, mas menos de ${marginDb} dB. No modo contra susto, ele fica do jeito que você deixou.`;
     if (cutByPlayer)
-      return `Sem o ajuste fino, o Stapes não cortaria este jogo. O seu ajuste tira ${formatGain(Math.abs(adjustment)).replace("+", "")} do volume que você deixou no Windows.`;
+      return `Sem o ajuste fino, o Stapes não cortaria este jogo. O seu ajuste tira ${formatAmount(adjustment)} do volume que você deixou no Windows.`;
     if (cut && marginDb > 0)
       return `O jogo abre perto de ${formatLufs(loudness)}, bem acima da sua referência de ${formatLufs(referenceLufs)}. O Stapes tira o que passa de ${marginDb} dB acima dela, e nunca sobe acima do volume que você deixou no Windows.`;
     if (cut)
@@ -80,10 +82,8 @@
     return "Com o seu ajuste fino, o jogo toca no volume que você deixou no Windows.";
   });
 
-  const shownGain = $derived(game.ignored ? null : measuring ? (session?.gainDb ?? blindShieldDb) : gain === null ? blindShieldDb : gain);
+  const shownGain = $derived(game.ignored ? null : (gain ?? blindShieldDb));
   const canTune = $derived(!game.ignored && loudness !== null && !measuring);
-  // O Stapes só abaixa: sem corte, não há para onde subir.
-  const canRaise = $derived(gain !== null && Math.round(gain * 10) < 0);
 </script>
 
 <aside class="detail" aria-label={game.title}>
@@ -100,7 +100,7 @@
 
   <div class="d-gain">
     <div class="row">
-      <span class="readout-lg" class:gain={shownGain !== null && Math.round(shownGain * 10) < 0} class:muted={shownGain === null || Math.round(shownGain * 10) >= 0}>
+      <span class="readout-lg" class:gain={isCut(shownGain)} class:muted={!isCut(shownGain)}>
         {shownGain === null ? "—" : formatGain(shownGain)}
       </span>
       <span class="caption muted">{gainNote}</span>
@@ -132,7 +132,7 @@
       <FineTune
         value={adjustment}
         label={`Ajuste fino de ${game.title}`}
-        {canRaise}
+        canRaise={cut}
         onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
       />
     </div>

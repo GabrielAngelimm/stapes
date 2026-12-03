@@ -3,7 +3,7 @@
   o entalhe é a referência. Só desenha o que o motor mediu; não anima por enfeite.
 -->
 <script lang="ts">
-  import { formatLufs, meterPosition } from "../format";
+  import { METER_CEILING, METER_FLOOR, formatLufs, formatLufsNumber, meterPosition } from "../format";
 
   interface Props {
     inputLufs: number;
@@ -23,8 +23,8 @@
     style:--out={meterPosition(outputLufs)}
     style:--ref={meterPosition(referenceLufs)}
     role="meter"
-    aria-valuemin={-40}
-    aria-valuemax={-6}
+    aria-valuemin={METER_FLOOR}
+    aria-valuemax={METER_CEILING}
     aria-valuenow={Math.round(outputLufs)}
     aria-label={`Saída ${formatLufs(outputLufs)}, referência ${formatLufs(referenceLufs)}`}
   >
@@ -33,7 +33,7 @@
   </div>
   {#if showScale}
     <div class="st-scale readout-sm" aria-hidden="true">
-      <span>{"−"}40</span><span>{formatLufs(referenceLufs).replace(" LUFS", "")} ref.</span><span>{"−"}6</span>
+      <span>{formatLufsNumber(METER_FLOOR)}</span><span>{formatLufsNumber(referenceLufs)} ref.</span><span>{formatLufsNumber(METER_CEILING)}</span>
     </div>
   {/if}
 </div>

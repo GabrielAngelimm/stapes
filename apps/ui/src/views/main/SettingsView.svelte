@@ -5,7 +5,8 @@
 <script lang="ts">
   import Icon from "../../lib/components/Icon.svelte";
   import Slider from "../../lib/components/Slider.svelte";
-  import { formatGain, formatLufs } from "../../lib/format";
+  import { formatGain, formatLufs, formatLufsNumber } from "../../lib/format";
+  import { BLIND_SHIELD, REFERENCE, clampTo } from "../../lib/levels";
   import type { ModeView, Settings, ToEngine } from "../../lib/protocol";
   import { readTheme, saveTheme, type Theme } from "../../lib/theme";
 
@@ -16,12 +17,6 @@
     send: (message: ToEngine) => void;
   }
   let { settings, referenceLufs, engineVersion, send }: Props = $props();
-
-  const REFERENCE_MIN = -30;
-  const REFERENCE_MAX = -12;
-  const SHIELD_STEP = 1;
-  const SHIELD_MIN = -24;
-  const SHIELD_MAX = -6;
 
   /** O valor enquanto o jogador arrasta; o motor só recebe quando ele solta. */
   let dragging = $state<number | null>(null);
@@ -55,7 +50,7 @@
   ];
 
   const shield = (direction: 1 | -1) => {
-    const next = Math.min(SHIELD_MAX, Math.max(SHIELD_MIN, settings.blindShieldDb + direction * SHIELD_STEP));
+    const next = clampTo(BLIND_SHIELD, settings.blindShieldDb + direction * BLIND_SHIELD.step);
     if (next !== settings.blindShieldDb) send({ type: "setBlindShield", db: next });
   };
 
@@ -97,8 +92,7 @@
           </div>
           <Slider
             value={reference}
-            min={REFERENCE_MIN}
-            max={REFERENCE_MAX}
+            range={REFERENCE}
             labelledby="ref-label"
             valuetext={spoken}
             oninput={(lufs) => (dragging = lufs)}
@@ -107,7 +101,7 @@
               if (lufs !== referenceLufs) send({ type: "setReference", lufs });
             }}
           />
-          <div class="st-scale readout-sm scale"><span>{"−"}30 baixo</span><span>{"−"}12 alto</span></div>
+          <div class="st-scale readout-sm scale"><span>{formatLufsNumber(REFERENCE.min)} baixo</span><span>{formatLufsNumber(REFERENCE.max)} alto</span></div>
         </div>
       </section>
     </div>
@@ -119,9 +113,9 @@
           <div class="srow">
             <span class="txt"><span id="s-shield">Volume na primeira abertura</span><span class="caption muted">Até o Stapes medir o jogo</span></span>
             <div class="st-step" role="group" aria-labelledby="s-shield">
-              <button type="button" aria-label="Mais baixo, 1 dB" disabled={settings.blindShieldDb <= SHIELD_MIN} onclick={() => shield(-1)}><Icon name="minus" /></button>
+              <button type="button" aria-label="Mais baixo, 1 dB" disabled={settings.blindShieldDb <= BLIND_SHIELD.min} onclick={() => shield(-1)}><Icon name="minus" /></button>
               <output aria-live="polite">{formatGain(settings.blindShieldDb)}</output>
-              <button type="button" aria-label="Mais alto, 1 dB" disabled={settings.blindShieldDb >= SHIELD_MAX} onclick={() => shield(1)}><Icon name="plus" /></button>
+              <button type="button" aria-label="Mais alto, 1 dB" disabled={settings.blindShieldDb >= BLIND_SHIELD.max} onclick={() => shield(1)}><Icon name="plus" /></button>
             </div>
           </div>
           <div class="srow">

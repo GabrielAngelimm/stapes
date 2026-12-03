@@ -6,13 +6,14 @@
   import Cover from "../lib/components/Cover.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
   import { formatGain } from "../lib/format";
+  import { isCut } from "../lib/levels";
   import type { SessionView } from "../lib/protocol";
 
   let { session, referenceLufs }: { session: SessionView; referenceLufs: number } = $props();
 
   const known = $derived(session.loudnessLufs !== null);
   const message = $derived(known ? "Ajustado antes do primeiro som" : "Jogo novo · começa baixo enquanto é medido");
-  const cut = $derived(Math.round(session.gainDb * 10) < 0);
+  const cut = $derived(isCut(session.gainDb));
 </script>
 
 <div class="st-toast" role="status" aria-live="polite">

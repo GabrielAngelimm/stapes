@@ -2,6 +2,7 @@
 // Sem nada de tela aqui, para que as regras sejam testáveis.
 
 import { describeSource, describeState } from "./format";
+import { isCut } from "./levels";
 import type { GameKey, LibraryGame, SessionView } from "./protocol";
 
 export type LibraryFilter = "all" | "measured" | "never" | "ignored";
@@ -12,9 +13,6 @@ export const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: "never", label: "Nunca abertos" },
   { id: "ignored", label: "Ignorados" },
 ];
-
-/** Abaixo disso, um ganho conta como "sem corte": é o que o mostrador arredonda para 0,0 dB. */
-const NO_CUT_DB = -0.05;
 
 export function isMeasured(game: LibraryGame): boolean {
   return game.loudnessLufs !== null;
@@ -69,7 +67,7 @@ export function sortLibrary(games: LibraryGame[], playing: ReadonlySet<GameKey>)
 
 /** O Stapes não corta nada deste jogo (e nunca aumenta), sem ajuste fino do jogador. */
 function isUncut(game: LibraryGame): boolean {
-  return game.loudnessLufs !== null && (game.gainDb ?? 0) > NO_CUT_DB && Math.round(game.adjustmentDb * 10) === 0;
+  return game.loudnessLufs !== null && !isCut(game.gainDb) && Math.round(game.adjustmentDb * 10) === 0;
 }
 
 /** O jogo já toca abaixo da referência: o Stapes não corta nada. */

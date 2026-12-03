@@ -1,6 +1,7 @@
 <!-- Uma linha por jogo: capa, nome, origem do perfil e o ganho aplicado. -->
 <script lang="ts">
   import { formatGain } from "../format";
+  import { isCut } from "../levels";
   import Cover from "./Cover.svelte";
 
   interface Props {
@@ -8,13 +9,12 @@
     title: string;
     meta: string;
     gainDb: number;
-    current?: boolean;
   }
-  let { game, title, meta, gainDb, current = false }: Props = $props();
-  const cut = $derived(Math.round(gainDb * 10) < 0);
+  let { game, title, meta, gainDb }: Props = $props();
+  const cut = $derived(isCut(gainDb));
 </script>
 
-<div class="st-row" aria-current={current ? "true" : undefined}>
+<div class="st-row">
   <Cover {game} {title} />
   <div class="text">
     <div class="st-row__name">{title}</div>
