@@ -10,7 +10,7 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 
 ### Etapa 1: jogos de verdade (≈ 6 rodadas, mais 1 a 2 h de jogo)
 
-- [ ] Reiniciar o PC: o motor volta sozinho, o ícone aparece e o primeiro jogo já abre protegido.
+- [ ] Reiniciar o PC: o motor volta sozinho, o ícone aparece e o primeiro jogo já abre protegido. _2026-12-03: o motor voltou 34 s depois de o Windows ligar, esperou a saída de áudio ficar pronta e o ícone apareceu. Falta ver o primeiro jogo._
 - [ ] Rainbow Six Siege e For Honor: medir de novo, com o progresso aparecendo, e abrir a segunda vez já no volume certo.
 - [ ] Três jogos que nunca abriram com o Stapes. Com eles, o placar da fase 0 vai a 6 de 10.
 - [ ] Um jogo em janela mostra o aviso de abertura; um em tela cheia, não.
@@ -22,14 +22,14 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 ### Etapa 2: refinamento visual (≈ 10 rodadas)
 
 - [ ] A lista de ajustes de quem usa, que vem primeiro.
-- [ ] Capas dos jogos também no painel e no aviso, como na biblioteca.
-- [ ] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor.
-- [ ] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão.
-- [ ] Um jogo sem medição mostra −12,0 dB nos recentes e um traço na biblioteca: escolher um só.
-- [ ] O progresso da medição desenhado, não só escrito.
-- [ ] Movimento: abertura do painel, troca de seção, entrada do aviso. Só onde ajuda a entender.
-- [ ] Tema claro conferido em todas as telas.
-- [ ] Primeira abertura do painel com folga nos 450 ms.
+- [x] Capas dos jogos também no painel e no aviso, como na biblioteca. _2026-12-03: as da Steam deste PC, conferidas no app; o detalhe do jogo ganhou a arte larga._
+- [x] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor. _2026-12-03._
+- [x] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão. _2026-12-03: virou "Começa baixo até ser medido"._
+- [x] Um jogo sem medição mostra −12,0 dB nos recentes e um traço na biblioteca: escolher um só. _2026-12-03: traço nos dois; o motor manda o ganho só do que conhece._
+- [x] O progresso da medição desenhado, não só escrito. _2026-12-03: um traço para cada segundo ouvido. Falta vê-lo andar com um jogo de verdade (etapa 1)._
+- [ ] Movimento: abertura do painel, troca de seção, entrada do aviso. Só onde ajuda a entender. _2026-12-03: feito, e desligado para quem pede menos movimento no Windows. Falta o OK de quem usa._
+- [x] Tema claro conferido em todas as telas. _2026-12-03: 16 situações no navegador; painel, biblioteca, detalhe e aviso também no app._
+- [ ] Primeira abertura do painel com folga nos 450 ms. _2026-12-03: 434 a 464 ms em 5 de 6 aberturas, ainda no limite._
 - [ ] Revisão final com capturas de todas as telas, nos dois temas, contra o design system.
 
 ### Etapa 3: o que falta da fase 3 (≈ 27 rodadas)
@@ -46,6 +46,7 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 - [ ] Um jogo que muda o próprio volume no mixer ao abrir não pode furar o escudo ([ADR 0010](adr/0010-devolver-o-volume-ao-fechar.md)).
 - [ ] Uma medição que desiste (5 minutos sem som suficiente) tenta de novo e diz isso na tela.
 - [ ] O medidor para com a janela principal minimizada.
+- [ ] Memória da interface com a janela principal aberta dentro dos 120 MB ([medido: 155,6 MB](architecture/performance-budget.md#medido)).
 - [ ] O teste mudo de ponta a ponta vira ferramenta do repositório, para rodar antes de cada versão.
 - [ ] Dois dias de uso normal sem nada estranho no log.
 
@@ -86,7 +87,7 @@ Pronto quando:
 
 Pronto quando:
 
-- [ ] As telas batem com o design system nos dois temas. _Tema escuro conferido no app nativo em 2026-11-30; falta o claro._
+- [x] As telas batem com o design system nos dois temas. _Conferidas no app em 2026-11-30 (escuro) e 2026-12-03 (os dois, depois do refinamento)._
 - [ ] O painel abre dentro do orçamento. _2026-11-30: 30 ms aquecido e 98,8 MB com a WebView2, mas a primeira abertura ficou entre 401 e 477 ms, no limite dos 450 ms ([medições](architecture/performance-budget.md#medido))._
 - [ ] O aviso aparece quando um jogo abre em janela e não aparece por cima de jogo em tela cheia. _Implementado com o estado de notificação do Windows. No teste com o For Honor a janela do aviso abriu em branco (o build carregava o servidor de desenvolvimento); corrigido. Com o R6 em tela cheia, 2026-12-01, o aviso não apareceu, como deve ser, mas o motor ainda não registrava o motivo. Falta ver o aviso com um jogo em janela e o motivo no log com um em tela cheia._
 

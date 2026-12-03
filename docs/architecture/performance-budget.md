@@ -36,6 +36,9 @@ O Stapes só é usado se ninguém perceber que ele está ligado. Estes números 
 | Motor parado, antes de qualquer jogo | 13,7 MB | < 15 MB |
 | Motor parado, depois de medir um jogo | 21,0 MB (5,4 MB privados) | < 15 MB: **estourado** |
 | Motor parado, em 2026-12-02 | 0 ms de CPU em 20 s, 2,3 MB privados | < 0,1% |
+| Primeira abertura do painel, em 2026-12-03, com as capas | 522 ms na primeira, depois 434 a 464 ms em 5 aberturas | < 450 ms: **no limite** |
+| Painel aberto e parado, em 2026-12-03, com as capas | 100,9 MB privados, 0% de CPU | < 120 MB |
+| Painel e janela principal juntos, em 2026-12-03 | 155,6 MB privados, 0% de CPU parados | < 120 MB: **estourado** |
 
 O estouro do motor vem das bibliotecas de áudio do Windows carregadas para a captura: continuam mapeadas depois que a medição termina. São páginas compartilhadas, mas o orçamento conta o working set. Fica para o ajuste fino de desempenho (módulo 19), junto com a primeira abertura do painel, que precisa de folga.
 
