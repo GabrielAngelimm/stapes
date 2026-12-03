@@ -6,11 +6,6 @@ use crate::units::{Decibels, Lufs};
 ///
 /// Always within [`Reference::MIN`]..=[`Reference::MAX`].
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(transparent)
-)]
 pub struct Reference(Lufs);
 
 impl Reference {
@@ -46,11 +41,6 @@ impl Default for Reference {
 ///
 /// Always within [`Adjustment::MIN`]..=[`Adjustment::MAX`].
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(transparent)
-)]
 pub struct Adjustment(Decibels);
 
 impl Adjustment {
@@ -288,6 +278,29 @@ mod tests {
         // Resident Evil 5, within the margin, and FOR HONOR, well below the reference.
         assert!(close(policy.gain_for(Lufs::new(-20.1), quieter), -0.5));
         assert!(close(policy.gain_for(Lufs::new(-27.0), quieter), -0.5));
+    }
+
+    /// Every combination the interface allows, in half-decibel steps: the promises that must
+    /// hold for any game, not only for the examples above.
+    #[test]
+    fn no_settings_ever_raise_a_game_or_mute_it() {
+        let steps = |from: i16, to: i16| (from * 2..=to * 2).map(|half| f32::from(half) / 2.0);
+        for mode in [Mode::AgainstJumpScares, Mode::LevelAll] {
+            for reference in steps(-30, -12).step_by(6) {
+                let policy = GainPolicy::new(Reference::new(Lufs::new(reference))).with_mode(mode);
+                for loudness in steps(-60, 6) {
+                    let mut previous = GainPolicy::DEFAULT_FLOOR;
+                    for db in steps(-12, 6) {
+                        let gain = policy
+                            .gain_for(Lufs::new(loudness), Adjustment::new(Decibels::new(db)));
+                        assert!(gain <= Decibels::ZERO, "raised to {gain}");
+                        assert!(gain >= GainPolicy::DEFAULT_FLOOR, "muted to {gain}");
+                        assert!(gain >= previous, "asking for more gave less: {gain}");
+                        previous = gain;
+                    }
+                }
+            }
+        }
     }
 
     #[test]

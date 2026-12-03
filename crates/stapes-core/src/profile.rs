@@ -5,7 +5,6 @@ use crate::units::Lufs;
 /// Where a loudness profile came from. Shown to the user and used to decide
 /// which profile wins when there is more than one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ProfileSource {
     /// Aggregated from other players' measurements.
     Community {
@@ -18,7 +17,6 @@ pub enum ProfileSource {
 
 /// The typical loudness of a game, used to compute its gain.
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LoudnessProfile {
     /// Integrated loudness of the game's menu and gameplay.
     pub loudness: Lufs,

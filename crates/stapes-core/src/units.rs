@@ -13,11 +13,6 @@ const AMPLITUDE_FLOOR: f32 = 1e-6;
 
 /// A relative level or gain, in decibels.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(transparent)
-)]
 pub struct Decibels(f32);
 
 impl Decibels {
@@ -100,11 +95,6 @@ impl fmt::Display for Decibels {
 
 /// Perceived loudness in LUFS (ITU-R BS.1770 / EBU R128).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(transparent)
-)]
 pub struct Lufs(f32);
 
 impl Lufs {

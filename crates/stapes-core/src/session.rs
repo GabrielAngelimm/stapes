@@ -24,11 +24,6 @@ const RAMP_STEP: Decibels = Decibels::new(0.25);
 
 /// Identifies a session for as long as the engine runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(transparent)
-)]
 pub struct SessionId(u64);
 
 impl SessionId {

@@ -4,11 +4,6 @@ use core::fmt;
 
 /// A Steam application id, such as `730` for Counter-Strike 2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(transparent)
-)]
 pub struct SteamAppId(u32);
 
 impl SteamAppId {
@@ -36,11 +31,6 @@ impl fmt::Display for SteamAppId {
 /// Used for games outside Steam. The full path is deliberately dropped: the
 /// same game moved to another drive must keep its profile.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(transparent)
-)]
 pub struct ExecutableName(String);
 
 impl ExecutableName {
@@ -72,7 +62,6 @@ impl fmt::Display for ExecutableName {
 /// Stable identity of a game. Profiles, adjustments and the community
 /// database are all keyed by it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GameId {
     /// A game owned through Steam.
     Steam(SteamAppId),
