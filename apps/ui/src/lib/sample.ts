@@ -13,6 +13,7 @@ import type {
   LibraryGame,
   MeterFrame,
   ProfileSource,
+  SessionState,
   SessionView,
   Settings,
   Snapshot,
@@ -134,7 +135,7 @@ export class SampleEngine implements EngineLink {
         this.#change(message.game, (game) => delete game.loudnessLufs);
         break;
       case "ignore":
-      case "unignore":
+      case "protect":
         this.#change(message.game, (game) => (game.ignored = message.type === "ignore"));
         break;
     }
@@ -165,9 +166,9 @@ export class SampleEngine implements EngineLink {
 
   /** O jogo tocando nesta cena. */
   #playing(): SampleGame | undefined {
-    if (this.#scene === "tocando") return this.#games.find((game) => game.appId === 359550 && !game.ignored);
+    if (this.#scene === "tocando") return this.#games.find((game) => game.appId === 359550);
     if (this.#scene === "medindo" || this.#scene === "mudo") {
-      return this.#games.find((game) => game.appId === 21690 && !game.ignored);
+      return this.#games.find((game) => game.appId === 21690);
     }
     return undefined;
   }
@@ -175,20 +176,23 @@ export class SampleEngine implements EngineLink {
   #session(): SessionView | null {
     const game = this.#playing();
     if (!game) return null;
-    const measuring = game.loudnessLufs === undefined;
     return {
       id: 1,
       game: key(game),
       title: game.title,
-      state: measuring
-        ? { kind: "measuring", heardSeconds: this.#heardSeconds, neededSeconds: NEEDED_SECONDS }
-        : { kind: "protecting" },
-      gainDb: this.#gain(game) ?? this.#settings.blindShieldDb,
+      state: this.#state(game),
+      gainDb: this.#gain(game) ?? (game.ignored ? 0 : this.#settings.blindShieldDb),
       adjustmentDb: game.adjustmentDb ?? 0,
       loudnessLufs: game.loudnessLufs ?? null,
       source: source(game),
       art: art(game),
     };
+  }
+
+  #state(game: SampleGame): SessionState {
+    if (game.ignored) return { kind: "ignored" };
+    if (game.loudnessLufs !== undefined) return { kind: "protecting" };
+    return { kind: "measuring", heardSeconds: this.#heardSeconds, neededSeconds: NEEDED_SECONDS };
   }
 
   #lastSeenMs(game: SampleGame): number | null {

@@ -12,6 +12,7 @@
   import LevelMeter from "../lib/components/LevelMeter.svelte";
   import MeasureProgress from "../lib/components/MeasureProgress.svelte";
   import Mark from "../lib/components/Mark.svelte";
+  import NeverLower from "../lib/components/NeverLower.svelte";
   import StatusText from "../lib/components/StatusText.svelte";
   import VolumeReadout from "../lib/components/VolumeReadout.svelte";
   import type { EngineLink } from "../lib/engine";
@@ -79,7 +80,7 @@
       <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
       {#if now.state.kind === "measuring"}
         <MeasureProgress {...now.state} />
-      {:else if now.loudnessLufs !== null}
+      {:else if now.loudnessLufs !== null && now.state.kind !== "ignored"}
         <div class="tune">
           <span class="caption muted">Volume deste jogo</span>
           <GameVolumeStep
@@ -91,6 +92,16 @@
           />
         </div>
       {/if}
+      {#key now.game}
+        <NeverLower
+          loudnessLufs={now.loudnessLufs}
+          {referenceLufs}
+          ignored={now.state.kind === "ignored"}
+          playing
+          quiet
+          onchange={(ignored) => engine.send({ type: ignored ? "ignore" : "protect", game: now.game })}
+        />
+      {/key}
     </section>
   {:else}
     <section class="st-now empty">
@@ -145,9 +156,6 @@
   }
   .empty {
     gap: 2px;
-  }
-  .empty p {
-    margin: 0;
   }
   .ref {
     color: var(--ink);

@@ -44,23 +44,44 @@ export function describeVolume(
   return playing < Math.round(toLevel(referenceLufs)) ? "Já é mais baixo" : "No seu volume";
 }
 
+/** Um jogo que o jogador não quer que o Stapes baixe. */
+export const NEVER_LOWERED = "Nunca é baixado";
+
 /** O que o Stapes fez com um jogo aberto, em uma linha abaixo do nome. */
 export function describeSession(session: SessionView, referenceLufs: number): string {
   const { loudnessLufs } = session;
+  if (session.state.kind === "ignored") return NEVER_LOWERED;
   if (session.state.kind === "measuring" || loudnessLufs === null) return "Começa baixo até ser medido";
   if (session.state.kind === "adjusting") return "Acabou de ser medido";
   return describeVolume({ ...session, loudnessLufs }, referenceLufs);
 }
 
-/** Quanto mais alto um jogo soaria sem o Stapes, em palavras: `cerca de duas vezes mais alto`. */
-export function describeWithoutStapes(gainDb: number): string {
-  const times = 2 ** (-gainDb / 10);
+/** Quanto mais alto soa um som com estes dB a mais, em palavras: `cerca de duas vezes mais alto`. */
+export function describeLouder(db: number): string {
+  const times = 2 ** (db / 10);
   if (times < 1.35) return "um pouco mais alto";
   if (times < 1.75) return "uma vez e meia mais alto";
   if (times < 2.25) return "cerca de duas vezes mais alto";
   if (times < 2.75) return "duas vezes e meia mais alto";
   if (times < 3.5) return "cerca de três vezes mais alto";
   return "mais de três vezes mais alto";
+}
+
+/** O que um número da escala quer dizer, comparado com os jogos mais altos. */
+export function describeLevel(level: number): string {
+  if (level >= 80) return "Quase tão alto quanto os jogos mais altos";
+  return `${shareOfLoudest(level)} do volume dos jogos mais altos`;
+}
+
+function shareOfLoudest(level: number): string {
+  if (level < 23) return "Um quinto";
+  if (level < 30) return "Um quarto";
+  if (level < 37) return "Um terço";
+  if (level < 46) return "Menos da metade";
+  if (level < 55) return "Metade";
+  if (level < 63) return "Mais da metade";
+  if (level < 71) return "Dois terços";
+  return "Três quartos";
 }
 
 /** O estado escrito, como no StatusText do design system. */
@@ -71,6 +92,8 @@ export function describeState(state: SessionState): { text: string; tone: "on" |
       return { text: "Protegendo", tone: "on" };
     case "measuring":
       return { text: "Medindo", tone: "wait" };
+    case "ignored":
+      return { text: "Em espera", tone: "idle" };
     case "paused":
       return { text: "Pausado", tone: "idle" };
   }

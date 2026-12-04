@@ -96,6 +96,10 @@
         referenceLufs={snapshot.referenceLufs}
         chosen={snapshot.settings.referenceChosen}
         send={(message) => engine.send(message)}
+        onopen={(game) => {
+          selected = game;
+          section = "library";
+        }}
       />
     {:else}
       <LibraryView

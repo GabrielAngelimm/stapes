@@ -37,12 +37,6 @@ export const YOUR_VOLUME: Range = { min: 20, max: 90, step: 1 };
 export const DEFAULT_REFERENCE = -20;
 export const DEFAULT_BLIND_SHIELD = -12;
 
-/** Este volume pode ser o do jogador, ou está além do que o controle alcança? */
-export function canBeYourVolume(lufs: number): boolean {
-  const level = Math.round(toLevel(lufs));
-  return level >= YOUR_VOLUME.min && level <= YOUR_VOLUME.max;
-}
-
 // ----- O volume de um jogo --------------------------------------------------------------------
 
 /** O volume de um jogo, nos números que o jogador vê. */
@@ -57,15 +51,23 @@ export interface GameVolume {
 
 /** `null` enquanto o Stapes não mediu o jogo. */
 export function gameVolume(game: { loudnessLufs: number | null; gainDb: number | null }): GameVolume | null {
-  if (game.loudnessLufs === null) return null;
-  const original = Math.round(toLevel(game.loudnessLufs));
-  const playing = Math.round(toLevel(game.loudnessLufs + (game.gainDb ?? 0)));
+  return game.loudnessLufs === null ? null : volumeAt(game.loudnessLufs, game.gainDb ?? 0);
+}
+
+function volumeAt(loudnessLufs: number, gainDb: number): GameVolume {
+  const original = Math.round(toLevel(loudnessLufs));
+  const playing = Math.round(toLevel(loudnessLufs + gainDb));
   return { original, playing, lowered: playing < original };
 }
 
 /** O ganho de um jogo com outro "Seu volume". A mesma conta do motor (`GainPolicy::gain_for`). */
 export function gainFor(loudnessLufs: number, adjustmentDb: number, referenceLufs: number): number {
   return Math.min(0, Math.min(0, referenceLufs - loudnessLufs) + adjustmentDb);
+}
+
+/** Um jogo deste volume é mais alto que o do jogador, nos números que ele vê? */
+export function isLouder(loudnessLufs: number, referenceLufs: number): boolean {
+  return Math.round(toLevel(loudnessLufs)) > Math.round(toLevel(referenceLufs));
 }
 
 /** Os jogos que o Stapes já mediu, do mais alto ao mais baixo. */
@@ -116,15 +118,32 @@ export function isAdjusted(adjustmentDb: number): boolean {
 
 /** Quanto um jogo novo começa mais baixo, até ser medido. */
 export const FIRST_OPENING = [
-  { db: -6, label: "Leve", share: "dois terços do volume dele" },
-  { db: -12, label: "Médio", share: "menos da metade do volume dele" },
-  { db: -20, label: "Forte", share: "um quarto do volume dele" },
+  { db: -6, label: "Leve", about: "Você ouve quase tudo desde o início. Um jogo alto demais ainda incomoda." },
+  { db: -12, label: "Médio", about: "Segura o susto, e o começo do jogo continua fácil de ouvir." },
+  { db: -20, label: "Forte", about: "Começa bem baixinho. Bom para fone alto ou para jogar de madrugada." },
 ] as const;
 
 /** A opção mais próxima do que está guardado. */
 export function firstOpening(blindShieldDb: number): (typeof FIRST_OPENING)[number] {
   const distance = (option: { db: number }) => Math.abs(option.db - blindShieldDb);
   return FIRST_OPENING.reduce((best, option) => (distance(option) < distance(best) ? option : best));
+}
+
+/** O jogo do exemplo: alto demais, 87 na escala do jogador. */
+const LOUD_GAME_LUFS = -12;
+/** Os segundos de som que o motor mede, os da subida até o volume do jogador e alguns depois. */
+export const MEASURING_S = 20;
+const GLIDE_S = 3;
+const AFTER_S = 9;
+
+/** O volume de um jogo alto demais em cada segundo da primeira abertura, com esta proteção. */
+export function firstOpeningExample(blindShieldDb: number, referenceLufs: number): GameVolume[] {
+  const settled = gainFor(LOUD_GAME_LUFS, 0, referenceLufs);
+  return Array.from({ length: MEASURING_S + GLIDE_S + AFTER_S }, (_, second) => {
+    const glided = clampTo({ min: 0, max: 1 }, (second - MEASURING_S + 1) / (GLIDE_S + 1));
+    const gainDb = blindShieldDb + (settled - blindShieldDb) * glided;
+    return volumeAt(LOUD_GAME_LUFS, gainDb);
+  });
 }
 
 // ----- O medidor ------------------------------------------------------------------------------

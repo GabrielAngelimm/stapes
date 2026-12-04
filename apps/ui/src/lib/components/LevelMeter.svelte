@@ -37,7 +37,7 @@
   </div>
   {#if labelled}
     <div class="st-meter__label caption" aria-hidden="true">
-      <span>Seu volume <span class="num">{formatLevel(referenceLufs)}</span></span>
+      <span>Seu volume</span>
     </div>
   {/if}
 </div>

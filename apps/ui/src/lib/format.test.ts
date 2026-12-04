@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  describeLevel,
+  describeLouder,
   describeSession,
   describeSource,
   describeState,
   describeVolume,
   describeWhen,
-  describeWithoutStapes,
   formatLevel,
   formatTechnical,
 } from "./format";
@@ -40,14 +41,24 @@ describe("describeVolume", () => {
   });
 });
 
-describe("describeWithoutStapes", () => {
-  it("diz em vezes quanto o jogo soaria mais alto", () => {
-    expect(describeWithoutStapes(-3.4)).toBe("um pouco mais alto");
-    expect(describeWithoutStapes(-6)).toBe("uma vez e meia mais alto");
-    expect(describeWithoutStapes(-8.9)).toBe("cerca de duas vezes mais alto");
-    expect(describeWithoutStapes(-13)).toBe("duas vezes e meia mais alto");
-    expect(describeWithoutStapes(-16)).toBe("cerca de três vezes mais alto");
-    expect(describeWithoutStapes(-25)).toBe("mais de três vezes mais alto");
+describe("describeLouder", () => {
+  it("diz em vezes quanto um som é mais alto que outro", () => {
+    expect(describeLouder(3.4)).toBe("um pouco mais alto");
+    expect(describeLouder(6)).toBe("uma vez e meia mais alto");
+    expect(describeLouder(8.9)).toBe("cerca de duas vezes mais alto");
+    expect(describeLouder(13)).toBe("duas vezes e meia mais alto");
+    expect(describeLouder(16)).toBe("cerca de três vezes mais alto");
+    expect(describeLouder(25)).toBe("mais de três vezes mais alto");
+  });
+});
+
+describe("describeLevel", () => {
+  it("compara um número da escala com os jogos mais altos", () => {
+    expect(describeLevel(20)).toBe("Um quinto do volume dos jogos mais altos");
+    expect(describeLevel(33)).toBe("Um terço do volume dos jogos mais altos");
+    expect(describeLevel(50)).toBe("Metade do volume dos jogos mais altos");
+    expect(describeLevel(67)).toBe("Dois terços do volume dos jogos mais altos");
+    expect(describeLevel(90)).toBe("Quase tão alto quanto os jogos mais altos");
   });
 });
 
@@ -67,6 +78,7 @@ describe("textos de estado", () => {
   it("diz o que o Stapes fez com o jogo aberto", () => {
     expect(describeSession(session, -20)).toBe("No seu volume");
     expect(describeSession({ ...session, state: { kind: "adjusting" } }, -20)).toBe("Acabou de ser medido");
+    expect(describeSession({ ...session, gainDb: 0, state: { kind: "ignored" } }, -20)).toBe("Nunca é baixado");
     const measuring = { kind: "measuring", heardSeconds: 3, neededSeconds: 20 } as const;
     expect(describeSession({ ...session, loudnessLufs: null, state: measuring }, -20)).toBe("Começa baixo até ser medido");
   });

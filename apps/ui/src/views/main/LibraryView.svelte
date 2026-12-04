@@ -5,13 +5,14 @@
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
   import Icon from "../../lib/components/Icon.svelte";
+  import LevelBar from "../../lib/components/LevelBar.svelte";
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
   import StatusText from "../../lib/components/StatusText.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import { describeSession, formatLevel } from "../../lib/format";
   import { gameImage } from "../../lib/image.svelte";
-  import { gameVolume, sessionLevels } from "../../lib/levels";
+  import { gameVolume, sessionLevels, toLevel } from "../../lib/levels";
   import {
     FILTERS,
     countByFilter,
@@ -75,7 +76,7 @@
 
 <main class="main st-rise">
   <div class="head">
-    <div>
+    <div class="st-head">
       <h1 class="title">Biblioteca</h1>
       {#if games.length > 0}
         <div class="caption muted">{summary}</div>
@@ -147,16 +148,16 @@
 
     <div class="table">
       <div class="th label" aria-hidden="true">
-        <span>Jogo</span><span class="state">Estado</span><span class="r">Volume</span>
+        <span>Jogo</span><span class="state">Estado</span><span class="volume">Volume</span>
       </div>
       <div class="rows st-scroll" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} {onkeydown}>
         {#each visible as game (game.game)}
           {@const session = sessions.get(game.game)}
           {@const state = describeLibraryState(game, session, referenceLufs)}
+          {@const volume = gameVolume(session ?? game)}
           {@const current = game.game === selected}
           <div
             class="tr"
-            class:dim={game.ignored}
             role="option"
             aria-selected={current}
             tabindex={current || (selected === null && game === visible[0]) ? 0 : -1}
@@ -175,7 +176,8 @@
                 {state.text}
               {/if}
             </span>
-            <VolumeReadout volume={gameVolume(session ?? game)} />
+            <span class="cell-bar">{#if volume}<LevelBar {volume} yourLevel={toLevel(referenceLufs)} />{/if}</span>
+            <VolumeReadout {volume} />
           </div>
         {:else}
           <p class="none body muted">
@@ -202,9 +204,6 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: var(--space-4);
-  }
-  h1 {
-    margin: 0;
   }
   .search {
     width: 200px;
@@ -235,10 +234,6 @@
     padding: var(--space-4);
     background: var(--surface-raised);
     border-radius: var(--radius-md);
-  }
-  .invite h2,
-  .invite p {
-    margin: 0;
   }
   .now {
     --behind: var(--surface-raised);
@@ -320,8 +315,8 @@
   .th,
   .tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(112px, 168px) 80px;
-    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr) 132px 24cqw 68px;
+    gap: var(--space-4);
     align-items: center;
     padding: 0 10px;
   }
@@ -329,8 +324,8 @@
     height: 28px;
     border-bottom: 1px solid var(--line);
   }
-  .r {
-    text-align: right;
+  .volume {
+    grid-column: span 2;
   }
   /* A rolagem fica na margem da página: as linhas terminam junto com o cabeçalho e o cartão. */
   .rows {
@@ -344,7 +339,7 @@
     border-bottom: 1px solid var(--line);
     font-size: 12px;
     color: var(--ink);
-    cursor: default;
+    cursor: pointer;
   }
   .tr:hover {
     background: var(--surface);
@@ -368,11 +363,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Com o detalhe aberto numa janela pequena, o nome do jogo vale mais que o estado dele. */
+  /* Com o detalhe aberto, a barra já está lá. Numa janela pequena, o nome vale mais que o estado. */
+  @container page (width < 680px) {
+    .th,
+    .tr {
+      grid-template-columns: minmax(0, 1fr) 132px 68px;
+    }
+    .cell-bar {
+      display: none;
+    }
+    .volume {
+      grid-column: auto;
+      text-align: right;
+    }
+  }
   @container page (width < 480px) {
     .th,
     .tr {
-      grid-template-columns: minmax(0, 1fr) 80px;
+      grid-template-columns: minmax(0, 1fr) 68px;
     }
     .state {
       display: none;
@@ -384,11 +392,7 @@
     gap: 10px;
     min-width: 0;
   }
-  .dim {
-    opacity: 0.62;
-  }
   .none {
-    margin: 0;
     padding: var(--space-6) 10px;
   }
 
@@ -396,10 +400,6 @@
     display: grid;
     gap: var(--space-1);
     max-width: 420px;
-  }
-  .empty h2,
-  .empty p {
-    margin: 0;
   }
   .empty p {
     color: var(--ink-muted);

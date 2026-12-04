@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   METER_SEGMENTS,
   YOUR_VOLUME,
-  canBeYourVolume,
   clampTo,
   firstOpening,
+  firstOpeningExample,
   gainFor,
   gameStops,
   gameVolume,
+  isLouder,
   measuredGames,
   meterSegments,
   sessionLevels,
@@ -47,10 +48,10 @@ describe("a escala do jogador", () => {
     expect(toLevel(-6)).toBe(100);
     expect(toLevel(-Infinity)).toBe(0);
   });
-  it("só deixa usar como volume do jogador o que o controle alcança", () => {
-    expect(canBeYourVolume(-17.5)).toBe(true);
-    expect(canBeYourVolume(-40)).toBe(false);
-    expect(canBeYourVolume(-6)).toBe(false);
+  it("compara um jogo com o volume do jogador pelos números que ele vê", () => {
+    expect(isLouder(-17.5, -20)).toBe(true);
+    expect(isLouder(-19.95, -20)).toBe(false);
+    expect(isLouder(-32, -20)).toBe(false);
   });
 });
 
@@ -144,5 +145,19 @@ describe("sessionLevels", () => {
   it("mostra silêncio para um jogo que ninguém mediu", () => {
     const { inputLufs, outputLufs } = sessionLevels({ ...session, loudnessLufs: null }, null);
     expect([meterSegments(inputLufs), meterSegments(outputLufs)]).toEqual([0, 0]);
+  });
+});
+
+describe("a primeira abertura", () => {
+  it("começa baixa, é medida e vai até o volume do jogador", () => {
+    const seconds = firstOpeningExample(-12, toLufs(50));
+    expect(seconds[0]).toEqual({ original: 87, playing: 38, lowered: true });
+    expect(seconds[19]).toEqual(seconds[0]);
+    expect(seconds[20]?.playing).toBeGreaterThan(38);
+    expect(seconds.at(-1)?.playing).toBe(50);
+  });
+  it("a proteção leve ainda passa do volume do jogador, e a forte fica bem abaixo", () => {
+    expect(firstOpeningExample(-6, toLufs(50))[0]?.playing).toBe(57);
+    expect(firstOpeningExample(-20, toLufs(50))[0]?.playing).toBe(22);
   });
 });

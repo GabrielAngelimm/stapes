@@ -1,17 +1,18 @@
 <!--
   "Seu volume": o mais alto que um jogo pode tocar. O controle e os jogos dividem a mesma escala,
-  e a linha amarela passa por todos: o que fica depois dela é o que o Stapes tira.
-  Dá para escolher ouvindo uma cena ou a partir de um jogo que já está bom.
+  e a linha amarela passa por todos: o que fica depois dela é o que o Stapes tira. Enquanto o
+  jogador arrasta, a cena e os jogos acompanham.
 -->
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
   import Icon from "../../lib/components/Icon.svelte";
+  import LevelBar from "../../lib/components/LevelBar.svelte";
   import Slider from "../../lib/components/Slider.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
+  import { NEVER_LOWERED, describeLevel } from "../../lib/format";
   import {
     LEVEL_MAX,
     YOUR_VOLUME,
-    canBeYourVolume,
     clampTo,
     gainFor,
     gameVolume,
@@ -19,7 +20,7 @@
     toLevel,
     toLufs,
   } from "../../lib/levels";
-  import type { LibraryGame, ToEngine } from "../../lib/protocol";
+  import type { GameKey, LibraryGame, ToEngine } from "../../lib/protocol";
   import { ScenePlayer } from "../../lib/scene.svelte";
 
   interface Props {
@@ -28,8 +29,10 @@
     /** O jogador já escolheu, ou o Stapes ainda usa o padrão? */
     chosen: boolean;
     send: (message: ToEngine) => void;
+    /** Abre o detalhe de um jogo. */
+    onopen: (game: GameKey) => void;
   }
-  let { games, referenceLufs, chosen, send }: Props = $props();
+  let { games, referenceLufs, chosen, send, onopen }: Props = $props();
 
   /** O número enquanto o jogador arrasta; o motor só recebe quando ele solta. */
   let dragging = $state<number | null>(null);
@@ -42,16 +45,23 @@
 
   const choose = (reference: number) => send({ type: "setReference", lufs: reference });
 
+  /** Cada jogo medido, com o volume que ele teria neste ponto do controle. */
   const rows = $derived(
-    measuredGames(games).map((game) => ({
-      ...game,
-      gainDb: game.ignored ? 0 : gainFor(game.loudnessLufs, game.adjustmentDb, lufs),
-    })),
+    measuredGames(games).flatMap((game) => {
+      const gainDb = game.ignored ? 0 : gainFor(game.loudnessLufs, game.adjustmentDb, lufs);
+      const volume = gameVolume({ loudnessLufs: game.loudnessLufs, gainDb });
+      return volume ? [{ game, volume }] : [];
+    }),
   );
+  const summary = $derived.by(() => {
+    const lowered = rows.filter(({ volume }) => volume.lowered).length;
+    const kept = rows.length - lowered;
+    return `${lowered} ${lowered === 1 ? "baixado" : "baixados"}, ${kept} como ${kept === 1 ? "está" : "estão"}`;
+  });
 </script>
 
-<main class="page st-scroll st-rise">
-  <div class="head">
+<main class="st-page st-scroll st-rise">
+  <div class="st-head">
     <h1 class="title">Seu volume</h1>
     <p class="caption muted">Um jogo mais alto que isso é baixado até aqui. Um mais baixo fica como está.</p>
   </div>
@@ -62,6 +72,7 @@
     <div class="row control">
       <div class="picked">
         <output class="big" id="your-volume">{level}</output>
+        <p class="caption muted">{describeLevel(level)}</p>
         {#if !chosen}
           <button class="st-btn st-btn--primary" type="button" onclick={() => choose(lufs)}>Usar {level}</button>
         {/if}
@@ -81,7 +92,7 @@
         />
         <div class="ends caption muted" aria-hidden="true"><span>0</span><span>{LEVEL_MAX}</span></div>
       </div>
-      <div class="buttons">
+      <div class="listen">
         <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(lufs))}>
           {#if scene.playing}<Icon name="stop" />Parar{:else}<Icon name="play" />Ouvir uma cena{/if}
         </button>
@@ -89,31 +100,24 @@
       </div>
     </div>
 
-    {#each rows as game (game.game)}
-      {@const volume = gameVolume(game)}
-      {#if volume}
-        <div class="row game">
-          <div class="who">
-            <Cover game={game.game} title={game.title} art={game.art} />
-            <span class="st-row__name">{game.title}</span>
-          </div>
-          <div class="bar" aria-hidden="true">
-            <i class="cut" style:width={`${volume.original}%`}></i>
-            <i class="out" style:width={`${volume.playing}%`}></i>
-          </div>
-          <VolumeReadout {volume} />
-          {#if volume.original === level}
-            <span class="caption muted same">É o seu volume</span>
-          {:else if canBeYourVolume(game.loudnessLufs)}
-            <button
-              class="st-btn st-btn--quiet st-btn--sm"
-              type="button"
-              aria-label={`Usar o volume de ${game.title}`}
-              onclick={() => choose(game.loudnessLufs)}>Usar este</button
-            >
-          {/if}
-        </div>
+    <div class="row games">
+      <h2 class="heading">Seus jogos</h2>
+      {#if rows.length > 0}
+        <span class="caption muted effect">{summary}</span>
       {/if}
+    </div>
+    {#each rows as { game, volume } (game.game)}
+      <button class="row game" type="button" onclick={() => onopen(game.game)}>
+        <span class="who">
+          <Cover game={game.game} title={game.title} art={game.art} />
+          <span class="names">
+            <span class="st-row__name">{game.title}</span>
+            {#if game.ignored}<span class="st-row__meta">{NEVER_LOWERED}</span>{/if}
+          </span>
+        </span>
+        <LevelBar {volume} />
+        <span class="effect"><VolumeReadout {volume} /></span>
+      </button>
     {:else}
       <p class="none caption muted">Abra um jogo com o Stapes ligado, e ele aparece aqui com o volume dele.</p>
     {/each}
@@ -121,25 +125,8 @@
 </main>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    padding: var(--space-6) calc(var(--page) - var(--scrollbar)) var(--space-6) var(--page);
-    gap: var(--space-6);
-  }
-  .head {
-    display: grid;
-    gap: 2px;
-  }
-  h1,
-  p {
-    margin: 0;
-  }
-
   .board {
-    --columns: minmax(120px, 240px) minmax(0, 1fr) 72px 92px;
+    --columns: minmax(120px, 248px) minmax(0, 1fr) 176px;
     position: relative;
     display: grid;
   }
@@ -147,7 +134,7 @@
   .line {
     display: grid;
     grid-template-columns: var(--columns);
-    column-gap: var(--space-4);
+    column-gap: var(--space-6);
     align-items: center;
   }
   /* A linha do volume do jogador desce da capa do controle até o último jogo. */
@@ -167,12 +154,15 @@
 
   .control {
     align-items: start;
-    padding-bottom: var(--space-6);
+    padding-bottom: var(--space-8);
   }
   .picked {
     display: grid;
     justify-items: start;
-    gap: var(--space-3);
+    gap: var(--space-2);
+  }
+  .picked .st-btn {
+    margin-top: var(--space-2);
   }
   .big {
     font: 620 64px/56px var(--font-display);
@@ -187,15 +177,47 @@
     display: flex;
     justify-content: space-between;
   }
-  .buttons {
-    grid-column: 3 / -1;
+  .listen {
     display: grid;
     gap: var(--space-2);
     padding-top: 12px;
   }
+  .caption {
+    text-wrap: pretty;
+  }
+
+  .games {
+    padding-bottom: var(--space-2);
+  }
+  .effect {
+    grid-column: 3;
+    justify-self: end;
+    white-space: nowrap;
+  }
   .game {
     min-height: 48px;
+    padding: 0;
+    border: 0;
     border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+  }
+  /* O destaque passa das bordas, para o conteúdo continuar alinhado com o controle. */
+  .game {
+    position: relative;
+    isolation: isolate;
+  }
+  .game::before {
+    content: "";
+    position: absolute;
+    inset: 0 -10px;
+    z-index: -1;
+    border-radius: var(--radius-sm);
+  }
+  .game:hover::before {
+    background: var(--surface);
   }
   .who {
     display: flex;
@@ -203,30 +225,9 @@
     gap: 10px;
     min-width: 0;
   }
-  .bar {
-    position: relative;
-    height: 10px;
-    background: var(--meter-off);
-    border-radius: 1px;
-  }
-  .bar i {
-    position: absolute;
-    inset: 0 auto 0 0;
-    border-radius: 1px;
-  }
-  .bar .cut {
-    background: var(--muff);
-  }
-  .bar .out {
-    background: var(--ink);
-  }
-  .game .st-btn,
-  .same {
-    justify-self: end;
-    white-space: nowrap;
-  }
-  .game .st-btn {
-    margin-right: -10px;
+  .names {
+    display: grid;
+    min-width: 0;
   }
   .none {
     padding: var(--space-4) 0;

@@ -1,8 +1,6 @@
 /* Stapes UI kit: componentes da interface. Cores, espaços e tipos vêm de @stapes/design-tokens. */
-@property --out { syntax: "<number>"; inherits: true; initial-value: 0; }
-@property --in { syntax: "<number>"; inherits: true; initial-value: 0; }
 
-html, body { margin: 0; }
+html, body, h1, h2, p, ul, dl, dd { margin: 0; }
 body {
   background: var(--ground);
   color: var(--ink);
@@ -13,6 +11,8 @@ body {
 }
 * { box-sizing: border-box; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button, label, summary { cursor: pointer; }
+button:disabled { cursor: default; }
 
 /* Larguras do Archivo: a marca é larga, a interface é normal */
 .display { font-stretch: 125%; }
@@ -60,6 +60,28 @@ body {
 .st-seg button:hover { color: var(--ink); }
 .st-seg button[aria-pressed="true"] { background: var(--control-on); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.16); }
 .st-seg .num { margin-left: 6px; font: 500 11px var(--font-mono); color: var(--ink-muted); }
+
+/* Escolha por imagem: um cartão por opção, com um radio de verdade dentro */
+.st-choice {
+  position: relative; display: grid; gap: var(--space-3); padding: var(--space-3);
+  border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color .12s, box-shadow .12s;
+}
+.st-choice:hover { --behind: var(--surface-raised); background: var(--surface-raised); }
+.st-choice:has(input:checked) { --behind: var(--surface-raised); background: var(--surface-raised); box-shadow: inset 0 0 0 2px var(--muff-ink); }
+.st-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.st-choice input { position: absolute; opacity: 0; pointer-events: none; }
+
+/* Uma seção da janela principal: a mesma margem, o mesmo título e o mesmo respiro em todas */
+.st-page {
+  display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; min-height: 0;
+  padding: var(--space-6) calc(var(--page) - var(--scrollbar)) var(--space-6) var(--page);
+}
+.st-page > * { width: 100%; max-width: 1040px; }
+.st-head { display: grid; gap: 2px; }
+
+/* Grupo de ajustes: um título e o que ele reúne, no mesmo fundo da barra lateral */
+.st-panel { display: grid; align-content: start; gap: var(--space-4); padding: var(--space-6); border-radius: var(--radius-md); background: var(--surface); --behind: var(--surface); }
 
 /* Campo de busca */
 .st-field {
@@ -122,7 +144,13 @@ body {
 /* O nome do entalhe fica embaixo dele, sem sair do medidor. */
 .st-meter__label { margin-top: 9px; color: var(--ink-muted); }
 .st-meter__label > span { position: relative; left: clamp(44px, calc(var(--ref) * 100%), calc(100% - 44px)); display: inline-block; transform: translateX(-50%); white-space: nowrap; }
-.st-meter__label .num { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* O volume de um jogo numa lista, na mesma escala do medidor */
+.st-bar { position: relative; display: block; height: 8px; border-radius: 1px; background: var(--meter-off); }
+.st-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 1px; }
+.st-bar .cut { background: var(--muff); }
+.st-bar .out { background: var(--ink); }
+.st-bar .mark { top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--muff-ink); }
 
 /* Progresso da medição: um traço por segundo ouvido */
 .st-progress { display: grid; gap: 6px; }
@@ -190,7 +218,7 @@ body {
 .st-flyout__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
 /* O texto do botão sem fundo termina na mesma margem do resto do painel. */
 .st-flyout__foot .st-btn--quiet { margin-right: -10px; }
-.st-now { --behind: var(--surface-raised); margin: var(--space-3); padding: var(--space-4); background: var(--surface-raised); border-radius: var(--radius-md); display: grid; gap: var(--space-4); }
+.st-now { --behind: var(--surface-raised); margin: var(--space-2) var(--space-4) 0; padding: var(--space-4); background: var(--surface-raised); border-radius: var(--radius-md); display: grid; gap: var(--space-4); }
 .st-now__top { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; }
 .st-section { display: flex; align-items: baseline; justify-content: space-between; padding: 0 var(--space-4); margin: var(--space-4) 0 var(--space-1); }
 .st-list { padding: 0 var(--space-1) var(--space-2); display: grid; }

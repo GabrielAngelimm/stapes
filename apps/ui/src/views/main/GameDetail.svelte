@@ -8,17 +8,18 @@
   import Icon from "../../lib/components/Icon.svelte";
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
+  import NeverLower from "../../lib/components/NeverLower.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import {
+    describeLouder,
     describeSource,
     describeVolume,
     describeWhen,
-    describeWithoutStapes,
     formatLevel,
     formatTechnical,
   } from "../../lib/format";
   import { gameImage } from "../../lib/image.svelte";
-  import { canBeYourVolume, gainFor, gameVolume, isAdjusted, toLevel } from "../../lib/levels";
+  import { gainFor, gameVolume, isAdjusted, toLevel } from "../../lib/levels";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
   interface Props {
@@ -54,7 +55,7 @@
   const waitsForMeasure = $derived(loudness !== null && game.loudnessLufs === null);
 
   const explanation = $derived.by(() => {
-    if (game.ignored) return "O Stapes não mexe no volume deste jogo.";
+    if (game.ignored) return "O Stapes nunca baixa este jogo. Ele toca no volume que você deixou nele.";
     if (waitsForMeasure) return "O Stapes mede este jogo de novo na próxima vez que ele abrir.";
     if (measuring)
       return "O jogo começa mais baixo enquanto o Stapes ouve o som dele. Telas de carregamento e silêncio não contam.";
@@ -62,7 +63,7 @@
       return "Na próxima vez que abrir, o jogo começa mais baixo enquanto o Stapes mede o volume dele. Depois vai para o seu volume, ou fica como é, se for mais baixo.";
     const reason = describeVolume({ loudnessLufs: loudness, gainDb: gain, adjustmentDb: adjustment }, referenceLufs);
     if (adjusted) return `${reason}. Sem ele, o jogo tocaria em ${automatic}.`;
-    if (volume?.lowered) return `${reason}. Sem o Stapes, este jogo soaria ${describeWithoutStapes(gain)}.`;
+    if (volume?.lowered) return `${reason}. Sem o Stapes, este jogo soaria ${describeLouder(-gain)}.`;
     if (isYourVolume) return `${reason}. O Stapes não precisa mexer nele.`;
     return `${reason} que o seu volume. O Stapes nunca aumenta um jogo, então ele fica como está.`;
   });
@@ -76,20 +77,12 @@
 
   const actions = $derived.by((): Action[] => {
     const key = game.game;
-    if (game.ignored) {
-      const run = () => send({ type: "unignore", game: key });
-      return [{ name: "Voltar a cuidar deste jogo", effect: "Vale a partir da próxima vez que ele abrir.", run }];
-    }
+    if (game.ignored) return [];
     const list: Action[] = [];
     if (adjusted) {
       const run = () => send({ type: "setAdjustment", game: key, db: 0 });
       list.push({ name: "Tirar o seu ajuste", effect: `O jogo volta para ${automatic}.`, run });
-    } else if (loudness !== null && !isYourVolume && canBeYourVolume(loudness)) {
-      const effect = `Ele fica em ${formatLevel(loudness)}, e só os mais altos que isso são baixados.`;
-      list.push({ name: "Usar como meu volume", effect, run: () => send({ type: "setReference", lufs: loudness }) });
     }
-    const leave = loudness === null ? "O Stapes não mexe neste jogo, nem na primeira vez." : "O Stapes não mexe mais neste jogo.";
-    list.push({ name: "Deixar como está", effect: leave, run: () => send({ type: "ignore", game: key }) });
     if (game.loudnessLufs !== null && game.source.kind !== "community") {
       const effect = "Para quando você muda o volume dentro do jogo.";
       list.push({ name: "Medir de novo", effect, run: () => send({ type: "remeasure", game: key }) });
@@ -121,33 +114,46 @@
       {#if volume}<VolumeReadout {volume} large />{/if}
       {#if measuring}
         <MeasureProgress {...measuring} />
-      {:else if loudness !== null && !game.ignored}
+      {:else if loudness !== null}
         <LevelMeter inputLufs={loudness} outputLufs={loudness + gain} {referenceLufs} labelled />
       {/if}
       <p class="explain caption">{explanation}</p>
     </div>
 
-    {#if loudness !== null && !game.ignored && !measuring}
-      <div class="own">
-        <span class="caption">Volume deste jogo</span>
-        <GameVolumeStep
-          title={game.title}
+    <div class="own">
+      {#if loudness !== null && !game.ignored && !measuring}
+        <div class="step">
+          <span>Volume deste jogo</span>
+          <GameVolumeStep
+            title={game.title}
+            loudnessLufs={loudness}
+            adjustmentDb={adjustment}
+            {referenceLufs}
+            onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+          />
+        </div>
+      {/if}
+      {#key game.game}
+        <NeverLower
           loudnessLufs={loudness}
-          adjustmentDb={adjustment}
           {referenceLufs}
-          onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+          ignored={game.ignored}
+          playing={session !== undefined}
+          onchange={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
         />
+      {/key}
+    </div>
+
+    {#if actions.length > 0}
+      <div class="acts">
+        {#each actions as action (action.name)}
+          <button class="act" type="button" onclick={action.run}>
+            <span>{action.name}</span>
+            <span class="caption muted">{action.effect}</span>
+          </button>
+        {/each}
       </div>
     {/if}
-
-    <div class="acts">
-      {#each actions as action (action.name)}
-        <button class="act" type="button" onclick={action.run}>
-          <span>{action.name}</span>
-          <span class="caption muted">{action.effect}</span>
-        </button>
-      {/each}
-    </div>
 
     {#if loudness !== null}
       <details class="tech caption">
@@ -200,7 +206,6 @@
     min-width: 0;
   }
   .t {
-    margin: 0;
     font: 620 18px/22px var(--font-display);
     font-stretch: 112%;
     letter-spacing: -0.01em;
@@ -241,11 +246,14 @@
     width: 100%;
   }
   .explain {
-    margin: 0;
     color: var(--ink-muted);
     text-wrap: pretty;
   }
   .own {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .step {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -267,7 +275,6 @@
     color: var(--ink);
     font: 550 13px/18px var(--font-sans);
     text-align: left;
-    cursor: pointer;
   }
   .act + .act {
     border-top: 1px solid var(--line);
@@ -290,7 +297,6 @@
     margin-left: -3px;
     color: var(--ink-muted);
     list-style: none;
-    cursor: pointer;
   }
   .tech summary:hover {
     color: var(--ink);
@@ -306,7 +312,7 @@
   dl {
     display: grid;
     gap: 6px;
-    margin: var(--space-2) 0 0;
+    margin-top: var(--space-2);
   }
   dl > div {
     display: flex;
@@ -315,8 +321,5 @@
   }
   dt {
     color: var(--ink-muted);
-  }
-  dd {
-    margin: 0;
   }
 </style>

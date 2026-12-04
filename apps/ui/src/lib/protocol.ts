@@ -1,7 +1,7 @@
 // O contrato com o motor, espelho de `crates/stapes-ipc`.
 // Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION.
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Chave estável de um jogo: `steam:<appid>` ou `exe:<nome>`. */
 export type GameKey = string;
@@ -11,6 +11,8 @@ export type SessionState =
   /** Quanto som de verdade o Stapes já ouviu. Telas de carregamento e silêncio não contam. */
   | { kind: "measuring"; heardSeconds: number; neededSeconds: number }
   | { kind: "adjusting" }
+  /** O jogador pediu para nunca baixar este jogo, e o Stapes não mexe nele. */
+  | { kind: "ignored" }
   | { kind: "paused" };
 
 export type ProfileSource =
@@ -75,7 +77,7 @@ export interface Snapshot {
 export interface LibraryGame {
   game: GameKey;
   title: string;
-  /** O jogador pediu para o Stapes deixar este jogo em paz. */
+  /** O jogador pediu para o Stapes nunca baixar este jogo. */
   ignored: boolean;
   /** O volume conhecido do jogo, medido aqui ou da comunidade. */
   loudnessLufs: number | null;
@@ -121,6 +123,6 @@ export type ToEngine =
   | { type: "setAdjustment"; game: GameKey; db: number }
   | { type: "remeasure"; game: GameKey }
   | { type: "ignore"; game: GameKey }
-  | { type: "unignore"; game: GameKey }
+  | { type: "protect"; game: GameKey }
   | { type: "pause"; minutes: number }
   | { type: "resume" };
