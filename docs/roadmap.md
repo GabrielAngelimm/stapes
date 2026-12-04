@@ -11,11 +11,11 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 ### Etapa 1: jogos de verdade (≈ 6 rodadas, mais 1 a 2 h de jogo)
 
 - [ ] Reiniciar o PC: o motor volta sozinho, o ícone aparece e o primeiro jogo já abre protegido. _2026-12-03: o motor voltou 34 s depois de o Windows ligar, esperou a saída de áudio ficar pronta e o ícone apareceu. Falta ver o primeiro jogo._
-- [ ] Rainbow Six Siege e For Honor: medir de novo, com o progresso aparecendo, e abrir a segunda vez já no volume certo.
+- [ ] Rainbow Six Siege e For Honor: medir de novo, com o progresso aparecendo, e abrir a segunda vez já no volume certo. _2026-12-03: o For Honor abriu a −12 dB em 0,9 ms, e o chat de voz dele em 0,3 ms. O chat se pôs a 100% sozinho, e o jogo fica mudo fora de foco: os dois casos foram corrigidos ([ADR 0011](adr/0011-quem-mexeu-no-volume.md)). Falta ouvi-lo tocar._
 - [ ] Três jogos que nunca abriram com o Stapes. Com eles, o placar da fase 0 vai a 6 de 10.
-- [ ] Um jogo em janela mostra o aviso de abertura; um em tela cheia, não.
+- [ ] Um jogo em janela mostra o aviso de abertura; um em tela cheia, não. _2026-12-03: o Resident Evil 5 em tela cheia não mostrou. Falta um em janela._
 - [ ] Trocar a saída de áudio (fone e caixa) com o jogo aberto.
-- [ ] Mexer no controle do jogo no mixer do Windows, e conferir que o volume volta ao sair.
+- [ ] Mexer no controle do jogo no mixer do Windows e na página de som das Configurações, e conferir que o volume volta ao sair.
 - [ ] CPU e memória com um jogo protegido, durante a medição e com o medidor na tela.
 - [ ] Pergunta 2 da fase 0, observando a saída do escudo num jogo real, sem som de teste.
 
@@ -44,10 +44,11 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 
 ### Etapa 4: robustez (≈ 8 rodadas)
 
-- [ ] Um jogo que muda o próprio volume no mixer ao abrir não pode furar o escudo ([ADR 0010](adr/0010-devolver-o-volume-ao-fechar.md)).
-- [ ] Uma medição que desiste (5 minutos sem som suficiente) tenta de novo e diz isso na tela.
+- [x] Um jogo que muda o próprio volume no mixer ao abrir não pode furar o escudo ([ADR 0011](adr/0011-quem-mexeu-no-volume.md)). _2026-12-03: o For Honor faz isso. No teste mudo, o escudo voltou em 0,24 ms, e o controle do jogador continuou valendo. Falta repetir com o For Honor._
+- [x] Uma medição nunca desiste, e a tela diz quando está esperando o jogo tocar. _2026-12-03._
 - [ ] O medidor para com a janela principal minimizada.
-- [ ] Memória da interface com a janela principal aberta dentro dos 120 MB ([medido: 155,6 MB](architecture/performance-budget.md#medido)).
+- [ ] Memória da interface com a janela principal aberta dentro dos 120 MB ([medido: 155,6 MB parada e até 221 MB com o medidor ao vivo](architecture/performance-budget.md#medido)).
+- [ ] O motor aparece como "Stapes", com o ícone, no mixer do Windows e no Gerenciador de Tarefas. Hoje é "stapes-engine", e só aparece no mixer enquanto ouve um jogo.
 - [ ] O teste mudo de ponta a ponta vira ferramenta do repositório, para rodar antes de cada versão.
 - [ ] Dois dias de uso normal sem nada estranho no log.
 

@@ -1,6 +1,6 @@
 # 0010. Devolver o volume quando o jogo fecha
 
-- Status: Aceito
+- Status: Aceito. O [0011](0011-quem-mexeu-no-volume.md) revisa o que uma mudança de volume significa e o que é um volume no diário
 - Data: 2026-12-02
 - Revisa: [0005](0005-banco-local-e-diario.md)
 

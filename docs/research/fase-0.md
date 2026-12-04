@@ -96,7 +96,7 @@ O R6 não roda da pasta da Steam: o executável é copiado para `%LOCALAPPDATA%\
 | 03:01:39,995 | Sessão de `RainbowSix.exe`, rodando de `multiexe`, reconhecida pelo nome; escudo cego (−12 dB) aplicado em 0,39 ms |
 | 03:02:13 | Medido em −50,5 LUFS |
 
-A leitura de −50,5 LUFS não é o jogo: os 20 s medidos caíram na tela de carregamento, quase em silêncio. Com essa leitura o Stapes deixou o jogo no volume original e salvou um perfil errado, que nas próximas aberturas tiraria o escudo. A medição passou a contar só os momentos em que o jogo soa acima de −45 LUFS, e desiste depois de 15 janelas sem som suficiente. O perfil errado foi apagado.
+A leitura de −50,5 LUFS não é o jogo: os 20 s medidos caíram na tela de carregamento, quase em silêncio. Com essa leitura o Stapes deixou o jogo no volume original e salvou um perfil errado, que nas próximas aberturas tiraria o escudo. A medição passou a contar só os momentos em que o jogo soa acima de −45 LUFS, e desistia depois de 15 janelas sem som suficiente (desde 2026-12-03, [ela não desiste mais](../adr/0011-quem-mexeu-no-volume.md)). O perfil errado foi apagado.
 
 O aviso de abertura não apareceu: o R6 abriu em tela cheia, e é isso que se espera. O motor ainda não registrava o motivo; agora registra.
 

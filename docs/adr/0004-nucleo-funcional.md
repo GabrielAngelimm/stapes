@@ -1,6 +1,6 @@
 # 0004. Núcleo funcional, casca imperativa
 
-- Status: Aceito
+- Status: Aceito. O [0011](0011-quem-mexeu-no-volume.md) troca a lista de efeitos pelo ganho a aplicar
 - Data: 2026-11-29
 
 ## Contexto
