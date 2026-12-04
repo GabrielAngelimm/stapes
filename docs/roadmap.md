@@ -22,7 +22,9 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 ### Etapa 2: refinamento visual (≈ 10 rodadas)
 
 - [ ] A lista de ajustes de quem usa, que vem primeiro.
-- [x] Volume em um número de 0 a 100, em vez de LUFS e dB, e uma regra só no lugar dos dois modos ([ADR 0012](adr/0012-uma-regra-e-um-numero.md)). _2026-12-03: pedido de quem usa, que não entendia a referência nem os números negativos. Falta o OK dele._
+- [x] Volume em um número de 0 a 100, em vez de LUFS e dB, e uma regra só no lugar dos dois modos ([ADR 0012](adr/0012-uma-regra-e-um-numero.md)). _2026-12-03: pedido de quem usa, que não entendia a referência nem os números negativos. Aprovado por ele._
+- [x] "Nunca baixar este jogo", com confirmação, no lugar de "Usar como meu volume" e "Deixar como está". _2026-12-04: pedido de quem usa. Falta ele usar com um jogo de verdade._
+- [x] Leve, Médio e Forte explicados com um exemplo desenhado, e espaçamentos, colunas e cartões iguais em todas as telas. _2026-12-04: conferido nos dois temas e em três tamanhos de janela. Falta o OK de quem usa._
 - [x] Capas dos jogos também no painel e no aviso, como na biblioteca. _2026-12-03: as da Steam deste PC, conferidas no app; o detalhe do jogo ganhou a arte larga._
 - [x] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor. _2026-12-03._
 - [x] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão. _2026-12-03: virou "Começa baixo até ser medido"._
@@ -110,7 +112,7 @@ Decisões de produto, 2026-12-01:
 | --- | --- | --- | --- |
 | 3.1 | Janela principal: criada sob demanda, barra de título própria, navegação, tema | 4 | Feito |
 | 3.2 | Biblioteca: jogos da Steam pelo IPC, estados, filtros, busca, capas da biblioteca Steam | 5 | Feito |
-| 3.3 | Detalhe do jogo: volume só dele, usar como meu volume, deixar como está, medir de novo | 3 | Feito |
+| 3.3 | Detalhe do jogo: volume só dele, nunca baixar (com confirmação), medir de novo | 3 | Feito |
 | 3.4 | "Seu volume" e Ajustes: proteção na primeira vez, aviso, iniciar com o Windows, tema, atalhos globais | 7 | Feito, menos os atalhos globais |
 | 3.5 | Primeira execução: os quatro passos e o destaque do ícone na bandeja | 3 | |
 | 3.6 | A cena para escolher "Seu volume", entrando do silêncio e seguindo o controle | 5 | Feito, falta alguém ouvir |

@@ -1,7 +1,7 @@
 # 0012. Uma regra e um número de 0 a 100
 
 - Status: Aceito
-- Data: 2026-12-03
+- Data: 2026-12-03, revisto em 2026-12-04: as exceções viraram uma só, "Nunca baixar este jogo"
 
 ## Contexto
 
@@ -31,13 +31,23 @@ número = 100 × 2^((LUFS + 10) / 10)
 
 A conversão fica só na interface (`apps/ui/src/lib/levels.ts`). O motor, o banco e o contrato continuam em LUFS e dB, as unidades em que o cálculo é exato. "Detalhes técnicos", no detalhe do jogo, ainda as mostra.
 
-**O jogador escolhe o volume dele ouvindo, ou a partir de um jogo.** A seção "Seu volume" toca uma cena, que só começa quando ele clica e entra do silêncio. Também lista os jogos medidos na mesma escala, com "Usar este". Até ele escolher, a biblioteca o convida.
+**O jogador escolhe o volume dele ouvindo.** A seção "Seu volume" toca uma cena, que só começa quando ele clica e entra do silêncio. Também mostra os jogos medidos na mesma escala, e o que acontece com cada um enquanto ele move o controle. Até ele escolher, a biblioteca o convida.
 
-**Um jogo pode sair da regra.** "Volume deste jogo" muda só aquele jogo, até o volume original dele. "Deixar como está" faz o Stapes não mexer mais nele, nem na primeira abertura.
+**O Stapes protege todos os jogos, e o jogador pode tirar um.** Quem joga um competitivo pode querer ouvi-lo acima do próprio volume. "Nunca baixar este jogo", no painel da bandeja e no detalhe, faz isso:
+
+- Pede confirmação, porque tira a proteção, e diz o que muda: para que número o jogo vai, quanto isso é mais alto que o volume do jogador, e que o Stapes não o segura se um dia ele abrir alto demais.
+- Com o jogo aberto, o volume sobe em 3 s até o que o jogador deixou no mixer, sem degrau. O jogo continua no painel, como "Nunca é baixado", até fechar.
+- Da próxima abertura em diante o Stapes não toca no jogo nem o acompanha, nem na primeira vez.
+- "Voltar a proteger" não pede confirmação, porque é o lado seguro, e vale na hora. Um jogo ainda sem medição volta para trás do escudo e é medido.
+- Um jogo que já é mais baixo que o volume do jogador não mostra o botão: o Stapes não mexe nele de qualquer forma.
+
+"Volume deste jogo" continua existindo para o meio-termo: muda só aquele jogo, até o volume original dele, e mantém a proteção.
+
+**A proteção na primeira vez se explica com um exemplo.** Leve, Médio e Forte (−6, −12 e −20 dB) mostram, segundo a segundo, um jogo de 87 abrindo com cada uma: 57, 38 e 22 nos 20 s em que é medido, e depois o volume do jogador.
 
 ## O que o Stapes não sabe
 
-O Stapes ouve só o som final do jogo. Um Rainbow Six que o jogador ajustou nas opções do jogo e um que já vem nesse volume soam iguais para ele. Por isso não dá para adivinhar que 59 é de propósito: o jogador precisa dizer, com "Usar como meu volume" ou "Deixar como está".
+O Stapes ouve só o som final do jogo. Um Rainbow Six que o jogador ajustou nas opções do jogo e um que já vem nesse volume soam iguais para ele. Por isso não dá para adivinhar que 59 é de propósito: o jogador precisa dizer, com "Nunca baixar este jogo".
 
 Ele também mede só na primeira abertura, para não pesar durante a partida. Depois de mudar o volume dentro do jogo, é preciso pedir "Medir de novo".
 
@@ -47,12 +57,15 @@ Ele também mede só na primeira abertura, para não pesar durante a partida. De
 - **Ignorar diferenças de até 1 dB.** Ninguém ouve essa diferença, e a regra deixaria de bater com os números na tela.
 - **Porcentagem.** Parece o volume do Windows, que é outra coisa: 50% lá não é 50 aqui.
 - **Guardar o volume de cada jogo como um número fixo.** Ao trocar de fone e mudar "Seu volume", os jogos ajustados ficariam para trás. O ajuste continua relativo, e o número mostrado acompanha.
+- **Usar um jogo como "Seu volume".** Um botão por jogo, ao lado do controle que já faz isso. Quem usa não viu utilidade: um jogo competitivo alto é uma exceção, e não o volume que ele quer para todos.
+- **Sugerir a exceção pelas horas de jogo da Steam.** Horas não dizem se o jogador quer aquele volume, e a sugestão seria mais uma coisa para entender.
+- **Esquecer na hora um jogo aberto que o jogador pediu para nunca baixar.** Ele sumiria do painel logo depois do clique, sem o botão para voltar atrás.
 - **Um tom ou ruído como som de teste.** Ninguém joga ouvindo ruído rosa. A cena tem passos, música, chuva e uma explosão ao longe, toda gerada por `tools/scene/scene.py`, então não há nada para licenciar.
 
 ## Consequências
 
-- O contrato vai para a versão 4: saem os modos e entra `referenceChosen`.
+- O contrato vai para a versão 5: saem os modos, entra `referenceChosen`, um jogo aberto pode estar `ignored`, e `protect` desfaz `ignore`.
 - A referência guardada é apagada na atualização, porque queria dizer outra coisa. Vale 50 até o jogador escolher.
 - Um jogo um pouco acima do volume do jogador, que o "Contra susto" deixava passar, agora é baixado.
 - Os limites de "Seu volume" são 20 e 90, e o ajuste de um jogo vai de −24 a +24 dB, para alcançar o volume original de qualquer um.
-- Fica em aberto usar as horas de jogo que a Steam guarda neste PC para sugerir "Deixar como está" em um jogo que o jogador já jogava antes do Stapes.
+- Com só um jogo fora da regra aberto, o ícone da bandeja fica em espera: o Stapes não está protegendo nada.
