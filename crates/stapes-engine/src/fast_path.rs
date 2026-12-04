@@ -35,6 +35,7 @@ pub(crate) fn on_session(
         return;
     };
     if knowledge.is_ignored(&identity.game) {
+        let _ = events.send(EngineEvent::OpenedIgnored(identity));
         return;
     }
     let ceiling = knowledge.ceiling(audio.volume_id(), &executable, audio.amplitude().ok());

@@ -9,6 +9,9 @@
 //!            (blind shield)  (3 s glide to the computed gain)
 //! ```
 //!
+//! The player can tell Stapes never to turn a game down, and change their mind, at any
+//! point: [`Session::ignore`] and [`Session::protect`] glide between the two.
+//!
 //! Time is passed in as a [`Duration`] on a monotonic clock owned by the
 //! engine, so tests can drive the machine without sleeping.
 
@@ -86,6 +89,7 @@ pub struct Session {
     adjustment: Adjustment,
     policy: GainPolicy,
     timing: Timing,
+    ignored: bool,
 }
 
 impl Session {
@@ -116,6 +120,7 @@ impl Session {
             adjustment,
             policy,
             timing,
+            ignored: false,
         }
     }
 
@@ -149,6 +154,12 @@ impl Session {
         self.loudness
     }
 
+    /// Whether the player wants this game never turned down.
+    #[must_use]
+    pub const fn is_ignored(&self) -> bool {
+        self.ignored
+    }
+
     /// The phase durations this session follows.
     #[must_use]
     pub const fn timing(&self) -> Timing {
@@ -162,11 +173,27 @@ impl Session {
             return;
         }
         self.loudness = Some(loudness);
-        self.phase = Phase::Ramping {
-            from: self.gain,
-            to: self.policy.gain_for(loudness, self.adjustment),
-            since: now,
-        };
+        self.glide_to(self.policy.gain_for(loudness, self.adjustment), now);
+    }
+
+    /// The player wants this game never turned down: it glides back to its own volume, so it
+    /// does not jump up, and no setting moves it until [`protect`](Self::protect).
+    pub fn ignore(&mut self, now: Duration) {
+        self.ignored = true;
+        self.glide_to(Decibels::ZERO, now);
+    }
+
+    /// The player wants this game protected again. It glides to its gain or, if it was never
+    /// measured, goes behind the blind shield at once to be.
+    #[must_use]
+    pub fn protect(&mut self, now: Duration) -> Option<Decibels> {
+        self.ignored = false;
+        if let Some(loudness) = self.loudness {
+            self.glide_to(self.policy.gain_for(loudness, self.adjustment), now);
+            return None;
+        }
+        self.phase = Phase::Measuring;
+        self.move_to(self.policy.blind_shield(), Decibels::ZERO)
     }
 
     /// Advances timed phases. Call it regularly while [`Phase::Ramping`] (the engine uses
@@ -200,9 +227,21 @@ impl Session {
     }
 
     fn reapply(&mut self) -> Option<Decibels> {
+        if self.ignored {
+            return None;
+        }
         let target = self.policy.gain_for(self.loudness?, self.adjustment);
         self.phase = Phase::Holding;
         self.move_to(target, Decibels::ZERO)
+    }
+
+    /// Starts gliding from the current gain. [`tick`](Self::tick) does the moving.
+    fn glide_to(&mut self, to: Decibels, now: Duration) {
+        self.phase = Phase::Ramping {
+            from: self.gain,
+            to,
+            since: now,
+        };
     }
 
     /// Moves the gain, unless it would move by less than `min_change` or not at all.
@@ -227,6 +266,7 @@ fn ramp_progress(elapsed: Duration, length: Duration) -> f32 {
 mod tests {
     use super::*;
     use crate::game::SteamAppId;
+    use crate::policy::Reference;
 
     const ARC_RAIDERS: Lufs = Lufs::new(-12.4);
 
@@ -303,6 +343,45 @@ mod tests {
         let mut session = start(None);
         let tuned = session.set_adjustment(Adjustment::new(Decibels::new(-1.5)));
         assert_eq!(tuned, None);
+        assert_eq!(session.phase(), Phase::Measuring);
+    }
+
+    #[test]
+    fn an_ignored_game_glides_back_to_its_own_volume_and_stays_there() {
+        let mut session = start(Some(ARC_RAIDERS));
+        session.ignore(secs(10.0));
+        assert!(session.is_ignored());
+        assert!(close(session.tick(secs(11.5)), -3.8));
+        assert!(close(session.tick(secs(13.0)), 0.0));
+        assert_eq!(session.phase(), Phase::Holding);
+
+        let quieter = GainPolicy::new(Reference::new(Lufs::new(-30.0)));
+        assert_eq!(session.set_policy(quieter), None);
+        let tuned = session.set_adjustment(Adjustment::new(Decibels::new(-3.0)));
+        assert_eq!(tuned, None);
+    }
+
+    #[test]
+    fn a_game_protected_again_glides_to_its_gain_by_the_settings_of_now() {
+        let mut session = start(Some(ARC_RAIDERS));
+        session.ignore(secs(0.0));
+        let _ = session.tick(secs(3.0));
+        let _ = session.set_policy(GainPolicy::new(Reference::new(Lufs::new(-22.4))));
+
+        assert_eq!(session.protect(secs(10.0)), None);
+        assert!(!session.is_ignored());
+        assert!(close(session.tick(secs(13.0)), -10.0));
+    }
+
+    #[test]
+    fn a_game_ignored_before_its_measurement_is_measured_once_protected() {
+        let mut session = start(None);
+        session.ignore(secs(5.0));
+        session.on_measured(ARC_RAIDERS, secs(6.0));
+        assert_eq!(session.loudness(), None);
+        assert!(close(session.tick(secs(8.0)), 0.0));
+
+        assert!(close(session.protect(secs(20.0)), -12.0));
         assert_eq!(session.phase(), Phase::Measuring);
     }
 

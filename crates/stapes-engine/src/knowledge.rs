@@ -94,7 +94,7 @@ impl Knowledge {
             })
     }
 
-    /// Whether the player told Stapes to leave this game alone.
+    /// Whether the player told Stapes never to turn this game down.
     pub(crate) fn is_ignored(&self, game: &GameId) -> bool {
         self.ignored.contains(game)
     }
@@ -204,7 +204,7 @@ impl Knowledge {
         }
     }
 
-    /// Marks or unmarks a game as one Stapes leaves alone.
+    /// Marks or unmarks a game as one Stapes never turns down.
     pub(crate) fn set_ignored(&mut self, game: &GameId, ignored: bool) {
         if ignored {
             self.ignored.insert(game.clone());

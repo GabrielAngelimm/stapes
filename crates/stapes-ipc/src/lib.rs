@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a message changes in a way an older peer cannot read.
-pub const PROTOCOL_VERSION: u16 = 4;
+pub const PROTOCOL_VERSION: u16 = 5;
 
 /// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
 ///
@@ -114,14 +114,14 @@ pub enum ToEngine {
         /// The game to measure.
         game: GameKey,
     },
-    /// Never touch this game's volume.
+    /// "Nunca baixar este jogo": leave it at its own volume, now and whenever it opens.
     Ignore {
         /// The game to ignore.
         game: GameKey,
     },
-    /// Manage this game's volume again.
-    Unignore {
-        /// The game to manage.
+    /// "Voltar a proteger": manage this game's volume again, starting now if it is open.
+    Protect {
+        /// The game to protect.
         game: GameKey,
     },
     /// Stop protecting for a while.
@@ -211,7 +211,7 @@ pub struct LibraryGame {
     pub game: GameKey,
     /// The game's display name.
     pub title: String,
-    /// The player told Stapes to leave this game alone.
+    /// The player told Stapes never to turn this game down.
     pub ignored: bool,
     /// The game's known loudness, in LUFS, measured or from the community.
     pub loudness_lufs: Option<f32>,
@@ -270,6 +270,8 @@ pub enum SessionState {
     },
     /// Gliding to the computed gain after a measurement.
     Adjusting,
+    /// Leaving the game at its own volume, because the player said never to turn it down.
+    Ignored,
     /// Protection is paused.
     Paused,
 }

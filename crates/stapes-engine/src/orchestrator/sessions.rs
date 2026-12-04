@@ -1,5 +1,6 @@
 //! Games opening, being measured, changing and closing.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use stapes_audio_win::{ChangedBy, VolumeChange};
@@ -7,6 +8,7 @@ use stapes_core::{Adjustment, Decibels, GainPolicy, GameId, Lufs, Session, Sessi
 
 use super::Orchestrator;
 use crate::events::Opened;
+use crate::knowledge::GameIdentity;
 use crate::tracked::Tracked;
 use crate::view;
 
@@ -22,7 +24,7 @@ impl Orchestrator {
         let fresh = opened.fresh;
         let tracked = Tracked::new(opened, self.events.clone());
         self.remember_volume(&tracked);
-        self.remember_seen(&tracked);
+        self.remember_seen(&tracked.identity);
         let id = tracked.session.id();
         // Its voice chat may open later, and it is still the same game.
         let game_just_opened = fresh && self.sessions_of(tracked.session.game()).next().is_none();
@@ -33,6 +35,12 @@ impl Orchestrator {
         if game_just_opened {
             self.show_notice(id);
         }
+    }
+
+    /// A game Stapes leaves alone opened: the library still shows when it was last played.
+    pub(super) fn on_opened_ignored(&mut self, identity: &GameIdentity) {
+        self.remember_seen(identity);
+        self.publish_library();
     }
 
     /// Someone other than Stapes changed a session's volume: the player or the game itself.
@@ -71,7 +79,7 @@ impl Orchestrator {
     /// A game was measured: its sessions glide to their volume, and it opens there from now on.
     pub(super) fn on_measured(&mut self, game: &GameId, loudness: Lufs) {
         if self.measurements.remove(game).is_none() {
-            // It was no longer wanted: the player said it is not a game.
+            // It was no longer wanted: the player said never to turn the game down.
             return;
         }
         tracing::info!(%game, %loudness, "measured");
@@ -133,27 +141,21 @@ impl Orchestrator {
 
     /// Lets go of sessions whose game closed. Returns whether there were any.
     pub(super) fn sweep_closed(&mut self) -> bool {
-        let closed = self.take_sessions(Tracked::is_closed);
+        let (closed, open): (HashMap<_, _>, _) = std::mem::take(&mut self.tracked)
+            .into_iter()
+            .partition(|(_, tracked)| tracked.is_closed());
+        self.tracked = open;
         if closed.is_empty() {
             return false;
         }
-        for tracked in closed {
+        for tracked in closed.into_values() {
             tracing::info!(game = %tracked.identity.title, "game closed audio");
-            self.remember_seen(&tracked);
+            self.remember_seen(&tracked.identity);
             self.let_go(&tracked);
         }
         self.refresh_listening();
         self.publish_library();
         true
-    }
-
-    /// Takes the sessions `wanted` picks out of management.
-    fn take_sessions(&mut self, wanted: impl Fn(&Tracked) -> bool) -> Vec<Tracked> {
-        let (taken, kept) = std::mem::take(&mut self.tracked)
-            .into_iter()
-            .partition(|(_, tracked)| wanted(tracked));
-        self.tracked = kept;
-        taken.into_values().collect()
     }
 
     /// Stops managing a session and puts the player's own volume back in the mixer (ADR 0010).
@@ -180,12 +182,9 @@ impl Orchestrator {
         }
     }
 
-    fn remember_seen(&self, tracked: &Tracked) {
-        let game = tracked.session.game();
-        if let Err(error) = self
-            .store
-            .record_seen(game, &tracked.identity.title, view::now_ms())
-        {
+    fn remember_seen(&self, identity: &GameIdentity) {
+        let GameIdentity { game, title } = identity;
+        if let Err(error) = self.store.record_seen(game, title, view::now_ms()) {
             tracing::warn!(%error, "could not record the game as seen");
         }
     }
@@ -205,8 +204,8 @@ impl Orchestrator {
         self.publish_library();
     }
 
-    /// "Deixar como está" and its undo. A game that is playing gets the player's own volume
-    /// back at once; managing it again starts on its next session.
+    /// "Nunca baixar este jogo" and "Voltar a proteger". If it is open, it glides to its new
+    /// volume; from its next opening on, Stapes does not touch an ignored game at all.
     pub(super) fn set_ignored(&mut self, game: &GameId, ignored: bool) {
         if let Err(error) = self.store.set_ignored(game, ignored) {
             tracing::error!(%error, "could not save the ignored game");
@@ -214,13 +213,20 @@ impl Orchestrator {
         if let Ok(mut knowledge) = self.knowledge.lock() {
             knowledge.set_ignored(game, ignored);
         }
-        tracing::info!(%game, ignored, "the player chose whether Stapes manages this game");
-        if ignored {
-            for tracked in self.take_sessions(|tracked| tracked.session.game() == game) {
-                self.let_go(&tracked);
+        tracing::info!(%game, ignored, "the player chose whether this game may be turned down");
+        let now = self.now();
+        self.change_sessions(Some(game), |session| {
+            if ignored {
+                session.ignore(now);
+                return None;
             }
-            self.refresh_listening();
+            session.protect(now)
+        });
+        if !ignored {
+            // Takes over the sessions it opened while it was ignored.
+            self.outputs.rescan();
         }
+        self.refresh_listening();
         self.publish();
         self.publish_library();
     }

@@ -160,11 +160,10 @@ mod tests {
     }
 
     #[test]
-    fn a_game_that_is_the_players_own_volume_stays_as_it_is() {
-        // "Usar como meu volume" on Rainbow Six Siege, which the player tuned in its options.
-        let rainbow_six = Lufs::new(-17.5);
-        let policy = GainPolicy::new(Reference::new(rainbow_six));
-        assert!(close(policy.gain_for(rainbow_six, Adjustment::NONE), 0.0));
+    fn a_game_exactly_at_the_players_volume_stays_as_it_is() {
+        let exact = Lufs::new(-17.5);
+        let policy = GainPolicy::new(Reference::new(exact));
+        assert!(close(policy.gain_for(exact, Adjustment::NONE), 0.0));
         assert!(close(
             policy.gain_for(Lufs::new(-9.0), Adjustment::NONE),
             -8.5

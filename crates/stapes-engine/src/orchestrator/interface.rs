@@ -74,7 +74,7 @@ impl Orchestrator {
                 with_game(&game, |game| self.set_adjustment(game, adjustment));
             }
             ToEngine::Ignore { game } => with_game(&game, |game| self.set_ignored(game, true)),
-            ToEngine::Unignore { game } => with_game(&game, |game| self.set_ignored(game, false)),
+            ToEngine::Protect { game } => with_game(&game, |game| self.set_ignored(game, false)),
             ToEngine::Remeasure { game } => with_game(&game, |game| self.remeasure(game)),
             ToEngine::SetReference { lufs } => {
                 let reference = Reference::new(Lufs::new(lufs));
@@ -231,10 +231,11 @@ impl Orchestrator {
     }
 
     pub(super) fn update_tray(&mut self) {
-        let state = if self.tracked.is_empty() {
-            TrayState::Idle
-        } else {
+        let protecting = |tracked: &Tracked| !tracked.session.is_ignored();
+        let state = if self.tracked.values().any(protecting) {
             TrayState::Protecting
+        } else {
+            TrayState::Idle
         };
         if self.tray_state != Some(state) {
             if let Some(tray) = &self.tray {

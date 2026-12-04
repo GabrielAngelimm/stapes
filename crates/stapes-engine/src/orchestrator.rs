@@ -144,6 +144,7 @@ impl Orchestrator {
                 Ok(EngineEvent::Shutdown | EngineEvent::Tray(TrayEvent::Quit))
                 | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(EngineEvent::Opened(opened)) => self.on_opened(*opened),
+                Ok(EngineEvent::OpenedIgnored(identity)) => self.on_opened_ignored(&identity),
                 Ok(EngineEvent::VolumeChanged { session, change }) => {
                     self.on_volume_changed(session, change);
                 }

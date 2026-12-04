@@ -32,8 +32,8 @@ pub(crate) fn source(
     }
 }
 
-/// The gain Stapes plays a game at, in dB: none at all for a game the player wants left as it
-/// is. A game it never measured has no gain yet: what it gets is the blind shield, only until
+/// The gain Stapes plays a game at, in dB: none at all for one the player said never to turn
+/// down. A game it never measured has no gain yet: what it gets is the blind shield, only until
 /// the measurement is done.
 pub(crate) fn known_gain(game: &GameId, knowledge: &Knowledge) -> Option<f32> {
     let loudness = knowledge.profile(game)?.loudness;
@@ -61,6 +61,7 @@ pub(crate) fn session(
     art: GameArt,
 ) -> SessionView {
     let state = match session.phase() {
+        _ if session.is_ignored() => SessionState::Ignored,
         Phase::Measuring => SessionState::Measuring {
             heard_seconds: whole_seconds(heard),
             needed_seconds: whole_seconds(session.timing().measure_for),
@@ -147,6 +148,21 @@ mod tests {
             }
         );
         assert_eq!(view.source, ProfileSourceView::Unknown);
+    }
+
+    #[test]
+    fn an_ignored_game_says_so_while_it_glides_back_to_its_volume() {
+        let mut ignored = started(Some(Lufs::new(-12.4)));
+        ignored.ignore(Duration::ZERO);
+        let view = session(
+            &ignored,
+            "CS2",
+            Adjustment::NONE,
+            None,
+            Duration::ZERO,
+            GameArt::default(),
+        );
+        assert_eq!(view.state, SessionState::Ignored);
     }
 
     #[test]

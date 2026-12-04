@@ -30,6 +30,8 @@ pub(crate) struct Opened {
 pub(crate) enum EngineEvent {
     /// A recognized game opened an audio session.
     Opened(Box<Opened>),
+    /// A game the player said never to turn down opened a session. Stapes did not touch it.
+    OpenedIgnored(GameIdentity),
     /// Someone other than Stapes changed a session's volume in the mixer.
     VolumeChanged {
         /// The session.
