@@ -1,60 +1,46 @@
 <!--
-  O detalhe de um jogo: quanto o Stapes corta e por quê, o ajuste fino e as ações.
-  Cada texto explica a regra em vez de só mostrar o número.
+  O detalhe de um jogo: em que volume ele toca e por quê, o volume só dele e o que dá para fazer.
+  LUFS e dB ficam em "Detalhes técnicos".
 -->
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
-  import FineTune from "../../lib/components/FineTune.svelte";
-  import GainReadout from "../../lib/components/GainReadout.svelte";
+  import GameVolumeStep from "../../lib/components/GameVolumeStep.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
+  import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import {
-    describeGain,
     describeSource,
+    describeVolume,
     describeWhen,
-    formatAmount,
-    formatLufs,
-    formatLufsValue,
-    formatWholeDb,
+    describeWithoutStapes,
+    formatLevel,
+    formatTechnical,
   } from "../../lib/format";
   import { gameImage } from "../../lib/image.svelte";
-  import { isCut } from "../../lib/levels";
-  import { isBelowReference, isNearReference } from "../../lib/library";
+  import { canBeYourVolume, gainFor, gameVolume, isAdjusted, toLevel } from "../../lib/levels";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
   interface Props {
     game: LibraryGame;
     session: SessionView | undefined;
     referenceLufs: number;
-    /** O ganho da primeira abertura, enquanto o Stapes mede. */
-    blindShieldDb: number;
-    /** Quanto acima da referência o modo atual deixa um jogo tocar (0 em "Nivelar todos"). */
-    marginDb: number;
     send: (message: ToEngine) => void;
     onclose: () => void;
   }
-  let { game, session, referenceLufs, blindShieldDb, marginDb, send, onclose }: Props = $props();
-
-  /** Depois de "Medir de novo", até a próxima sessão: a ação foi feita e o texto diz o que vem. */
-  let remeasureAsked = $state(false);
-  $effect(() => {
-    void game.game;
-    remeasureAsked = false;
-  });
+  let { game, session, referenceLufs, send, onclose }: Props = $props();
 
   const banner = gameImage(() => game.art.banner);
 
   const loudness = $derived(session?.loudnessLufs ?? game.loudnessLufs);
-  const gain = $derived(session?.gainDb ?? game.gainDb);
-  const measuring = $derived(session?.state.kind === "measuring" ? session.state : null);
-  const cut = $derived(isCut(gain));
-  const below = $derived(!session && isBelowReference(game, referenceLufs));
-  const near = $derived(!session && isNearReference(game, referenceLufs));
+  const gain = $derived(session?.gainDb ?? game.gainDb ?? 0);
   const adjustment = $derived(session?.adjustmentDb ?? game.adjustmentDb);
-  /** Só o ajuste fino corta este jogo: sem ele, o Stapes o deixaria como está. */
-  const cutByPlayer = $derived(cut && loudness !== null && loudness <= referenceLufs + marginDb);
-  const fromHere = $derived(game.source.kind === "measured" || game.source.kind === "adjusted");
+  const measuring = $derived(session?.state.kind === "measuring" ? session.state : null);
+  const volume = $derived(gameVolume({ loudnessLufs: loudness, gainDb: gain }));
+  const adjusted = $derived(!game.ignored && isAdjusted(adjustment));
+  /** O volume em que o jogo tocaria sem o ajuste do jogador. */
+  const automatic = $derived(loudness === null ? null : formatLevel(loudness + gainFor(loudness, 0, referenceLufs)));
+  const isYourVolume = $derived(loudness !== null && Math.round(toLevel(loudness)) === Math.round(toLevel(referenceLufs)));
 
   const when = $derived(
     session
@@ -64,37 +50,52 @@
         : `Aberto ${describeWhen(game.lastSeenMs, Date.now())}`,
   );
 
-  /** Um jogo ainda sem volume conhecido vai abrir atrás do escudo. */
-  const shownGain = $derived(game.ignored ? null : (gain ?? blindShieldDb));
-  const gainNote = $derived(
-    game.ignored
-      ? "sem Stapes"
-      : gain === null
-        ? "na próxima abertura"
-        : describeGain(gain, measuring !== null),
-  );
+  /** O jogador pediu "Medir de novo" com o jogo aberto: o volume de agora vale até ele fechar. */
+  const waitsForMeasure = $derived(loudness !== null && game.loudnessLufs === null);
 
   const explanation = $derived.by(() => {
-    if (game.ignored)
-      return "O Stapes não mexe no volume deste jogo. Ele toca no volume que você deixou no Windows.";
+    if (game.ignored) return "O Stapes não mexe no volume deste jogo.";
+    if (waitsForMeasure) return "O Stapes mede este jogo de novo na próxima vez que ele abrir.";
     if (measuring)
-      return `O jogo fica mais baixo enquanto o Stapes ouve ${measuring.neededSeconds} segundos de som de verdade. Telas de carregamento e silêncio não contam.`;
+      return "O jogo começa mais baixo enquanto o Stapes ouve o som dele. Telas de carregamento e silêncio não contam.";
     if (loudness === null)
-      return `Na próxima vez que abrir, o jogo entra ${formatWholeDb(blindShieldDb)} mais baixo enquanto o Stapes mede o volume dele. Telas de carregamento e silêncio não contam.`;
-    if (below)
-      return "Este jogo já toca abaixo da sua referência. O Stapes nunca aumenta o volume de um jogo, então ele fica do jeito que você deixou.";
-    if (near)
-      return `Este jogo toca um pouco acima da sua referência, mas menos de ${formatWholeDb(marginDb)}. No modo contra susto, ele fica do jeito que você deixou.`;
-    if (cutByPlayer)
-      return `Sem o ajuste fino, o Stapes não cortaria este jogo. O seu ajuste tira ${formatAmount(adjustment)} do volume que você deixou no Windows.`;
-    if (cut && marginDb > 0)
-      return `O jogo abre perto de ${formatLufs(loudness)}, bem acima da sua referência. O Stapes tira o que passa de ${formatWholeDb(marginDb)} acima dela, e nunca sobe acima do volume que você deixou no Windows.`;
-    if (cut)
-      return `O jogo toca perto de ${formatLufs(loudness)}. O Stapes tira o que passa da sua referência, e nunca sobe acima do volume que você deixou no Windows.`;
-    return "Com o seu ajuste fino, o jogo toca no volume que você deixou no Windows.";
+      return "Na próxima vez que abrir, o jogo começa mais baixo enquanto o Stapes mede o volume dele. Depois vai para o seu volume, ou fica como é, se for mais baixo.";
+    const reason = describeVolume({ loudnessLufs: loudness, gainDb: gain, adjustmentDb: adjustment }, referenceLufs);
+    if (adjusted) return `${reason}. Sem ele, o jogo tocaria em ${automatic}.`;
+    if (volume?.lowered) return `${reason}. Sem o Stapes, este jogo soaria ${describeWithoutStapes(gain)}.`;
+    if (isYourVolume) return `${reason}. O Stapes não precisa mexer nele.`;
+    return `${reason} que o seu volume. O Stapes nunca aumenta um jogo, então ele fica como está.`;
   });
 
-  const canTune = $derived(!game.ignored && loudness !== null && !measuring);
+  interface Action {
+    name: string;
+    /** O que acontece, antes de o jogador clicar. */
+    effect: string;
+    run: () => void;
+  }
+
+  const actions = $derived.by((): Action[] => {
+    const key = game.game;
+    if (game.ignored) {
+      const run = () => send({ type: "unignore", game: key });
+      return [{ name: "Voltar a cuidar deste jogo", effect: "Vale a partir da próxima vez que ele abrir.", run }];
+    }
+    const list: Action[] = [];
+    if (adjusted) {
+      const run = () => send({ type: "setAdjustment", game: key, db: 0 });
+      list.push({ name: "Tirar o seu ajuste", effect: `O jogo volta para ${automatic}.`, run });
+    } else if (loudness !== null && !isYourVolume && canBeYourVolume(loudness)) {
+      const effect = `Ele fica em ${formatLevel(loudness)}, e só os mais altos que isso são baixados.`;
+      list.push({ name: "Usar como meu volume", effect, run: () => send({ type: "setReference", lufs: loudness }) });
+    }
+    const leave = loudness === null ? "O Stapes não mexe neste jogo, nem na primeira vez." : "O Stapes não mexe mais neste jogo.";
+    list.push({ name: "Deixar como está", effect: leave, run: () => send({ type: "ignore", game: key }) });
+    if (game.loudnessLufs !== null && game.source.kind !== "community") {
+      const effect = "Para quando você muda o volume dentro do jogo.";
+      list.push({ name: "Medir de novo", effect, run: () => send({ type: "remeasure", game: key }) });
+    }
+    return list;
+  });
 </script>
 
 <aside class="detail st-scroll st-slide" aria-label={game.title}>
@@ -116,67 +117,48 @@
       </div>
     </div>
 
-    <div class="d-gain">
-      <GainReadout gainDb={shownGain} note={gainNote} />
+    <div class="d-volume">
+      {#if volume}<VolumeReadout {volume} large />{/if}
       {#if measuring}
         <MeasureProgress {...measuring} />
       {:else if loudness !== null && !game.ignored}
-        <LevelMeter inputLufs={loudness} outputLufs={loudness + (gain ?? 0)} {referenceLufs} showScale />
+        <LevelMeter inputLufs={loudness} outputLufs={loudness + gain} {referenceLufs} labelled />
       {/if}
       <p class="explain caption">{explanation}</p>
     </div>
 
-    {#if loudness !== null}
-      <dl class="facts caption">
-        <div class="fact">
-          <dt>Volume do jogo</dt>
-          <dd class="readout-sm">{formatLufsValue(loudness)} LUFS</dd>
-        </div>
-        <div class="fact">
-          <dt>Origem</dt>
-          <dd>{describeSource(session?.source ?? game.source)}</dd>
-        </div>
-        {#if canTune}
-          <div class="fact tune">
-            <dt>Ajuste fino</dt>
-            <dd>
-              <FineTune
-                value={adjustment}
-                label={`Ajuste fino de ${game.title}`}
-                canRaise={cut}
-                onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-              />
-            </dd>
-          </div>
-        {/if}
-      </dl>
+    {#if loudness !== null && !game.ignored && !measuring}
+      <div class="own">
+        <span class="caption">Volume deste jogo</span>
+        <GameVolumeStep
+          title={game.title}
+          loudnessLufs={loudness}
+          adjustmentDb={adjustment}
+          {referenceLufs}
+          onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+        />
+      </div>
     {/if}
 
     <div class="acts">
-      {#if game.ignored}
-        <button class="st-btn st-btn--sm" type="button" onclick={() => send({ type: "unignore", game: game.game })}>
-          Proteger este jogo
+      {#each actions as action (action.name)}
+        <button class="act" type="button" onclick={action.run}>
+          <span>{action.name}</span>
+          <span class="caption muted">{action.effect}</span>
         </button>
-      {:else}
-        {#if remeasureAsked}
-          <span class="caption muted asked">Mede de novo na próxima vez que o jogo abrir.</span>
-        {:else if fromHere && loudness !== null}
-          <button
-            class="st-btn st-btn--sm"
-            type="button"
-            onclick={() => {
-              remeasureAsked = true;
-              send({ type: "remeasure", game: game.game });
-            }}
-          >
-            <Icon name="refresh" />Medir de novo
-          </button>
-        {/if}
-        <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={() => send({ type: "ignore", game: game.game })}>
-          Não é um jogo
-        </button>
-      {/if}
+      {/each}
     </div>
+
+    {#if loudness !== null}
+      <details class="tech caption">
+        <summary><Icon name="chevron" />Detalhes técnicos</summary>
+        <dl>
+          <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
+          <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
+          <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
+        </dl>
+      </details>
+    {/if}
   </div>
 </aside>
 
@@ -250,51 +232,91 @@
   .close.over-art:hover {
     background: rgb(15 17 19 / 92%);
   }
-  .d-gain {
+  .d-volume {
     display: grid;
+    justify-items: start;
     gap: 14px;
+  }
+  .d-volume > :global(div) {
+    width: 100%;
   }
   .explain {
     margin: 0;
     color: var(--ink-muted);
     text-wrap: pretty;
   }
-  .facts {
-    display: grid;
-    margin: 0;
-  }
-  .fact {
+  .own {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    min-height: 34px;
+  }
+
+  /* As linhas vão até a borda do detalhe, para o destaque não apertar o texto. */
+  .acts {
+    display: grid;
+    margin: 0 -20px;
+    border-block: 1px solid var(--line);
+  }
+  .act {
+    display: grid;
+    gap: 2px;
+    padding: 10px 20px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: 550 13px/18px var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+  }
+  .act + .act {
     border-top: 1px solid var(--line);
   }
-  .fact:last-child {
-    border-bottom: 1px solid var(--line);
+  .act:hover {
+    background: var(--surface-raised);
   }
-  .tune {
-    min-height: 44px;
+  .act:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .act .caption {
+    font-weight: 400;
+  }
+
+  .tech summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: -3px;
+    color: var(--ink-muted);
+    list-style: none;
+    cursor: pointer;
+  }
+  .tech summary:hover {
+    color: var(--ink);
+  }
+  .tech summary :global(svg) {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.12s;
+  }
+  .tech[open] summary :global(svg) {
+    transform: rotate(90deg);
+  }
+  dl {
+    display: grid;
+    gap: 6px;
+    margin: var(--space-2) 0 0;
+  }
+  dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
   }
   dt {
     color: var(--ink-muted);
   }
   dd {
     margin: 0;
-  }
-  .acts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: auto;
-  }
-  /* Sozinho, o texto do botão sem fundo começa na mesma margem do resto. */
-  .acts > .st-btn--quiet:first-child {
-    margin-left: -10px;
-  }
-  .asked {
-    flex: 1 1 100%;
   }
 </style>

@@ -1,22 +1,22 @@
 <!--
   O painel da bandeja: a tela que o jogador mais vê.
-  Ordem fixa: cabeçalho com estado, "Agora", "Recentes", rodapé com a referência.
+  Ordem fixa: cabeçalho com estado, "Agora", "Recentes", rodapé com o volume do jogador.
 -->
 <script lang="ts">
   import { invoke, isTauri } from "@tauri-apps/api/core";
 
-  import FineTune from "../lib/components/FineTune.svelte";
   import GameRow from "../lib/components/GameRow.svelte";
+  import GameVolumeStep from "../lib/components/GameVolumeStep.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import Cover from "../lib/components/Cover.svelte";
-  import GainReadout from "../lib/components/GainReadout.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
   import MeasureProgress from "../lib/components/MeasureProgress.svelte";
   import Mark from "../lib/components/Mark.svelte";
   import StatusText from "../lib/components/StatusText.svelte";
+  import VolumeReadout from "../lib/components/VolumeReadout.svelte";
   import type { EngineLink } from "../lib/engine";
-  import { describeGain, describeSession, describeState, formatLufs } from "../lib/format";
-  import { DEFAULT_REFERENCE, isCut, sessionLevels } from "../lib/levels";
+  import { describeSession, describeState, formatLevel } from "../lib/format";
+  import { DEFAULT_REFERENCE, gameVolume, sessionLevels } from "../lib/levels";
   import type { MeterFrame, Snapshot } from "../lib/protocol";
 
   interface Props {
@@ -46,6 +46,7 @@
   });
 
   const now = $derived(snapshot?.sessions[0] ?? null);
+  const volume = $derived(now && gameVolume(now));
   const referenceLufs = $derived(snapshot?.referenceLufs ?? DEFAULT_REFERENCE);
   const status = $derived(now ? describeState(now.state) : { text: "Em espera", tone: "idle" as const });
   const plate = $derived(status.tone === "on" ? "muff" : status.tone === "idle" && snapshot?.pausedUntilMs ? "dim" : "ink");
@@ -71,21 +72,21 @@
         <Cover game={now.game} title={now.title} art={now.art} large />
         <div class="text">
           <div class="heading title-line">{now.title}</div>
-          <div class="caption muted">{describeSession(now)}</div>
-          <GainReadout gainDb={now.gainDb} note={describeGain(now.gainDb, now.state.kind === "measuring")} />
+          <div class="caption muted">{describeSession(now, referenceLufs)}</div>
+          {#if volume}<VolumeReadout {volume} large />{/if}
         </div>
       </div>
-      <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large showScale />
+      <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
       {#if now.state.kind === "measuring"}
         <MeasureProgress {...now.state} />
       {:else if now.loudnessLufs !== null}
-        <!-- O ajuste fino só vale depois que o motor sabe o volume do jogo. -->
         <div class="tune">
-          <span class="caption muted">Ajuste fino</span>
-          <FineTune
-            value={now.adjustmentDb}
-            label={`Ajuste fino de ${now.title}`}
-            canRaise={isCut(now.gainDb)}
+          <span class="caption muted">Volume deste jogo</span>
+          <GameVolumeStep
+            title={now.title}
+            loudnessLufs={now.loudnessLufs}
+            adjustmentDb={now.adjustmentDb}
+            {referenceLufs}
             onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
           />
         </div>
@@ -98,7 +99,7 @@
         <p class="heading">Nenhum jogo da Steam neste PC</p>
         <p class="caption muted">Por enquanto, o Stapes protege os jogos instalados pela Steam.</p>
       {:else}
-        <p class="heading">Nenhum jogo aberto</p>
+        <p class="heading">Nenhum jogo para cuidar agora</p>
         <p class="caption muted">O próximo que abrir já entra protegido.</p>
       {/if}
     </section>
@@ -114,7 +115,7 @@
   {/if}
 
   <footer class="st-flyout__foot">
-    <span class="caption muted">Referência <span class="readout ref">{formatLufs(referenceLufs)}</span></span>
+    <span class="caption muted">Seu volume <span class="readout ref">{formatLevel(referenceLufs)}</span></span>
     <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={openMain}><Icon name="open" />Abrir o Stapes</button>
   </footer>
 </div>
@@ -129,7 +130,7 @@
   .text {
     min-width: 0;
   }
-  .text :global(.st-gain) {
+  .text :global(.st-volume) {
     margin-top: 6px;
   }
   .title-line {

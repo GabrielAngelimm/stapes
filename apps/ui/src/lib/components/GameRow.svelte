@@ -1,13 +1,14 @@
-<!-- Uma linha por jogo: capa, nome, quando foi aberto e o ganho em que o Stapes o toca. -->
+<!-- Uma linha por jogo: capa, nome, quando foi aberto e o volume em que ele toca. -->
 <script lang="ts">
-  import { describeWhen, formatGain, startLine } from "../format";
-  import { isCut } from "../levels";
+  import { describeWhen, startLine } from "../format";
+  import { gameVolume } from "../levels";
   import type { RecentGame } from "../protocol";
   import Cover from "./Cover.svelte";
+  import VolumeReadout from "./VolumeReadout.svelte";
 
   let { game }: { game: RecentGame } = $props();
 
-  const cut = $derived(isCut(game.gainDb));
+  const volume = $derived(gameVolume(game));
   const when = $derived(startLine(describeWhen(game.lastSeenMs, Date.now())));
 </script>
 
@@ -15,9 +16,9 @@
   <Cover game={game.game} title={game.title} art={game.art} />
   <div class="text">
     <div class="st-row__name">{game.title}</div>
-    <div class="st-row__meta">{game.gainDb === null ? `${when}, ainda sem medição` : when}</div>
+    <div class="st-row__meta">{volume ? when : `${when}, ainda sem medição`}</div>
   </div>
-  <div class="st-row__gain" class:gain={cut} class:muted={!cut}>{game.gainDb === null ? "—" : formatGain(game.gainDb)}</div>
+  <VolumeReadout {volume} />
 </div>
 
 <style>

@@ -1,54 +1,78 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  describeGain,
+  describeSession,
   describeSource,
   describeState,
+  describeVolume,
   describeWhen,
-  formatAdjustment,
-  formatAmount,
-  formatGain,
-  formatGainValue,
-  formatLufs,
+  describeWithoutStapes,
+  formatLevel,
+  formatTechnical,
 } from "./format";
+import type { SessionView } from "./protocol";
 
-describe("formatGain", () => {
-  it("usa o sinal tipográfico de menos e vírgula decimal", () => {
-    expect(formatGain(-8.6)).toBe("−8,6\u00a0dB");
+const NBSP = " ";
+
+describe("números", () => {
+  it("mostra o volume como um número inteiro, sem unidade", () => {
+    expect(formatLevel(-20.893)).toBe("47");
   });
-  it("mostra o sinal de mais em ajustes positivos", () => {
-    expect(formatGain(0.5)).toBe("+0,5\u00a0dB");
-  });
-  it("trata ganhos que arredondam para zero como zero, sem sinal", () => {
-    expect(formatGain(-0.04)).toBe("0,0\u00a0dB");
-  });
-  it("mostra o ajuste fino sempre com sinal", () => {
-    expect(formatAdjustment(0)).toBe("+0,0\u00a0dB");
-    expect(formatAdjustment(-1.5)).toBe("−1,5\u00a0dB");
-  });
-  it("escreve um corte sem sinal no meio de uma frase", () => {
-    expect(formatAmount(-1.5)).toBe("1,5\u00a0dB");
-  });
-  it("tem uma versão só com o número para o mostrador", () => {
-    expect(formatGainValue(-12)).toBe("−12,0");
+  it("escreve os valores técnicos com vírgula, menos tipográfico e unidade", () => {
+    expect(formatTechnical(-8.6, "dB")).toBe(`−8,6${NBSP}dB`);
+    expect(formatTechnical(-17.5, "LUFS")).toBe(`−17,5${NBSP}LUFS`);
+    expect(formatTechnical(-0.04, "dB")).toBe(`0,0${NBSP}dB`);
   });
 });
 
-describe("formatLufs", () => {
-  it("arredonda e usa o menos tipográfico", () => {
-    expect(formatLufs(-21.2)).toBe("−21\u00a0LUFS");
+describe("describeVolume", () => {
+  const game = (loudnessLufs: number, gainDb: number, adjustmentDb = 0) => ({ loudnessLufs, gainDb, adjustmentDb });
+
+  it("separa o baixado do que já é mais baixo", () => {
+    expect(describeVolume(game(-12, -8), -20)).toBe("No seu volume");
+    expect(describeVolume(game(-32, 0), -20)).toBe("Já é mais baixo");
+  });
+  it("um jogo igual ao volume do jogador está no volume dele", () => {
+    expect(describeVolume(game(-17.5, 0), -17.5)).toBe("No seu volume");
+  });
+  it("diz quando o jogador mudou o volume só daquele jogo", () => {
+    expect(describeVolume(game(-12, -10, -2), -20)).toBe("Com o seu ajuste");
+  });
+});
+
+describe("describeWithoutStapes", () => {
+  it("diz em vezes quanto o jogo soaria mais alto", () => {
+    expect(describeWithoutStapes(-3.4)).toBe("um pouco mais alto");
+    expect(describeWithoutStapes(-6)).toBe("uma vez e meia mais alto");
+    expect(describeWithoutStapes(-8.9)).toBe("cerca de duas vezes mais alto");
+    expect(describeWithoutStapes(-13)).toBe("duas vezes e meia mais alto");
+    expect(describeWithoutStapes(-16)).toBe("cerca de três vezes mais alto");
+    expect(describeWithoutStapes(-25)).toBe("mais de três vezes mais alto");
   });
 });
 
 describe("textos de estado", () => {
-  it("descreve a origem do perfil", () => {
-    expect(describeSource({ kind: "community", measurements: 2418 })).toBe("Perfil da comunidade, 2.418 medições");
-    expect(describeSource({ kind: "measured" })).toBe("Medido neste PC");
+  const session: SessionView = {
+    id: 1,
+    game: "steam:1",
+    title: "Jogo",
+    state: { kind: "protecting" },
+    gainDb: -8,
+    adjustmentDb: 0,
+    loudnessLufs: -12,
+    source: { kind: "measured" },
+    art: { cover: null, banner: null },
+  };
+
+  it("diz o que o Stapes fez com o jogo aberto", () => {
+    expect(describeSession(session, -20)).toBe("No seu volume");
+    expect(describeSession({ ...session, state: { kind: "adjusting" } }, -20)).toBe("Acabou de ser medido");
+    const measuring = { kind: "measuring", heardSeconds: 3, neededSeconds: 20 } as const;
+    expect(describeSession({ ...session, loudnessLufs: null, state: measuring }, -20)).toBe("Começa baixo até ser medido");
   });
-  it("diz o que o ganho do jogo é", () => {
-    expect(describeGain(-12, true)).toBe("enquanto mede");
-    expect(describeGain(-8.6, false)).toBe("cortados do jogo");
-    expect(describeGain(0, false)).toBe("sem corte");
+  it("descreve a origem do volume", () => {
+    expect(describeSource({ kind: "community", measurements: 2418 })).toBe("Comunidade, 2.418 medições");
+    expect(describeSource({ kind: "measured" })).toBe("Medido neste PC");
   });
   it("descreve o estado sem caixa alta", () => {
     expect(describeState({ kind: "measuring", heardSeconds: 14, neededSeconds: 20 })).toEqual({ text: "Medindo", tone: "wait" });

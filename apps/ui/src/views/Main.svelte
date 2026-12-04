@@ -7,12 +7,13 @@
   import StatusText from "../lib/components/StatusText.svelte";
   import TitleBar from "../lib/components/TitleBar.svelte";
   import type { EngineLink } from "../lib/engine";
-  import { describeState, formatLufs } from "../lib/format";
-  import { DEFAULT_BLIND_SHIELD, DEFAULT_REFERENCE } from "../lib/levels";
+  import { describeState, formatLevel } from "../lib/format";
+  import { DEFAULT_REFERENCE } from "../lib/levels";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
   import GameDetail from "./main/GameDetail.svelte";
   import LibraryView from "./main/LibraryView.svelte";
   import SettingsView from "./main/SettingsView.svelte";
+  import VolumeView from "./main/VolumeView.svelte";
 
   let { engine, onready }: { engine: EngineLink; onready?: () => void } = $props();
 
@@ -20,7 +21,7 @@
   let games = $state<LibraryGame[]>([]);
   let meter = $state<MeterFrame | null>(null);
   let selected = $state<GameKey | null>(null);
-  let section = $state<"library" | "settings">("library");
+  let section = $state<"library" | "volume" | "settings">("library");
   let engineVersion = $state<string | null>(null);
 
   $effect(() => {
@@ -68,6 +69,14 @@
         <button
           type="button"
           class="item"
+          aria-current={section === "volume" ? "page" : undefined}
+          onclick={() => (section = "volume")}
+        >
+          <Icon name="headphones" />Seu volume<span class="n">{formatLevel(referenceLufs)}</span>
+        </button>
+        <button
+          type="button"
+          class="item"
           aria-current={section === "settings" ? "page" : undefined}
           onclick={() => (section = "settings")}
         >
@@ -76,36 +85,34 @@
       </div>
       <div class="side-foot">
         <StatusText text={status.text} tone={status.tone} />
-        <div class="pair">
-          <span class="label">Referência</span>
-          <span class="readout-sm">{formatLufs(referenceLufs)}</span>
-        </div>
-        {#if snapshot}
-          <div class="pair">
-            <span class="label">Modo</span>
-            <span class="caption muted">{snapshot.settings.mode === "levelAll" ? "Nivelar todos" : "Contra susto"}</span>
-          </div>
-        {/if}
       </div>
     </nav>
 
     {#if section === "settings" && snapshot}
-      <SettingsView
-        settings={snapshot.settings}
+      <SettingsView settings={snapshot.settings} {engineVersion} send={(message) => engine.send(message)} />
+    {:else if section === "volume" && snapshot}
+      <VolumeView
+        {games}
         referenceLufs={snapshot.referenceLufs}
-        {engineVersion}
+        chosen={snapshot.settings.referenceChosen}
         send={(message) => engine.send(message)}
       />
     {:else}
-      <LibraryView {snapshot} {referenceLufs} {games} {meter} {selected} onselect={(game) => (selected = game)} />
+      <LibraryView
+        {snapshot}
+        {referenceLufs}
+        {games}
+        {meter}
+        {selected}
+        onselect={(game) => (selected = game)}
+        onpickvolume={() => (section = "volume")}
+      />
     {/if}
     {#if section === "library" && selectedGame}
       <GameDetail
         game={selectedGame}
         session={selectedSession}
         {referenceLufs}
-        blindShieldDb={snapshot?.settings.blindShieldDb ?? DEFAULT_BLIND_SHIELD}
-        marginDb={snapshot?.settings.mode === "againstJumpScares" ? snapshot.settings.jumpScareMarginDb : 0}
         send={(message) => engine.send(message)}
         onclose={() => (selected = null)}
       />
@@ -179,15 +186,7 @@
   }
   .side-foot {
     margin-top: auto;
-    display: grid;
-    gap: var(--space-3);
     padding: var(--space-3) 10px var(--space-1);
     border-top: 1px solid var(--line);
-  }
-  .pair {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2);
   }
 </style>

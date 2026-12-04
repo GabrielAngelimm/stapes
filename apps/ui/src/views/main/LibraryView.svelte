@@ -4,14 +4,14 @@
 -->
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
-  import GainReadout from "../../lib/components/GainReadout.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
   import StatusText from "../../lib/components/StatusText.svelte";
-  import { describeGain, describeSession, formatGain, formatLufsValue } from "../../lib/format";
+  import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
+  import { describeSession, formatLevel } from "../../lib/format";
   import { gameImage } from "../../lib/image.svelte";
-  import { isCut, sessionLevels } from "../../lib/levels";
+  import { gameVolume, sessionLevels } from "../../lib/levels";
   import {
     FILTERS,
     countByFilter,
@@ -21,7 +21,7 @@
     sortLibrary,
     type LibraryFilter,
   } from "../../lib/library";
-  import type { GameKey, LibraryGame, MeterFrame, SessionView, Snapshot } from "../../lib/protocol";
+  import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../../lib/protocol";
 
   interface Props {
     snapshot: Snapshot | null;
@@ -30,8 +30,10 @@
     meter: MeterFrame | null;
     selected: GameKey | null;
     onselect: (game: GameKey) => void;
+    /** Vai para a seção em que o jogador escolhe o volume dele. */
+    onpickvolume: () => void;
   }
-  let { snapshot, referenceLufs, games, meter, selected, onselect }: Props = $props();
+  let { snapshot, referenceLufs, games, meter, selected, onselect, onpickvolume }: Props = $props();
 
   let filter = $state<LibraryFilter>("all");
   let query = $state("");
@@ -39,6 +41,7 @@
 
   const sessions = $derived(new Map((snapshot?.sessions ?? []).map((s) => [s.game, s] as const)));
   const now = $derived(snapshot?.sessions[0] ?? null);
+  const nowVolume = $derived(now && gameVolume(now));
   const nowBanner = gameImage(() => now?.art.banner ?? null);
 
   const counts = $derived(countByFilter(games));
@@ -51,8 +54,6 @@
     if (counts.measured === 0) return `${total}, nenhum medido ainda`;
     return `${total}, ${counts.measured} ${counts.measured === 1 ? "medido" : "medidos"}`;
   });
-
-  const gainOf = (game: LibraryGame, session: SessionView | undefined) => session?.gainDb ?? game.gainDb;
 
   /** Setas para cima e para baixo andam pela lista, como em qualquer lista do Windows. */
   function onkeydown(event: KeyboardEvent) {
@@ -88,6 +89,16 @@
     {/if}
   </div>
 
+  {#if snapshot && !snapshot.settings.referenceChosen}
+    <section class="invite">
+      <div>
+        <h2 class="heading">Escolha o seu volume</h2>
+        <p class="caption muted">É o mais alto que um jogo pode tocar. Por enquanto, o Stapes usa {formatLevel(referenceLufs)}.</p>
+      </div>
+      <button class="st-btn st-btn--primary" type="button" onclick={onpickvolume}>Escolher</button>
+    </section>
+  {/if}
+
   {#if now}
     <section class="now" aria-label={`Tocando agora: ${now.title}`}>
       {#if nowBanner.url}
@@ -100,11 +111,11 @@
         <div class="now-top">
           <div class="who">
             <span class="heading name">{now.title}</span>
-            <span class="caption muted">{describeSession(now)}</span>
+            <span class="caption muted">{describeSession(now, referenceLufs)}</span>
           </div>
-          <GainReadout gainDb={now.gainDb} note={describeGain(now.gainDb, now.state.kind === "measuring")} />
+          {#if nowVolume}<VolumeReadout volume={nowVolume} large />{/if}
         </div>
-        <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large showScale />
+        <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
         {#if now.state.kind === "measuring"}
           <MeasureProgress {...now.state} />
         {/if}
@@ -136,13 +147,12 @@
 
     <div class="table">
       <div class="th label" aria-hidden="true">
-        <span>Jogo</span><span class="state">Estado</span><span class="r measured">Volume</span><span class="r">Corte</span>
+        <span>Jogo</span><span class="state">Estado</span><span class="r">Volume</span>
       </div>
       <div class="rows st-scroll" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} {onkeydown}>
         {#each visible as game (game.game)}
           {@const session = sessions.get(game.game)}
           {@const state = describeLibraryState(game, session, referenceLufs)}
-          {@const gain = gainOf(game, session)}
           {@const current = game.game === selected}
           <div
             class="tr"
@@ -165,10 +175,7 @@
                 {state.text}
               {/if}
             </span>
-            <span class="readout-sm r muted measured">{game.loudnessLufs === null ? "—" : formatLufsValue(game.loudnessLufs)}</span>
-            <span class="st-row__gain" class:gain={isCut(gain)} class:muted={!isCut(gain)}>
-              {gain === null ? "—" : formatGain(gain)}
-            </span>
+            <VolumeReadout volume={gameVolume(session ?? game)} />
           </div>
         {:else}
           <p class="none body muted">
@@ -219,6 +226,20 @@
     filter: grayscale(1);
   }
 
+  .invite {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    background: var(--surface-raised);
+    border-radius: var(--radius-md);
+  }
+  .invite h2,
+  .invite p {
+    margin: 0;
+  }
   .now {
     --behind: var(--surface-raised);
     flex: none;
@@ -299,7 +320,7 @@
   .th,
   .tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(112px, 168px) 64px 76px;
+    grid-template-columns: minmax(0, 1fr) minmax(112px, 168px) 80px;
     gap: var(--space-3);
     align-items: center;
     padding: 0 10px;
@@ -347,20 +368,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Com o detalhe aberto, o nome do jogo vale mais que as colunas que o detalhe já explica. */
-  @container page (width < 560px) {
-    .th,
-    .tr {
-      grid-template-columns: minmax(0, 1fr) minmax(96px, 148px) 76px;
-    }
-    .measured {
-      display: none;
-    }
-  }
+  /* Com o detalhe aberto numa janela pequena, o nome do jogo vale mais que o estado dele. */
   @container page (width < 480px) {
     .th,
     .tr {
-      grid-template-columns: minmax(0, 1fr) 76px;
+      grid-template-columns: minmax(0, 1fr) 80px;
     }
     .state {
       display: none;

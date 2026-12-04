@@ -1,17 +1,17 @@
 // A biblioteca da janela principal: ordem, filtros, busca e o estado escrito de cada jogo.
 // Sem nada de tela aqui, para que as regras sejam testáveis.
 
-import { describeState } from "./format";
-import { isCut } from "./levels";
-import type { GameKey, LibraryGame, ProfileSource, SessionView } from "./protocol";
+import { describeState, describeVolume } from "./format";
+import type { GameKey, LibraryGame, SessionView } from "./protocol";
 
+/** "Ignorado" no motor é um jogo que o jogador mandou deixar como está. */
 export type LibraryFilter = "all" | "measured" | "never" | "ignored";
 
 export const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "measured", label: "Medidos" },
   { id: "never", label: "Nunca abertos" },
-  { id: "ignored", label: "Ignorados" },
+  { id: "ignored", label: "Deixados" },
 ];
 
 export function isMeasured(game: LibraryGame): boolean {
@@ -51,7 +51,7 @@ export function matchesSearch(game: LibraryGame, query: string): boolean {
 
 /**
  * O jogo tocando primeiro, depois os já abertos (o mais recente antes), os nunca abertos em
- * ordem alfabética e, no fim, os ignorados.
+ * ordem alfabética e, no fim, os que ficam como o jogador deixou.
  */
 export function sortLibrary(games: LibraryGame[], playing: ReadonlySet<GameKey>): LibraryGame[] {
   const rank = (game: LibraryGame) =>
@@ -65,32 +65,11 @@ export function sortLibrary(games: LibraryGame[], playing: ReadonlySet<GameKey>)
   );
 }
 
-/** O Stapes não corta nada deste jogo (e nunca aumenta), sem ajuste fino do jogador. */
-function isUncut(game: LibraryGame): boolean {
-  return game.loudnessLufs !== null && !isCut(game.gainDb) && Math.round(game.adjustmentDb * 10) === 0;
-}
-
-/** O jogo já toca abaixo da referência: o Stapes não corta nada. */
-export function isBelowReference(game: LibraryGame, referenceLufs: number): boolean {
-  return isUncut(game) && (game.loudnessLufs ?? 0) <= referenceLufs;
-}
-
-/** No modo "Contra susto", um jogo um pouco acima da referência fica como o jogador deixou. */
-export function isNearReference(game: LibraryGame, referenceLufs: number): boolean {
-  return isUncut(game) && (game.loudnessLufs ?? 0) > referenceLufs;
-}
-
 export interface WrittenState {
   text: string;
   tone: "on" | "wait" | "idle";
   /** As três barras só aparecem quando o Stapes está agindo sobre o jogo agora. */
   bars: boolean;
-}
-
-/** Um jogo com volume conhecido, na coluna "Estado". */
-function describeKnown(source: ProfileSource): string {
-  if (source.kind === "community") return "Da comunidade";
-  return source.kind === "adjusted" ? "Com seu ajuste" : "Medido";
 }
 
 /** O que a coluna "Estado" diz de um jogo. */
@@ -100,10 +79,13 @@ export function describeLibraryState(
   referenceLufs: number,
 ): WrittenState {
   if (session) return { ...describeState(session.state), bars: true };
-  if (game.ignored) return { text: "Ignorado", tone: "idle", bars: false };
-  if (isBelowReference(game, referenceLufs)) return { text: "Abaixo da referência", tone: "idle", bars: false };
-  if (isNearReference(game, referenceLufs)) return { text: "Perto da referência", tone: "idle", bars: false };
-  if (isMeasured(game)) return { text: describeKnown(game.source), tone: "idle", bars: false };
-  if (game.lastSeenMs !== null) return { text: "Ainda sem medição", tone: "idle", bars: false };
-  return { text: "Nunca aberto", tone: "idle", bars: false };
+  return { text: describeResting(game, referenceLufs), tone: "idle", bars: false };
+}
+
+/** Um jogo que não está tocando. */
+function describeResting(game: LibraryGame, referenceLufs: number): string {
+  const { loudnessLufs } = game;
+  if (game.ignored) return "Como você deixou";
+  if (loudnessLufs !== null) return describeVolume({ ...game, loudnessLufs }, referenceLufs);
+  return game.lastSeenMs === null ? "Nunca aberto" : "Ainda sem medição";
 }

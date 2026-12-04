@@ -1,7 +1,10 @@
-// As regras de volume que as telas compartilham. Os limites espelham os de `stapes-core`
+// As regras de volume que as telas compartilham (ADR 0012).
+//
+// O motor fala em LUFS e dB. O jogador vê um número só, de 0 a 100, em que o dobro do número soa
+// como o dobro do volume. A conversão acontece aqui, e os limites espelham os de `stapes-core`
 // (`policy.rs`): o motor também os aplica, então aqui servem só para os controles.
 
-import type { MeterFrame, SessionView } from "./protocol";
+import type { LibraryGame, MeterFrame, SessionView } from "./protocol";
 
 export interface Range {
   min: number;
@@ -9,35 +12,128 @@ export interface Range {
   step: number;
 }
 
-/** Ajuste fino de um jogo, em dB. */
-export const ADJUSTMENT: Range = { min: -12, max: 6, step: 0.5 };
-/** A referência do jogador, em LUFS. */
-export const REFERENCE: Range = { min: -30, max: -12, step: 1 };
-/** O volume da primeira abertura, em dB. */
-export const BLIND_SHIELD: Range = { min: -24, max: -6, step: 1 };
+// ----- A escala do jogador --------------------------------------------------------------------
+
+export const LEVEL_MAX = 100;
+/** O volume que vale 100: tão alto quanto os jogos mais altos. */
+const LOUDEST_LUFS = -10;
+/** Quantos dB a menos soam como metade do volume. */
+const HALVING_DB = 10;
+
+/** O número de um volume, sem arredondar: `−20 LUFS` é 50. */
+export function toLevel(lufs: number): number {
+  return Math.min(LEVEL_MAX, LEVEL_MAX * 2 ** ((lufs - LOUDEST_LUFS) / HALVING_DB));
+}
+
+/** O volume de um número: 50 é `−20 LUFS`. */
+export function toLufs(level: number): number {
+  return LOUDEST_LUFS + HALVING_DB * Math.log2(level / LEVEL_MAX);
+}
+
+/** "Seu volume": o mais alto que um jogo pode tocar. */
+export const YOUR_VOLUME: Range = { min: 20, max: 90, step: 1 };
 
 /** O que as telas mostram até o estado do motor chegar. */
-export const DEFAULT_REFERENCE = -21;
+export const DEFAULT_REFERENCE = -20;
 export const DEFAULT_BLIND_SHIELD = -12;
 
-/** A escala do medidor, em LUFS. Cada segmento vale 1 dB. */
-export const METER_FLOOR = -40;
-export const METER_CEILING = -6;
-export const METER_SEGMENTS = METER_CEILING - METER_FLOOR;
+/** Este volume pode ser o do jogador, ou está além do que o controle alcança? */
+export function canBeYourVolume(lufs: number): boolean {
+  const level = Math.round(toLevel(lufs));
+  return level >= YOUR_VOLUME.min && level <= YOUR_VOLUME.max;
+}
+
+// ----- O volume de um jogo --------------------------------------------------------------------
+
+/** O volume de um jogo, nos números que o jogador vê. */
+export interface GameVolume {
+  /** O volume que o jogo tem sozinho. */
+  original: number;
+  /** O volume em que ele toca com o Stapes. */
+  playing: number;
+  /** O Stapes baixa este jogo? Uma diferença que some no arredondamento não conta. */
+  lowered: boolean;
+}
+
+/** `null` enquanto o Stapes não mediu o jogo. */
+export function gameVolume(game: { loudnessLufs: number | null; gainDb: number | null }): GameVolume | null {
+  if (game.loudnessLufs === null) return null;
+  const original = Math.round(toLevel(game.loudnessLufs));
+  const playing = Math.round(toLevel(game.loudnessLufs + (game.gainDb ?? 0)));
+  return { original, playing, lowered: playing < original };
+}
+
+/** O ganho de um jogo com outro "Seu volume". A mesma conta do motor (`GainPolicy::gain_for`). */
+export function gainFor(loudnessLufs: number, adjustmentDb: number, referenceLufs: number): number {
+  return Math.min(0, Math.min(0, referenceLufs - loudnessLufs) + adjustmentDb);
+}
+
+/** Os jogos que o Stapes já mediu, do mais alto ao mais baixo. */
+export function measuredGames(games: LibraryGame[]): (LibraryGame & { loudnessLufs: number })[] {
+  return games
+    .filter((game): game is LibraryGame & { loudnessLufs: number } => game.loudnessLufs !== null)
+    .sort((a, b) => b.loudnessLufs - a.loudnessLufs);
+}
+
+// ----- O ajuste de um jogo --------------------------------------------------------------------
+
+/** Até onde o ajuste de um jogo vai, em dB. */
+export const ADJUSTMENT = { min: -24, max: 24 } as const;
+/** De quanto em quanto o volume de um jogo anda. */
+const GAME_STEP = 5;
+
+export interface GameStop {
+  level: number;
+  /** O ajuste que leva o jogo a este número. */
+  adjustmentDb: number;
+}
+
+/**
+ * Os números em que o volume de um jogo pode parar, do mais baixo ao mais alto: os múltiplos de 5,
+ * o volume que ele teria sem ajuste (sempre ajuste zero) e o original dele, de onde nunca passa.
+ */
+export function gameStops(loudnessLufs: number, referenceLufs: number): GameStop[] {
+  const natural = loudnessLufs + gainFor(loudnessLufs, 0, referenceLufs);
+  const round = (lufs: number) => Math.round(toLevel(lufs));
+  const stops = new Map<number, number>();
+  for (let level = GAME_STEP; level < round(loudnessLufs); level += GAME_STEP) {
+    stops.set(level, toLufs(level) - natural);
+  }
+  stops.set(round(loudnessLufs), loudnessLufs - natural);
+  stops.set(round(natural), 0);
+  return [...stops]
+    .map(([level, adjustmentDb]) => ({ level, adjustmentDb }))
+    .filter(({ adjustmentDb }) => adjustmentDb >= ADJUSTMENT.min && adjustmentDb <= ADJUSTMENT.max)
+    .sort((a, b) => a.level - b.level);
+}
+
+/** O jogador mudou o volume só deste jogo? */
+export function isAdjusted(adjustmentDb: number): boolean {
+  return Math.round(adjustmentDb * 10) !== 0;
+}
+
+// ----- A primeira abertura --------------------------------------------------------------------
+
+/** Quanto um jogo novo começa mais baixo, até ser medido. */
+export const FIRST_OPENING = [
+  { db: -6, label: "Leve", share: "dois terços do volume dele" },
+  { db: -12, label: "Médio", share: "menos da metade do volume dele" },
+  { db: -20, label: "Forte", share: "um quarto do volume dele" },
+] as const;
+
+/** A opção mais próxima do que está guardado. */
+export function firstOpening(blindShieldDb: number): (typeof FIRST_OPENING)[number] {
+  const distance = (option: { db: number }) => Math.abs(option.db - blindShieldDb);
+  return FIRST_OPENING.reduce((best, option) => (distance(option) < distance(best) ? option : best));
+}
+
+// ----- O medidor ------------------------------------------------------------------------------
+
+export const METER_SEGMENTS = 40;
 
 /** Quantos segmentos do medidor um volume acende. */
 export function meterSegments(lufs: number): number {
-  return Math.min(METER_SEGMENTS, Math.max(0, Math.round(lufs - METER_FLOOR)));
-}
-
-/** O valor mais próximo dentro do intervalo. */
-export function clampTo({ min, max }: Range, value: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-/** O Stapes está cortando o jogo? Um ganho que o mostrador arredonda para 0,0 dB não é corte. */
-export function isCut(gainDb: number | null): boolean {
-  return gainDb !== null && Math.round(gainDb * 10) < 0;
+  return Math.round((toLevel(lufs) / LEVEL_MAX) * METER_SEGMENTS);
 }
 
 /** O que o medidor do jogo aberto mostra: o som de agora, ou o volume conhecido enquanto não chega. */
@@ -46,6 +142,12 @@ export function sessionLevels(
   frame: MeterFrame | null,
 ): { inputLufs: number; outputLufs: number } {
   if (frame?.session === session.id) return { inputLufs: frame.inputLufs, outputLufs: frame.outputLufs };
-  const inputLufs = session.loudnessLufs ?? METER_FLOOR;
+  const inputLufs = session.loudnessLufs ?? -Infinity;
   return { inputLufs, outputLufs: inputLufs + session.gainDb };
 }
+
+/** O valor mais próximo dentro do intervalo. */
+export function clampTo({ min, max }: { min: number; max: number }, value: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+

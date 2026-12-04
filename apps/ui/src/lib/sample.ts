@@ -2,10 +2,10 @@
 // carrega este arquivo: lá, tudo vem do motor pelo IPC.
 //
 // `?cena=` escolhe a situação: `tocando` (a padrão), `medindo`, `mudo` (medindo um jogo
-// em silêncio), `parado` ou `sem-steam`.
+// em silêncio), `parado`, `novo` (o jogador ainda não escolheu o volume dele) ou `sem-steam`.
 
 import type { EngineHandlers, EngineLink, WatchSubject } from "./engine";
-import { ADJUSTMENT, clampTo } from "./levels";
+import { ADJUSTMENT, DEFAULT_REFERENCE, clampTo, gainFor, toLufs } from "./levels";
 import type {
   GameArt,
   GameKey,
@@ -19,15 +19,14 @@ import type {
   ToEngine,
 } from "./protocol";
 
-type Scene = "tocando" | "medindo" | "mudo" | "parado" | "sem-steam";
+type Scene = "tocando" | "medindo" | "mudo" | "parado" | "novo" | "sem-steam";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const NEEDED_SECONDS = 20;
 
 const DEFAULT_SETTINGS: Settings = {
-  mode: "againstJumpScares",
-  jumpScareMarginDb: 4,
+  referenceChosen: true,
   blindShieldDb: -12,
   launchNotice: true,
   startWithWindows: true,
@@ -45,17 +44,17 @@ interface SampleGame {
 }
 
 const GAMES: SampleGame[] = [
-  { appId: 359550, title: "Tom Clancy's Rainbow Six Siege", loudnessLufs: -9, lastSeen: 2 * HOUR_MS },
-  { appId: 1091500, title: "Cyberpunk 2077", loudnessLufs: -13.2, lastSeen: 26 * HOUR_MS },
-  { appId: 304390, title: "FOR HONOR", loudnessLufs: -19.8, adjustmentDb: -1.5, lastSeen: 3 * DAY_MS },
+  { appId: 359550, title: "Tom Clancy's Rainbow Six Siege", loudnessLufs: -17.5, lastSeen: 2 * HOUR_MS },
+  { appId: 1091500, title: "Cyberpunk 2077", loudnessLufs: -12, lastSeen: 26 * HOUR_MS },
+  { appId: 304390, title: "FOR HONOR", loudnessLufs: -27, adjustmentDb: -3.1, lastSeen: 3 * DAY_MS },
   { appId: 21690, title: "Resident Evil 5", lastSeen: 5 * DAY_MS },
   { appId: 815370, title: "Green Hell", loudnessLufs: -24.5, measurements: 312, lastSeen: 6 * DAY_MS },
+  { appId: 1225570, title: "Unravel Two", loudnessLufs: -32, lastSeen: 7 * DAY_MS },
   { appId: 730, title: "Counter-Strike 2" },
   { appId: 1245620, title: "ELDEN RING" },
   { appId: 553850, title: "HELLDIVERS™ 2" },
   { appId: 435150, title: "Divinity: Original Sin 2" },
   { appId: 1326470, title: "Sons Of The Forest" },
-  { appId: 1225570, title: "Unravel Two" },
   { appId: 1812620, title: "DSX", ignored: true, lastSeen: 2 * DAY_MS },
 ];
 
@@ -84,8 +83,8 @@ export class SampleEngine implements EngineLink {
   readonly #scene = (new URLSearchParams(location.search).get("cena") ?? "tocando") as Scene;
   readonly #started = Date.now();
   #games = this.#scene === "sem-steam" ? [] : structuredClone(GAMES);
-  #referenceLufs = -21;
-  #settings = DEFAULT_SETTINGS;
+  #referenceLufs = this.#scene === "novo" ? DEFAULT_REFERENCE : toLufs(47);
+  #settings = { ...DEFAULT_SETTINGS, referenceChosen: this.#scene !== "novo" };
   #heardSeconds = 14;
   #handlers: EngineHandlers | null = null;
 
@@ -117,9 +116,7 @@ export class SampleEngine implements EngineLink {
     switch (message.type) {
       case "setReference":
         this.#referenceLufs = message.lufs;
-        break;
-      case "setMode":
-        this.#settings = { ...this.#settings, mode: message.mode };
+        this.#settings = { ...this.#settings, referenceChosen: true };
         break;
       case "setBlindShield":
         this.#settings = { ...this.#settings, blindShieldDb: message.db };
@@ -161,12 +158,9 @@ export class SampleEngine implements EngineLink {
     if (game) change(game);
   }
 
-  /** As mesmas contas do motor (`GainPolicy` em `stapes-core`). */
   #gain(game: SampleGame): number | null {
     if (game.loudnessLufs === undefined) return null;
-    const { mode, jumpScareMarginDb } = this.#settings;
-    const limit = this.#referenceLufs + (mode === "againstJumpScares" ? jumpScareMarginDb : 0);
-    return Math.min(0, Math.min(0, limit - game.loudnessLufs) + (game.adjustmentDb ?? 0));
+    return game.ignored ? 0 : gainFor(game.loudnessLufs, game.adjustmentDb ?? 0, this.#referenceLufs);
   }
 
   /** O jogo tocando nesta cena. */
@@ -213,6 +207,7 @@ export class SampleEngine implements EngineLink {
         .map((game) => ({
           game: key(game),
           title: game.title,
+          loudnessLufs: game.loudnessLufs ?? null,
           gainDb: this.#gain(game),
           lastSeenMs: this.#lastSeenMs(game) ?? 0,
           art: art(game),

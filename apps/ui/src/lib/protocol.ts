@@ -1,7 +1,7 @@
 // O contrato com o motor, espelho de `crates/stapes-ipc`.
 // Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION.
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Chave estável de um jogo: `steam:<appid>` ou `exe:<nome>`. */
 export type GameKey = string;
@@ -43,6 +43,8 @@ export interface SessionView {
 export interface RecentGame {
   game: GameKey;
   title: string;
+  /** O volume conhecido do jogo, medido aqui ou da comunidade. */
+  loudnessLufs: number | null;
   /** O ganho em que o Stapes toca o jogo, quando o volume é conhecido. */
   gainDb: number | null;
   /** Quando o jogo foi visto pela última vez, em milissegundos Unix. */
@@ -50,12 +52,9 @@ export interface RecentGame {
   art: GameArt;
 }
 
-export type ModeView = "againstJumpScares" | "levelAll";
-
 export interface Settings {
-  mode: ModeView;
-  /** Quanto acima da referência o modo "Contra susto" deixa um jogo tocar. */
-  jumpScareMarginDb: number;
+  /** O jogador escolheu o volume dele, ou ainda vale o padrão? */
+  referenceChosen: boolean;
   /** O ganho de um jogo enquanto o Stapes o mede pela primeira vez. */
   blindShieldDb: number;
   launchNotice: boolean;
@@ -63,6 +62,7 @@ export interface Settings {
 }
 
 export interface Snapshot {
+  /** "Seu volume": o mais alto que um jogo pode tocar. */
   referenceLufs: number;
   pausedUntilMs: number | null;
   sessions: SessionView[];
@@ -115,7 +115,6 @@ export type ToUi =
 export type ToEngine =
   | { type: "hello"; protocol: number }
   | { type: "setReference"; lufs: number }
-  | { type: "setMode"; mode: ModeView }
   | { type: "setBlindShield"; db: number }
   | { type: "setLaunchNotice"; enabled: boolean }
   | { type: "setStartWithWindows"; enabled: boolean }

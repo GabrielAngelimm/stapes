@@ -5,8 +5,8 @@
 <script lang="ts">
   import Cover from "../lib/components/Cover.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
-  import { formatGain } from "../lib/format";
-  import { isCut } from "../lib/levels";
+  import VolumeReadout from "../lib/components/VolumeReadout.svelte";
+  import { gameVolume } from "../lib/levels";
   import type { SessionView } from "../lib/protocol";
 
   interface Props {
@@ -17,9 +17,11 @@
   }
   let { session, referenceLufs, leaving }: Props = $props();
 
-  const known = $derived(session.loudnessLufs !== null);
-  const message = $derived(known ? "Ajustado antes do primeiro som" : "Começa baixo até ser medido");
-  const cut = $derived(isCut(session.gainDb));
+  const volume = $derived(gameVolume(session));
+  const message = $derived.by(() => {
+    if (!volume) return "Começa baixo até ser medido";
+    return volume.lowered ? "Baixado antes do primeiro som" : "Fica como está";
+  });
 </script>
 
 <div class="st-toast st-rise" class:leaving role="status" aria-live="polite">
@@ -29,9 +31,9 @@
       <div class="st-row__name">{session.title}</div>
       <p class="what">{message}</p>
     </div>
-    <span class="readout gain-value" class:gain={cut} class:muted={!cut}>{formatGain(session.gainDb)}</span>
+    {#if volume}<VolumeReadout {volume} />{/if}
   </div>
-  {#if known && session.loudnessLufs !== null}
+  {#if session.loudnessLufs !== null}
     <LevelMeter
       inputLufs={session.loudnessLufs}
       outputLufs={session.loudnessLufs + session.gainDb}
@@ -54,7 +56,7 @@
     font-size: 12px;
     line-height: 16px;
   }
-  .gain-value {
+  .st-toast :global(.st-volume) {
     font-size: 18px;
   }
 </style>

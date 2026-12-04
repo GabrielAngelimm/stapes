@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { ADJUSTMENT, METER_SEGMENTS, clampTo, isCut, meterSegments, sessionLevels } from "./levels";
-import type { SessionView } from "./protocol";
+import {
+  METER_SEGMENTS,
+  YOUR_VOLUME,
+  canBeYourVolume,
+  clampTo,
+  firstOpening,
+  gainFor,
+  gameStops,
+  gameVolume,
+  measuredGames,
+  meterSegments,
+  sessionLevels,
+  toLevel,
+  toLufs,
+} from "./levels";
+import type { LibraryGame, SessionView } from "./protocol";
 
 const session: SessionView = {
   id: 2,
@@ -15,27 +29,102 @@ const session: SessionView = {
   art: { cover: null, banner: null },
 };
 
-describe("isCut", () => {
-  it("só conta o corte que o mostrador mostra", () => {
-    expect(isCut(-0.1)).toBe(true);
-    expect(isCut(-0.04)).toBe(false);
-    expect(isCut(0)).toBe(false);
-    expect(isCut(null)).toBe(false);
+describe("a escala do jogador", () => {
+  it("dá aos jogos de verdade os números do ADR 0012", () => {
+    const games = { unravel: -32, forHonor: -27, residentEvil: -20.1, rainbowSix: -17.5, veryLoud: -12 };
+    const levels = Object.values(games).map((lufs) => Math.round(toLevel(lufs)));
+    expect(levels).toEqual([22, 31, 50, 59, 87]);
+  });
+  it("dobra o número quando o som soa duas vezes mais alto", () => {
+    expect(toLevel(-20)).toBeCloseTo(2 * toLevel(-30));
+  });
+  it("vai e volta sem mudar o número", () => {
+    for (let level = YOUR_VOLUME.min; level <= YOUR_VOLUME.max; level += 1) {
+      expect(toLevel(Math.fround(toLufs(level)))).toBeCloseTo(level, 3);
+    }
+  });
+  it("não passa de 100, nem com um jogo ainda mais alto", () => {
+    expect(toLevel(-6)).toBe(100);
+    expect(toLevel(-Infinity)).toBe(0);
+  });
+  it("só deixa usar como volume do jogador o que o controle alcança", () => {
+    expect(canBeYourVolume(-17.5)).toBe(true);
+    expect(canBeYourVolume(-40)).toBe(false);
+    expect(canBeYourVolume(-6)).toBe(false);
+  });
+});
+
+describe("gameVolume", () => {
+  it("diz de quanto para quanto um jogo foi baixado", () => {
+    expect(gameVolume({ loudnessLufs: -12, gainDb: -8.89 })).toEqual({ original: 87, playing: 47, lowered: true });
+  });
+  it("não chama de baixado um corte que some no arredondamento", () => {
+    expect(gameVolume({ loudnessLufs: -19.95, gainDb: -0.05 })).toEqual({ original: 50, playing: 50, lowered: false });
+  });
+  it("não tem número para um jogo que ninguém mediu", () => {
+    expect(gameVolume({ loudnessLufs: null, gainDb: -12 })).toBeNull();
+  });
+});
+
+describe("gainFor", () => {
+  it("baixa o jogo mais alto e deixa o mais baixo como está", () => {
+    expect(gainFor(-12, 0, -20)).toBe(-8);
+    expect(gainFor(-32, 0, -20)).toBe(0);
+  });
+  it("nunca passa do volume original, nem com ajuste", () => {
+    expect(gainFor(-12, 20, -20)).toBe(0);
+    expect(gainFor(-32, 3, -20)).toBe(0);
+  });
+});
+
+describe("gameStops", () => {
+  const levels = (loudness: number, reference: number) => gameStops(loudness, reference).map((stop) => stop.level);
+
+  it("anda de 5 em 5 até o original, e para no volume automático", () => {
+    expect(levels(-12, toLufs(47))).toEqual([10, 15, 20, 25, 30, 35, 40, 45, 47, 50, 55, 60, 65, 70, 75, 80, 85, 87]);
+  });
+  it("leva de volta ao automático com ajuste zero", () => {
+    const automatic = gameStops(-12, toLufs(47)).find((stop) => stop.level === 47);
+    expect(automatic?.adjustmentDb).toBe(0);
+  });
+  it("não sobe um jogo que já é mais baixo que o volume do jogador", () => {
+    expect(levels(-32, -20)).toEqual([5, 10, 15, 20, 22]);
+  });
+  it("põe o jogo no número escolhido", () => {
+    for (const { level, adjustmentDb } of gameStops(-12, toLufs(47))) {
+      const gainDb = gainFor(-12, adjustmentDb, toLufs(47));
+      expect(gameVolume({ loudnessLufs: -12, gainDb })?.playing).toBe(level);
+    }
+  });
+});
+
+describe("measuredGames", () => {
+  it("lista só os medidos, do mais alto ao mais baixo", () => {
+    const game = (title: string, loudnessLufs: number | null) => ({ title, loudnessLufs }) as LibraryGame;
+    const listed = measuredGames([game("baixo", -32), game("novo", null), game("alto", -12)]);
+    expect(listed.map((g) => g.title)).toEqual(["alto", "baixo"]);
+  });
+});
+
+describe("firstOpening", () => {
+  it("escolhe a opção mais próxima do que está guardado", () => {
+    expect(firstOpening(-12).label).toBe("Médio");
+    expect(firstOpening(-18).label).toBe("Forte");
+    expect(firstOpening(-7).label).toBe("Leve");
   });
 });
 
 describe("clampTo", () => {
   it("prende o valor no intervalo", () => {
-    expect(clampTo(ADJUSTMENT, -12.5)).toBe(-12);
-    expect(clampTo(ADJUSTMENT, 6.5)).toBe(6);
-    expect(clampTo(ADJUSTMENT, 1.5)).toBe(1.5);
+    expect(clampTo(YOUR_VOLUME, 12)).toBe(20);
+    expect(clampTo(YOUR_VOLUME, 99)).toBe(90);
+    expect(clampTo(YOUR_VOLUME, 47)).toBe(47);
   });
 });
 
 describe("meterSegments", () => {
-  it("acende um segmento por dB a partir do piso da escala", () => {
-    expect(meterSegments(-21)).toBe(19);
-    expect(meterSegments(-21.4)).toBe(19);
+  it("acende metade do medidor em 50", () => {
+    expect(meterSegments(-20)).toBe(METER_SEGMENTS / 2);
   });
   it("limita a escala nas pontas", () => {
     expect(meterSegments(-80)).toBe(0);
@@ -51,5 +140,9 @@ describe("sessionLevels", () => {
   it("mostra o volume conhecido enquanto o medidor não chega ou é de outro jogo", () => {
     expect(sessionLevels(session, null)).toEqual({ inputLufs: -17, outputLufs: -21 });
     expect(sessionLevels(session, { session: 1, inputLufs: -9, outputLufs: -9 })).toEqual({ inputLufs: -17, outputLufs: -21 });
+  });
+  it("mostra silêncio para um jogo que ninguém mediu", () => {
+    const { inputLufs, outputLufs } = sessionLevels({ ...session, loudnessLufs: null }, null);
+    expect([meterSegments(inputLufs), meterSegments(outputLufs)]).toEqual([0, 0]);
   });
 });

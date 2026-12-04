@@ -1,84 +1,66 @@
-// Como números e estados viram texto, seguindo a voz do design system:
-// vírgula decimal, sinal tipográfico de menos (U+2212) e unidade sempre junto.
+// Como números e estados viram texto, seguindo a voz do design system.
+// O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes técnicos".
 
-import { isCut } from "./levels";
+import { gameVolume, isAdjusted, toLevel } from "./levels";
 import type { ProfileSource, SessionState, SessionView } from "./protocol";
 
 const MINUS = "−";
 /** Número e unidade nunca quebram em linhas diferentes. */
 const NBSP = " ";
 const decimal = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const compact = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 
-/** `−8,6 dB`, `+0,5 dB`, `0,0 dB`. */
-export function formatGain(db: number): string {
-  const rounded = Math.round(db * 10) / 10;
-  if (rounded === 0) return `0,0${NBSP}dB`;
-  const sign = rounded < 0 ? MINUS : "+";
-  return `${sign}${decimal.format(Math.abs(rounded))}${NBSP}dB`;
+/** O número de um volume, como o jogador vê: `47`. */
+export function formatLevel(lufs: number): string {
+  return integer.format(toLevel(lufs));
 }
 
-/** Ajuste fino, sempre com sinal: `+0,0 dB`, `−1,5 dB`. */
-export function formatAdjustment(db: number): string {
-  return Math.round(db * 10) === 0 ? `+0,0${NBSP}dB` : formatGain(db);
-}
-
-/** Só o número do ganho, para o mostrador grande: `−8,6`. */
-export function formatGainValue(db: number): string {
-  return formatGain(db).replace(`${NBSP}dB`, "");
-}
-
-/** Um corte ou aumento sem sinal, no meio de uma frase: `1,5 dB`. */
-export function formatAmount(db: number): string {
-  return `${decimal.format(Math.abs(db))}${NBSP}dB`;
-}
-
-/** Um valor redondo de uma regra, no meio de uma frase: `4 dB`. */
-export function formatWholeDb(db: number): string {
-  return `${compact.format(Math.abs(db))}${NBSP}dB`;
-}
-
-/** Só o número inteiro, para escalas: `−21`. */
-export function formatLufsNumber(lufs: number): string {
-  const rounded = Math.round(lufs);
-  return `${rounded < 0 ? MINUS : ""}${integer.format(Math.abs(rounded))}`;
-}
-
-/** `−21 LUFS`. */
-export function formatLufs(lufs: number): string {
-  return `${formatLufsNumber(lufs)}${NBSP}LUFS`;
-}
-
-/** Só o número, para colunas de tabela: `−17,5`. */
-export function formatLufsValue(lufs: number): string {
-  const rounded = Math.round(lufs * 10) / 10;
-  return `${rounded < 0 ? MINUS : ""}${decimal.format(Math.abs(rounded))}`;
+/** Um valor técnico com o sinal tipográfico de menos: `−8,6 dB`, `−17,5 LUFS`. */
+export function formatTechnical(value: number, unit: "dB" | "LUFS"): string {
+  const rounded = Math.round(value * 10) / 10;
+  return `${rounded < 0 ? MINUS : ""}${decimal.format(Math.abs(rounded))}${NBSP}${unit}`;
 }
 
 /** De onde veio o que o Stapes sabe do jogo. */
 export function describeSource(source: ProfileSource): string {
   switch (source.kind) {
     case "community":
-      return `Perfil da comunidade, ${integer.format(source.measurements)} medições`;
+      return `Comunidade, ${integer.format(source.measurements)} medições`;
     case "measured":
-      return "Medido neste PC";
     case "adjusted":
-      return "Com o seu ajuste fino";
+      return "Medido neste PC";
     case "unknown":
       return "Ainda sem medição";
   }
 }
 
-/** O que o Stapes fez com um jogo aberto, em uma linha abaixo do nome. */
-export function describeSession(session: SessionView): string {
-  return session.state.kind === "measuring" ? "Começa baixo até ser medido" : describeSource(session.source);
+/** Por que um jogo medido toca no volume em que toca. */
+export function describeVolume(
+  game: { loudnessLufs: number; gainDb: number | null; adjustmentDb: number },
+  referenceLufs: number,
+): string {
+  if (isAdjusted(game.adjustmentDb)) return "Com o seu ajuste";
+  const playing = gameVolume(game)?.playing ?? 0;
+  return playing < Math.round(toLevel(referenceLufs)) ? "Já é mais baixo" : "No seu volume";
 }
 
-/** A legenda ao lado do ganho de um jogo. */
-export function describeGain(gainDb: number, measuring: boolean): string {
-  if (measuring) return "enquanto mede";
-  return isCut(gainDb) ? "cortados do jogo" : "sem corte";
+/** O que o Stapes fez com um jogo aberto, em uma linha abaixo do nome. */
+export function describeSession(session: SessionView, referenceLufs: number): string {
+  const { loudnessLufs } = session;
+  if (session.state.kind === "measuring" || loudnessLufs === null) return "Começa baixo até ser medido";
+  if (session.state.kind === "adjusting") return "Acabou de ser medido";
+  return describeVolume({ ...session, loudnessLufs }, referenceLufs);
+}
+
+/** Quanto mais alto um jogo soaria sem o Stapes, em palavras: `cerca de duas vezes mais alto`. */
+export function describeWithoutStapes(gainDb: number): string {
+  const times = 2 ** (-gainDb / 10);
+  if (times < 1.35) return "um pouco mais alto";
+  if (times < 1.75) return "uma vez e meia mais alto";
+  if (times < 2.25) return "cerca de duas vezes mais alto";
+  if (times < 2.75) return "duas vezes e meia mais alto";
+  if (times < 3.5) return "cerca de três vezes mais alto";
+  return "mais de três vezes mais alto";
 }
 
 /** O estado escrito, como no StatusText do design system. */

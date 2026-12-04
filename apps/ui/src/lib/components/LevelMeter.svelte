@@ -1,19 +1,20 @@
 <!--
-  O medidor que explica o produto: osso é o som que sai, amarelo é o que o Stapes cortou,
-  o entalhe é a referência. Cada segmento vale 1 dB. Só desenha o que o motor mediu.
+  O medidor que explica o produto, de 0 a 100: osso é o som que sai, amarelo é o que o Stapes
+  tirou, o entalhe é o volume do jogador. Só desenha o que o motor mediu.
 -->
 <script lang="ts">
-  import { formatLufs, formatLufsNumber } from "../format";
-  import { METER_CEILING, METER_FLOOR, METER_SEGMENTS, meterSegments } from "../levels";
+  import { formatLevel } from "../format";
+  import { LEVEL_MAX, METER_SEGMENTS, meterSegments, toLevel } from "../levels";
 
   interface Props {
     inputLufs: number;
     outputLufs: number;
     referenceLufs: number;
     large?: boolean;
-    showScale?: boolean;
+    /** Escreve embaixo o que o entalhe é. */
+    labelled?: boolean;
   }
-  let { inputLufs, outputLufs, referenceLufs, large = false, showScale = false }: Props = $props();
+  let { inputLufs, outputLufs, referenceLufs, large = false, labelled = false }: Props = $props();
 
   const input = $derived(meterSegments(inputLufs));
   const output = $derived(meterSegments(outputLufs));
@@ -24,21 +25,19 @@
     class="st-meter"
     class:st-meter--lg={large}
     role="meter"
-    aria-valuemin={METER_FLOOR}
-    aria-valuemax={METER_CEILING}
-    aria-valuenow={Math.round(outputLufs)}
-    aria-label={`Saída ${formatLufs(outputLufs)}, referência ${formatLufs(referenceLufs)}`}
+    aria-valuemin={0}
+    aria-valuemax={LEVEL_MAX}
+    aria-valuenow={Math.round(toLevel(outputLufs))}
+    aria-label={`Volume do jogo. O seu é ${formatLevel(referenceLufs)}`}
   >
     {#each { length: METER_SEGMENTS }, segment}
       <i class:out={segment < output} class:cut={segment >= output && segment < input}></i>
     {/each}
     <div class="st-meter__ref"></div>
   </div>
-  {#if showScale}
-    <div class="st-scale readout-sm" aria-hidden="true">
-      <span>{formatLufsNumber(METER_FLOOR)}</span>
-      <span class="st-scale__ref">{formatLufsNumber(referenceLufs)} ref.</span>
-      <span>{formatLufsNumber(METER_CEILING)}</span>
+  {#if labelled}
+    <div class="st-meter__label caption" aria-hidden="true">
+      <span>Seu volume <span class="num">{formatLevel(referenceLufs)}</span></span>
     </div>
   {/if}
 </div>
