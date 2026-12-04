@@ -89,7 +89,7 @@
     </nav>
 
     {#if section === "settings" && snapshot}
-      <SettingsView settings={snapshot.settings} {engineVersion} send={(message) => engine.send(message)} />
+      <SettingsView settings={snapshot.settings} {referenceLufs} {engineVersion} send={(message) => engine.send(message)} />
     {:else if section === "volume" && snapshot}
       <VolumeView
         {games}

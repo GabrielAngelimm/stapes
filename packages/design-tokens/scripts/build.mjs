@@ -50,14 +50,15 @@ const typeClasses = tokens.type.groups.flatMap((group) =>
 const block = (selector, lines) => `${selector} {\n${lines.join("\n")}\n}`;
 
 // Escuro primeiro: o Stapes vive ao lado de jogos. O claro segue o Windows ou a escolha do usuário.
+// `data-theme` vale em qualquer elemento, para a amostra de um tema aparecer dentro do outro.
 const css = [
   "/* Gerado por scripts/build.mjs a partir de src/tokens.json. Não edite à mão. */",
-  block(":root", [...colorAndShadowLines(primary), "  color-scheme: dark;", ...scaleLines, ...fontLines]),
+  block(`:root, [data-theme="${primary}"]`, [...colorAndShadowLines(primary), "  color-scheme: dark;", ...scaleLines, ...fontLines]),
   `@media (prefers-color-scheme: light) {\n${block(
     `  :root:not([data-theme="${primary}"])`,
     [...colorAndShadowLines(secondary).map((line) => `  ${line}`), "    color-scheme: light;"],
   )}\n}`,
-  block(`:root[data-theme="${secondary}"]`, [...colorAndShadowLines(secondary), "  color-scheme: light;"]),
+  block(`[data-theme="${secondary}"]`, [...colorAndShadowLines(secondary), "  color-scheme: light;"]),
   ...typeClasses,
   "",
 ].join("\n\n");
