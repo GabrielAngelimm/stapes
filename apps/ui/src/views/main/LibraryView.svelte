@@ -157,7 +157,7 @@
           {@const volume = gameVolume(session ?? game)}
           {@const current = game.game === selected}
           <div
-            class="tr"
+            class="tr st-hit"
             role="option"
             aria-selected={current}
             tabindex={current || (selected === null && game === visible[0]) ? 0 : -1}
@@ -204,6 +204,7 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: var(--space-4);
+    margin-bottom: var(--space-2);
   }
   .search {
     width: 200px;
@@ -251,7 +252,13 @@
   }
   .now-cover {
     display: none;
+    align-self: center;
     padding: var(--space-4) 0 var(--space-4) var(--space-4);
+  }
+  /* A capa tem a altura do que está escrito ao lado dela. */
+  .now-cover :global(.st-cover) {
+    width: 64px;
+    height: 96px;
   }
   .now-cover.alone {
     display: block;
@@ -318,7 +325,6 @@
     grid-template-columns: minmax(0, 1fr) 132px 24cqw 68px;
     gap: var(--space-4);
     align-items: center;
-    padding: 0 10px;
   }
   .th {
     height: 28px;
@@ -327,32 +333,17 @@
   .volume {
     grid-column: span 2;
   }
-  /* A rolagem fica na margem da página: as linhas terminam junto com o cabeçalho e o cartão. */
+  /* A rolagem e o destaque das linhas ficam na margem da página: o conteúdo termina junto com o cartão. */
   .rows {
     min-height: 0;
-    margin-right: calc(-1 * var(--scrollbar));
-    padding-bottom: var(--space-6);
+    margin: 0 calc(-1 * (var(--bleed) + var(--scrollbar))) 0 calc(-1 * var(--bleed));
+    padding: 0 var(--bleed) var(--space-6);
     outline: none;
   }
   .tr {
     height: 44px;
-    border-bottom: 1px solid var(--line);
     font-size: 12px;
     color: var(--ink);
-    cursor: pointer;
-  }
-  .tr:hover {
-    background: var(--surface);
-  }
-  .tr[aria-selected="true"] {
-    background: var(--muff-wash);
-    border-bottom-color: transparent;
-    border-radius: var(--radius-sm);
-  }
-  .tr:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-    border-radius: var(--radius-sm);
   }
   .cell-state {
     display: flex;
@@ -393,7 +384,7 @@
     min-width: 0;
   }
   .none {
-    padding: var(--space-6) 10px;
+    padding: var(--space-6) 0;
   }
 
   .empty {

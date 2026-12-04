@@ -111,7 +111,7 @@
       {/if}
     </div>
     {#each rows as { game, volume } (game.game)}
-      <button class="row game" type="button" onclick={() => onopen(game.game)}>
+      <button class="row game st-hit" type="button" onclick={() => onopen(game.game)}>
         <span class="who">
           <Cover game={game.game} title={game.title} art={game.art} />
           <span class="names">
@@ -192,6 +192,7 @@
 
   .games {
     padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
   }
   .effect {
     grid-column: 3;
@@ -201,27 +202,14 @@
   .game {
     min-height: 48px;
     padding: 0;
-    border: 0;
-    border-top: 1px solid var(--line);
+    border-width: 0 0 1px;
     background: transparent;
     color: var(--ink);
     font: inherit;
     text-align: left;
   }
-  /* O destaque passa das bordas, para o conteúdo continuar alinhado com o controle. */
-  .game {
-    position: relative;
-    isolation: isolate;
-  }
-  .game::before {
-    content: "";
-    position: absolute;
-    inset: 0 -10px;
-    z-index: -1;
-    border-radius: var(--radius-sm);
-  }
-  .game:hover::before {
-    background: var(--surface);
+  .game:last-child {
+    border-color: transparent;
   }
   .who {
     display: flex;
@@ -235,6 +223,5 @@
   }
   .none {
     padding: var(--space-4) 0;
-    border-top: 1px solid var(--line);
   }
 </style>

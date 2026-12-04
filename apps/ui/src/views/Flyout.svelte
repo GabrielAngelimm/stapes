@@ -69,50 +69,60 @@
 
   {#if now}
     <section class="st-now" aria-label={now.title}>
-      <div class="st-now__top">
-        <Cover game={now.game} title={now.title} art={now.art} large />
-        <div class="text">
-          <div class="heading title-line">{now.title}</div>
-          <div class="caption muted">{describeSession(now, referenceLufs)}</div>
-          {#if volume}<VolumeReadout {volume} large />{/if}
+      <div class="st-now__body">
+        <div class="st-now__top">
+          <Cover game={now.game} title={now.title} art={now.art} large />
+          <div class="text">
+            <div class="heading title-line">{now.title}</div>
+            <div class="caption muted">{describeSession(now, referenceLufs)}</div>
+            {#if volume}<VolumeReadout {volume} large />{/if}
+          </div>
         </div>
+        <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
+        {#if now.state.kind === "measuring"}
+          <MeasureProgress {...now.state} />
+        {:else if now.loudnessLufs !== null && now.state.kind !== "ignored"}
+          <div class="tune">
+            <span>Volume deste jogo</span>
+            <GameVolumeStep
+              title={now.title}
+              loudnessLufs={now.loudnessLufs}
+              adjustmentDb={now.adjustmentDb}
+              {referenceLufs}
+              onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
+            />
+          </div>
+        {/if}
       </div>
-      <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
-      {#if now.state.kind === "measuring"}
-        <MeasureProgress {...now.state} />
-      {:else if now.loudnessLufs !== null && now.state.kind !== "ignored"}
-        <div class="tune">
-          <span class="caption muted">Volume deste jogo</span>
-          <GameVolumeStep
-            title={now.title}
-            loudnessLufs={now.loudnessLufs}
-            adjustmentDb={now.adjustmentDb}
-            {referenceLufs}
-            onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
-          />
-        </div>
-      {/if}
       {#key now.game}
         <NeverLower
           loudnessLufs={now.loudnessLufs}
           {referenceLufs}
           ignored={now.state.kind === "ignored"}
           playing
-          quiet
+          brief
           onchange={(ignored) => engine.send({ type: ignored ? "ignore" : "protect", game: now.game })}
         />
       {/key}
     </section>
   {:else}
-    <section class="st-now empty">
-      {#if snapshot && snapshot.steamGames === 0}
-        <!-- Sem a Steam, o Stapes não sabe quais programas são jogos: melhor dizer do que parecer ligado. -->
-        <p class="heading">Nenhum jogo da Steam neste PC</p>
-        <p class="caption muted">Por enquanto, o Stapes protege os jogos instalados pela Steam.</p>
-      {:else}
-        <p class="heading">Nenhum jogo para cuidar agora</p>
-        <p class="caption muted">O próximo que abrir já entra protegido.</p>
-      {/if}
+    <section class="st-now">
+      <div class="st-now__body">
+        {#if snapshot && snapshot.steamGames === 0}
+          <!-- Sem a Steam, o Stapes não sabe quais programas são jogos: melhor dizer do que parecer ligado. -->
+          <div class="text">
+            <p class="heading">Nenhum jogo da Steam neste PC</p>
+            <p class="caption muted">Por enquanto, o Stapes protege os jogos instalados pela Steam.</p>
+          </div>
+        {:else}
+          <div class="text">
+            <p class="heading">Nenhum jogo para proteger agora</p>
+            <p class="caption muted">O próximo que abrir já entra protegido.</p>
+          </div>
+          <!-- O mesmo medidor, parado: o entalhe já mostra até onde o próximo jogo vai. -->
+          <LevelMeter inputLufs={-Infinity} outputLufs={-Infinity} {referenceLufs} large labelled />
+        {/if}
+      </div>
     </section>
   {/if}
 
@@ -153,9 +163,6 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-  }
-  .empty {
-    gap: 2px;
   }
   .ref {
     color: var(--ink);

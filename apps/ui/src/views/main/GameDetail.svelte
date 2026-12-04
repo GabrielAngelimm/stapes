@@ -68,28 +68,15 @@
     return `${reason} que o seu volume. O Stapes nunca aumenta um jogo, então ele fica como está.`;
   });
 
-  interface Action {
-    name: string;
-    /** O que acontece, antes de o jogador clicar. */
-    effect: string;
-    run: () => void;
-  }
-
-  const actions = $derived.by((): Action[] => {
-    const key = game.game;
-    if (game.ignored) return [];
-    const list: Action[] = [];
-    if (adjusted) {
-      const run = () => send({ type: "setAdjustment", game: key, db: 0 });
-      list.push({ name: "Tirar o seu ajuste", effect: `O jogo volta para ${automatic}.`, run });
-    }
-    if (game.loudnessLufs !== null && game.source.kind !== "community") {
-      const effect = "Para quando você muda o volume dentro do jogo.";
-      list.push({ name: "Medir de novo", effect, run: () => send({ type: "remeasure", game: key }) });
-    }
-    return list;
-  });
+  const canRemeasure = $derived(!game.ignored && game.loudnessLufs !== null && game.source.kind !== "community");
 </script>
+
+{#snippet action(name: string, effect: string, run: () => void)}
+  <button class="st-act" type="button" onclick={run}>
+    <span>{name}</span>
+    <span class="caption">{effect}</span>
+  </button>
+{/snippet}
 
 <aside class="detail st-scroll st-slide" aria-label={game.title}>
   <button class="close" class:over-art={banner.url} type="button" aria-label="Fechar o detalhe" onclick={onclose}>
@@ -120,45 +107,40 @@
       <p class="explain caption">{explanation}</p>
     </div>
 
-    <div class="own">
-      {#if loudness !== null && !game.ignored && !measuring}
-        <div class="step">
-          <span>Volume deste jogo</span>
-          <GameVolumeStep
-            title={game.title}
-            loudnessLufs={loudness}
-            adjustmentDb={adjustment}
-            {referenceLufs}
-            onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-          />
-        </div>
-      {/if}
-      {#key game.game}
-        <NeverLower
+    {#if loudness !== null && !game.ignored && !measuring}
+      <div class="step">
+        <span>Volume deste jogo</span>
+        <GameVolumeStep
+          title={game.title}
           loudnessLufs={loudness}
+          adjustmentDb={adjustment}
           {referenceLufs}
-          ignored={game.ignored}
-          playing={session !== undefined}
-          onchange={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
+          onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
         />
-      {/key}
-    </div>
-
-    {#if actions.length > 0}
-      <div class="acts">
-        {#each actions as action (action.name)}
-          <button class="act" type="button" onclick={action.run}>
-            <span>{action.name}</span>
-            <span class="caption muted">{action.effect}</span>
-          </button>
-        {/each}
       </div>
     {/if}
+  </div>
 
+  <div class="acts">
+    {#if adjusted}
+      {@render action("Tirar o seu ajuste", `O jogo volta para ${automatic}.`, () => send({ type: "setAdjustment", game: game.game, db: 0 }))}
+    {/if}
+    {#key game.game}
+      <NeverLower
+        loudnessLufs={loudness}
+        {referenceLufs}
+        ignored={game.ignored}
+        playing={session !== undefined}
+        onchange={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
+      />
+    {/key}
+    {#if canRemeasure}
+      {@render action("Medir de novo", "Para quando você muda o volume dentro do jogo.", () => send({ type: "remeasure", game: game.game }))}
+    {/if}
     {#if loudness !== null}
-      <details class="tech caption">
-        <summary><Icon name="chevron" />Detalhes técnicos</summary>
-        <dl>
+      <details>
+        <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
+        <dl class="caption">
           <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
           <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
           <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
@@ -170,6 +152,7 @@
 
 <style>
   .detail {
+    --inset: 20px;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -189,11 +172,10 @@
     flex: 0 1 auto;
   }
   .content {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
+    flex: none;
+    display: grid;
     gap: var(--space-4);
-    padding: var(--space-4) 20px 20px;
+    padding: var(--space-4) var(--inset) var(--inset);
   }
   .d-top {
     display: flex;
@@ -210,6 +192,7 @@
     font-stretch: 112%;
     letter-spacing: -0.01em;
     overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   .close {
     position: absolute;
@@ -249,10 +232,6 @@
     color: var(--ink-muted);
     text-wrap: pretty;
   }
-  .own {
-    display: grid;
-    gap: var(--space-3);
-  }
   .step {
     display: flex;
     align-items: center;
@@ -260,59 +239,30 @@
     gap: var(--space-3);
   }
 
-  /* As linhas vão até a borda do detalhe, para o destaque não apertar o texto. */
   .acts {
-    display: grid;
-    margin: 0 -20px;
-    border-block: 1px solid var(--line);
+    flex: none;
+    border-bottom: 1px solid var(--line);
   }
-  .act {
-    display: grid;
-    gap: 2px;
-    padding: 10px 20px;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    font: 550 13px/18px var(--font-sans);
-    text-align: left;
-  }
-  .act + .act {
-    border-top: 1px solid var(--line);
-  }
-  .act:hover {
-    background: var(--surface-raised);
-  }
-  .act:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .act .caption {
-    font-weight: 400;
-  }
-
-  .tech summary {
-    display: flex;
+  summary {
+    grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 6px;
-    margin-left: -3px;
-    color: var(--ink-muted);
     list-style: none;
   }
-  .tech summary:hover {
-    color: var(--ink);
-  }
-  .tech summary :global(svg) {
+  summary :global(svg) {
     width: 14px;
     height: 14px;
+    /* O desenho da seta tem um respiro à direita: sem ele, ela termina na margem. */
+    margin-right: -4px;
+    color: var(--ink-muted);
     transition: transform 0.12s;
   }
-  .tech[open] summary :global(svg) {
+  details[open] summary :global(svg) {
     transform: rotate(90deg);
   }
   dl {
     display: grid;
     gap: 6px;
-    margin-top: var(--space-2);
+    padding: 2px var(--inset) var(--space-4);
   }
   dl > div {
     display: flex;

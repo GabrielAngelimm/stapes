@@ -167,13 +167,34 @@ button:disabled { cursor: default; }
 .st-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .st-cover--lg { width: 56px; height: 84px; font-size: 13px; }
 
+/* Linha clicável de uma lista. O destaque passa `--bleed` das bordas, para o conteúdo continuar alinhado com a página. */
+:root { --bleed: 10px; }
+.st-hit { position: relative; isolation: isolate; border-bottom: 1px solid var(--line); cursor: pointer; }
+.st-hit::before { content: ""; position: absolute; inset: -1px calc(-1 * var(--bleed)); z-index: -1; border-radius: var(--radius-sm); }
+.st-hit:hover::before { background: var(--surface); }
+.st-hit[aria-selected="true"]::before { background: var(--surface-raised); }
+.st-hit:focus-visible { outline: none; }
+.st-hit:focus-visible::before { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* O que dá para fazer com um jogo, uma linha por ação: o nome e o que ela muda. Vai até a borda
+   de quem a contém, com a margem dele (`--inset`). */
+.st-act {
+  display: grid; gap: 2px; width: 100%; padding: 10px var(--inset); border: 0; border-top: 1px solid var(--line);
+  background: transparent; color: var(--ink); font: 550 13px/18px var(--font-sans); text-align: left;
+  transition: background-color .12s, color .12s;
+}
+.st-act:hover { background: var(--control); }
+.st-act:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.st-act .caption { color: var(--ink-muted); font-weight: 400; }
+.st-act--quiet { color: var(--ink-muted); }
+.st-act--quiet:hover { color: var(--ink); }
+
 /* Linha de jogo */
 .st-row {
   display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center;
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
 }
 .st-row:hover { background: var(--surface-raised); }
-.st-row[aria-current="true"] { background: var(--muff-wash); }
 .st-row__name { font-weight: 600; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-row__meta { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -212,14 +233,16 @@ button:disabled { cursor: default; }
 .st-flyout__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
 /* O texto do botão sem fundo termina na mesma margem do resto do painel. */
 .st-flyout__foot .st-btn--quiet { margin-right: -10px; }
-.st-now { --behind: var(--surface-raised); margin: var(--space-2) var(--space-4) 0; padding: var(--space-4); background: var(--surface-raised); border-radius: var(--radius-md); display: grid; gap: var(--space-4); }
+.st-now { --behind: var(--surface-raised); --inset: var(--space-4); margin: var(--space-2) var(--space-4) 0; background: var(--surface-raised); border-radius: var(--radius-md); overflow: hidden; }
+.st-now:has(+ .st-flyout__foot) { margin-bottom: var(--space-4); }
+.st-now__body { display: grid; gap: var(--space-4); padding: var(--inset); }
 .st-now__top { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; }
 .st-section { display: flex; align-items: baseline; justify-content: space-between; padding: 0 var(--space-4); margin: var(--space-4) 0 var(--space-1); }
 .st-list { padding: 0 var(--space-1) var(--space-2); display: grid; }
 
 /* Toast */
 .st-toast {
-  width: 360px; padding: var(--space-3) var(--space-4) var(--space-4); display: grid; gap: var(--space-3);
+  width: 360px; padding: var(--space-4); display: grid; gap: var(--space-3);
   background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-float);
 }
 .st-toast__top { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }

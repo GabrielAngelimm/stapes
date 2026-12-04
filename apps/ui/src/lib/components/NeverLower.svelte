@@ -12,11 +12,11 @@
     ignored: boolean;
     /** O jogo está tocando agora, então o som dele sobe na hora. */
     playing: boolean;
-    /** Sem fundo, onde o botão divide espaço com o que o jogador olha primeiro. */
-    quiet?: boolean;
+    /** Só o nome da ação: no painel, o que importa vem antes. */
+    brief?: boolean;
     onchange: (ignored: boolean) => void;
   }
-  let { loudnessLufs, referenceLufs, ignored, playing, quiet = false, onchange }: Props = $props();
+  let { loudnessLufs, referenceLufs, ignored, playing, brief = false, onchange }: Props = $props();
 
   let asking = $state(false);
   /** O jogador já usou o botão: o foco acompanha o que aparece no lugar dele. */
@@ -54,8 +54,15 @@
   }
 </script>
 
+{#snippet action(name: string, effect: string, run: () => void)}
+  <button class="st-act" class:st-act--quiet={brief} type="button" use:follow onclick={run}>
+    <span>{name}</span>
+    {#if !brief}<span class="caption">{effect}</span>{/if}
+  </button>
+{/snippet}
+
 {#if ignored}
-  <button class="st-btn wide" class:st-btn--quiet={quiet} class:quiet type="button" use:follow onclick={() => change(false)}>Voltar a proteger</button>
+  {@render action("Voltar a proteger", "O jogo volta a ser baixado até o seu volume.", () => change(false))}
 {:else if asking}
   <div class="ask st-rise" role="alertdialog" aria-labelledby="never-lower" aria-describedby="never-lower-effect" tabindex="-1" {onkeydown}>
     <p class="heading" id="never-lower">Nunca baixar este jogo?</p>
@@ -66,31 +73,24 @@
     </div>
   </div>
 {:else if useful}
-  <button class="st-btn wide" class:st-btn--quiet={quiet} class:quiet type="button" use:follow onclick={() => ask(true)}>Nunca baixar este jogo</button>
+  {@render action("Nunca baixar este jogo", "Para ouvir este jogo acima do seu volume.", () => ask(true))}
 {/if}
 
 <style>
-  .wide {
-    width: 100%;
-  }
-  /* Sem fundo, o respiro do botão somaria com o do cartão. */
-  .quiet {
-    margin-block: calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
-  }
   .ask {
     display: grid;
     gap: var(--space-1);
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--inset) var(--inset);
+    border-top: 1px solid var(--line);
     background: var(--ground);
   }
   .ask p {
-    text-wrap: pretty;
+    text-wrap: balance;
   }
   .answers {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-2);
-    margin-top: var(--space-2);
+    margin-top: var(--space-3);
   }
 </style>
