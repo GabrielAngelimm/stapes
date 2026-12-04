@@ -94,23 +94,22 @@ mod tests {
 
     use super::*;
 
-    fn started(profile: Option<LoudnessProfile>) -> Session {
+    fn started(loudness: Option<Lufs>) -> Session {
         Session::start(
             SessionId::new(3),
             GameId::Steam(SteamAppId::new(730)),
-            profile,
+            loudness,
             Adjustment::NONE,
             GainPolicy::default(),
             Timing::default(),
         )
-        .0
     }
 
     #[test]
     fn known_game_is_protecting_with_its_community_source() {
         let profile = LoudnessProfile::community(Lufs::new(-12.4), 2418);
         let view = session(
-            &started(Some(profile)),
+            &started(Some(profile.loudness)),
             "CS2",
             Adjustment::NONE,
             Some(profile),

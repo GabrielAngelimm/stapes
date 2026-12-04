@@ -53,6 +53,11 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE volume_journal ADD COLUMN applied REAL;
     ALTER TABLE seen DROP COLUMN gain;
 ",
+    // Windows keeps one volume for each kind of session and output, not one for each game
+    // (ADR 0011). Entries from before keep the executable's path.
+    r"
+    ALTER TABLE volume_journal RENAME COLUMN executable TO volume;
+",
 ];
 
 const REFERENCE_KEY: &str = "reference_lufs";
@@ -103,11 +108,12 @@ pub struct SeenGame {
     pub last_seen_ms: u64,
 }
 
-/// A game's volume in the Windows mixer, as Stapes last left it.
+/// One of the volumes Windows keeps for games, as Stapes last left it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JournalEntry {
-    /// Full path of the executable, lowercased.
-    pub executable: String,
+    /// Which one: the name Windows gives it or, in entries from before Stapes recorded that,
+    /// the full path of the executable. Lowercase.
+    pub volume: String,
     /// The volume (0.0 to 1.0) the player had chosen.
     pub original: f32,
     /// The volume Stapes last set. `None` in entries written before Stapes recorded it.
@@ -466,43 +472,44 @@ impl Store {
         Ok(games)
     }
 
-    /// Records the volume the player had chosen for a game and the one Stapes set.
+    /// Records, for one of the volumes Windows keeps, what it is without Stapes and what
+    /// Stapes set.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
     pub fn record_volume(
         &self,
-        executable: &str,
+        volume: &str,
         original: f32,
         applied: f32,
     ) -> Result<(), StoreError> {
         self.connection
             .prepare_cached(
-                "INSERT INTO volume_journal (executable, original, applied) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (executable) DO UPDATE SET
+                "INSERT INTO volume_journal (volume, original, applied) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (volume) DO UPDATE SET
                      original = excluded.original, applied = excluded.applied, changed_at = unixepoch()",
             )?
             .execute(params![
-                executable.to_lowercase(),
+                volume,
                 f64::from(original),
                 f64::from(applied)
             ])?;
         Ok(())
     }
 
-    /// The volume of every game Stapes ever changed.
+    /// Every volume Stapes ever changed.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
     pub fn journal(&self) -> Result<Vec<JournalEntry>, StoreError> {
-        let mut statement = self.connection.prepare(
-            "SELECT executable, original, applied FROM volume_journal ORDER BY executable",
-        )?;
+        let mut statement = self
+            .connection
+            .prepare("SELECT volume, original, applied FROM volume_journal ORDER BY volume")?;
         let rows = statement.query_map([], |row| {
             Ok(JournalEntry {
-                executable: row.get(0)?,
+                volume: row.get(0)?,
                 original: amplitude(row.get(1)?),
                 applied: row.get::<_, Option<f64>>(2)?.map(amplitude),
             })
@@ -665,14 +672,14 @@ mod tests {
     }
 
     #[test]
-    fn the_journal_keeps_one_entry_per_game_with_the_latest_volumes() {
+    fn the_journal_keeps_the_latest_of_each_volume() {
         let store = store();
-        let exe = r"D:\SteamLibrary\steamapps\common\Game\Game.exe";
-        store.record_volume(exe, 0.8, 0.2).unwrap();
-        store.record_volume(&exe.to_uppercase(), 0.8, 0.4).unwrap();
+        store.record_volume("game", 0.8, 0.2).unwrap();
+        store.record_volume("game", 0.8, 0.4).unwrap();
+        store.record_volume("voice chat", 1.0, 0.5).unwrap();
         let journal = store.journal().unwrap();
-        assert_eq!(journal.len(), 1);
-        assert_eq!(journal[0].executable, exe.to_lowercase());
+        assert_eq!(journal.len(), 2);
+        assert_eq!(journal[0].volume, "game");
         assert!(close(journal[0].original, 0.8));
         assert!(journal[0].applied.is_some_and(|v| close(v, 0.4)));
     }
@@ -710,6 +717,7 @@ mod tests {
         let store = Store::prepare(connection).unwrap();
         assert_eq!(store.recent(5).unwrap()[0].last_seen_ms, 7);
         let journal = store.journal().unwrap();
+        assert_eq!(journal[0].volume, r"c:\game.exe");
         assert!(close(journal[0].original, 0.6));
         assert_eq!(journal[0].applied, None);
     }

@@ -1,15 +1,17 @@
 //! The orchestrator: the one thread that owns every session.
 //!
-//! It receives events, asks the pure core what to do, and executes the
-//! resulting effects against Windows and the database. Only this thread
-//! touches session state, so the domain needs no locks. It also keeps the
-//! interface and the tray icon in step with what it manages.
+//! It receives events, asks the pure core which gain each game gets, and
+//! applies it to Windows and the database. Only this thread touches session
+//! state, so the domain needs no locks. It also keeps the interface and the
+//! tray icon in step with what it manages.
 //!
 //! - this file: the loop, and when it has to wake up on its own;
 //! - `sessions`: games opening, being measured, changing and closing;
+//! - `listening`: what is being measured and metered;
 //! - `interface`: what the windows ask for, and what they are shown.
 
 mod interface;
+mod listening;
 mod sessions;
 
 use std::collections::HashMap;
@@ -18,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use stapes_audio_win::SessionWatcher;
-use stapes_core::{Phase, SessionId};
+use stapes_core::{GameId, Phase, SessionId};
 use stapes_ipc::SessionView;
 use stapes_store::Store;
 use stapes_win::tray::{Tray, TrayEvent, TrayState};
@@ -29,11 +31,12 @@ use crate::ipc::UiOutbox;
 use crate::knowledge::Knowledge;
 use crate::measure::LiveMeter;
 use crate::tracked::Tracked;
+use listening::Listening;
 
 /// How often the gain moves while a game glides to its volume.
 const RAMP_EVERY: Duration = Duration::from_millis(66);
-/// How often open games are checked: whether they closed, and whether the player moved
-/// their slider.
+/// How often open games are checked: whether they closed, and whether their volume changed
+/// and has to be recorded.
 const CHECK_EVERY: Duration = Duration::from_secs(1);
 /// How long to wait after an output change before rescanning: Windows announces one
 /// physical change as several events.
@@ -89,6 +92,7 @@ pub(crate) struct Orchestrator {
     outputs: Outputs,
     rescan_at: Option<Instant>,
     tracked: HashMap<SessionId, Tracked>,
+    measurements: HashMap<GameId, Listening>,
     last_check: Instant,
     ui: UiOutbox,
     watching: Watching,
@@ -116,6 +120,7 @@ impl Orchestrator {
             outputs,
             rescan_at: None,
             tracked: HashMap::new(),
+            measurements: HashMap::new(),
             last_check: Instant::now(),
             ui,
             watching: Watching::default(),
@@ -139,8 +144,11 @@ impl Orchestrator {
                 Ok(EngineEvent::Shutdown | EngineEvent::Tray(TrayEvent::Quit))
                 | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(EngineEvent::Opened(opened)) => self.on_opened(*opened),
-                Ok(EngineEvent::Heard { session, audible }) => self.on_heard(session, audible),
-                Ok(EngineEvent::Measured { session, result }) => self.on_measured(session, result),
+                Ok(EngineEvent::VolumeChanged { session, change }) => {
+                    self.on_volume_changed(session, change);
+                }
+                Ok(EngineEvent::Heard { game, audible }) => self.on_heard(&game, audible),
+                Ok(EngineEvent::Measured { game, loudness }) => self.on_measured(&game, loudness),
                 Ok(EngineEvent::Meter {
                     session,
                     input,
@@ -185,7 +193,7 @@ impl Orchestrator {
         }
         if self.last_check.elapsed() >= CHECK_EVERY {
             self.last_check = Instant::now();
-            self.follow_player();
+            self.settle_volumes();
             changed |= self.sweep_closed();
         }
         if changed {
@@ -201,10 +209,11 @@ impl Orchestrator {
     /// Gives every open game the player's own volume back.
     fn shutdown(mut self) {
         self.live_meter = None;
+        self.measurements.clear();
         let open = std::mem::take(&mut self.tracked);
         let games = open.len();
         for tracked in open.into_values() {
-            self.let_go(tracked);
+            self.let_go(&tracked);
         }
         tracing::info!(games, "engine stopped; the player's volumes are back");
     }

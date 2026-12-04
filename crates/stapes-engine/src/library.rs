@@ -66,7 +66,7 @@ fn row(
 mod tests {
     use std::path::PathBuf;
 
-    use stapes_core::{LoudnessProfile, Lufs, SteamAppId, Timing};
+    use stapes_core::{Lufs, SteamAppId, Timing};
     use stapes_ipc::ProfileSourceView;
     use stapes_steam::Catalog;
     use stapes_store::Store;
@@ -114,7 +114,7 @@ mod tests {
         let store = Store::open_in_memory().unwrap();
         let game = GameId::Steam(SteamAppId::new(359_550));
         let mut knowledge = knowledge(&store);
-        knowledge.record_measured(&game, LoudnessProfile::measured(Lufs::new(-9.0)));
+        knowledge.record_measured(&game, Lufs::new(-9.0));
         let library = build(
             &[entry(359_550, "Rainbow Six Siege")],
             &[seen(game, "Rainbow Six Siege", 42)],
@@ -136,7 +136,7 @@ mod tests {
         let store = Store::open_in_memory().unwrap();
         let game = GameId::Steam(SteamAppId::new(304_390));
         let mut knowledge = knowledge(&store);
-        knowledge.record_measured(&game, LoudnessProfile::measured(Lufs::new(-27.0)));
+        knowledge.record_measured(&game, Lufs::new(-27.0));
         let library = build(&[entry(304_390, "FOR HONOR")], &[], &knowledge, |_| {
             GameArt::default()
         });

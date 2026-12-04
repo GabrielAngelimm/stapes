@@ -1,7 +1,5 @@
 //! Measuring an unknown game's loudness, on its own thread.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
@@ -9,7 +7,7 @@ use std::time::Duration;
 use stapes_audio_win::{
     AudioSession, CAPTURE_CHANNELS, CAPTURE_SAMPLE_RATE, Com, Packet, ProcessCapture,
 };
-use stapes_core::{Decibels, Lufs, SessionId};
+use stapes_core::{Decibels, GameId, Lufs, SessionId};
 use stapes_loudness::{Format, LoudnessMeter};
 
 use crate::events::EngineEvent;
@@ -30,48 +28,78 @@ const DRAIN_EVERY: Duration = Duration::from_millis(50);
 /// loading screen, and that reading would have left the game unprotected.
 const AUDIBLE_FLOOR: Lufs = Lufs::new(-45.0);
 
-/// How much audio to listen to, in measuring windows, before giving up on hearing
-/// enough sound. Generous, because some games load for minutes.
-const GIVE_UP_AFTER_WINDOWS: u32 = 15;
+/// A game quiet for this long (minimized, most of the time) is only checked on now and then,
+/// until it plays again: what is lost in between does not count anyway.
+const RESTS_AFTER: Duration = Duration::from_secs(5);
+/// How often a quiet game is checked on.
+const CHECK_QUIET_EVERY: Duration = Duration::from_millis(500);
 
-/// A running measurement. Dropping it does not stop the thread: call [`Measurement::stop`].
+/// How long to wait before listening again after Windows takes the capture away.
+const RETRY_AFTER: Duration = Duration::from_secs(5);
+
+/// What a measurement listens to, and for how long.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Plan {
+    /// The game's process. The capture hears all of its sessions together.
+    pub(crate) process_id: u32,
+    /// The mixer volume it plays at, from 0.0 to 1.0.
+    pub(crate) volume: f32,
+    /// How much audible sound it takes to trust the reading.
+    pub(crate) window: Duration,
+}
+
+/// A running measurement. Dropping it stops it.
 pub(crate) struct Measurement {
-    stop: Arc<AtomicBool>,
+    _running: Sender<()>,
 }
 
 impl Measurement {
-    /// Starts measuring `process_id`, which is playing at `gain` in the mixer.
+    /// Starts measuring `game`.
     ///
-    /// Reports [`EngineEvent::Heard`] at each second of audible sound, and
-    /// [`EngineEvent::Measured`] once `window` of audible sound was heard
-    /// (louder than [`AUDIBLE_FLOOR`]), or with `None` after
-    /// [`GIVE_UP_AFTER_WINDOWS`] windows of audio without that much.
-    pub(crate) fn start(
-        session: SessionId,
-        process_id: u32,
-        gain: Decibels,
-        window: Duration,
-        events: Sender<EngineEvent>,
-    ) -> Self {
-        let stop = Arc::new(AtomicBool::new(false));
-        let thread_stop = Arc::clone(&stop);
+    /// Reports [`EngineEvent::Heard`] at each second of audible sound (louder than
+    /// [`AUDIBLE_FLOOR`]), and [`EngineEvent::Measured`] once it heard enough of it, however
+    /// long that takes.
+    pub(crate) fn start(game: GameId, plan: Plan, events: Sender<EngineEvent>) -> Self {
+        let (running, stopped) = mpsc::channel();
         thread::spawn(move || {
-            let progress = Progress::new(window, gain);
             let on_heard = |audible| {
-                let _ = events.send(EngineEvent::Heard { session, audible });
+                let game = game.clone();
+                let _ = events.send(EngineEvent::Heard { game, audible });
             };
-            let result = measure(process_id, progress, &thread_stop, on_heard)
-                .map(|reading| reading.map(|heard| game_loudness(heard, gain)));
-            if !thread_stop.load(Ordering::Relaxed) {
-                let _ = events.send(EngineEvent::Measured { session, result });
+            let measured = persist(&stopped, || measure(plan, &stopped, &on_heard));
+            if let Some(loudness) = measured {
+                let _ = events.send(EngineEvent::Measured { game, loudness });
             }
         });
-        Self { stop }
+        Self { _running: running }
     }
+}
 
-    /// Asks the measuring thread to stop; it exits within one drain period.
-    pub(crate) fn stop(&self) {
-        self.stop.store(true, Ordering::Relaxed);
+/// Waits for `time`, or until what is running is dropped. Returns whether it still runs.
+fn wait(stopped: &Receiver<()>, time: Duration) -> bool {
+    // The other end never sends: the wait ends early only when it is dropped.
+    stopped.recv_timeout(time) == Err(RecvTimeoutError::Timeout)
+}
+
+/// Runs `listen` again whenever it fails (an output that is gone takes the capture with it),
+/// until it ends on its own or is stopped.
+fn persist<T>(
+    stopped: &Receiver<()>,
+    mut listen: impl FnMut() -> Result<Option<T>, String>,
+) -> Option<T> {
+    let mut warned = false;
+    loop {
+        match listen() {
+            Ok(ended) => return ended,
+            Err(error) if warned => tracing::debug!(%error, "still cannot hear the game"),
+            Err(error) => {
+                tracing::warn!(%error, "cannot hear the game; trying again");
+                warned = true;
+            }
+        }
+        if !wait(stopped, RETRY_AFTER) {
+            return None;
+        }
     }
 }
 
@@ -95,11 +123,7 @@ impl LiveMeter {
         events: Sender<EngineEvent>,
     ) -> Self {
         let (running, stopped) = mpsc::channel();
-        thread::spawn(move || {
-            if let Err(error) = live(session, &audio, &events, &stopped) {
-                tracing::debug!(%error, "live meter stopped");
-            }
-        });
+        thread::spawn(move || persist(&stopped, || live(session, &audio, &events, &stopped)));
         Self { _running: running }
     }
 }
@@ -109,11 +133,10 @@ fn live(
     audio: &AudioSession,
     events: &Sender<EngineEvent>,
     stopped: &Receiver<()>,
-) -> Result<(), String> {
+) -> Result<Option<()>, String> {
     let _com = Com::init_mta().map_err(|e| e.to_string())?;
     let (capture, mut meter) = open_capture(audio.process_id())?;
-    // The other end never sends: the wait ends early only when the meter is dropped.
-    while stopped.recv_timeout(METER_EVERY) == Err(RecvTimeoutError::Timeout) {
+    while wait(stopped, METER_EVERY) {
         feed(&capture, &mut meter)?;
         let Some(heard) = meter.momentary() else {
             continue;
@@ -128,10 +151,10 @@ fn live(
             output: input + gain,
         };
         if events.send(frame).is_err() {
-            return Ok(());
+            break;
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Starts capturing a process and a meter for its audio.
@@ -171,84 +194,85 @@ fn game_loudness(heard: Lufs, gain: Decibels) -> Lufs {
     }
 }
 
+/// Listens until it heard enough audible sound. Returns the game's loudness, or `None` if
+/// it was stopped before that.
 fn measure(
-    process_id: u32,
-    mut progress: Progress,
-    stop: &AtomicBool,
-    on_heard: impl Fn(Duration),
+    plan: Plan,
+    stopped: &Receiver<()>,
+    on_heard: &impl Fn(Duration),
 ) -> Result<Option<Lufs>, String> {
     let _com = Com::init_mta().map_err(|e| e.to_string())?;
-    let (capture, mut meter) = open_capture(process_id)?;
-
-    while !stop.load(Ordering::Relaxed) {
+    let (capture, mut meter) = open_capture(plan.process_id)?;
+    // Capture hears the game under the mixer's volume: both the player's and Stapes'.
+    let gain = Decibels::from_amplitude(plan.volume);
+    let mut progress = Progress::new(plan.window);
+    loop {
         feed(&capture, &mut meter)?;
-        let before = progress.audible;
-        let verdict = progress.update(meter.heard(), meter.momentary(), meter.integrated());
-        if progress.audible.as_secs() > before.as_secs() {
+        let momentary = meter.momentary().map(|heard| game_loudness(heard, gain));
+        if progress.update(meter.heard(), momentary) {
             on_heard(progress.audible);
         }
-        match verdict {
-            Verdict::Listening => thread::sleep(DRAIN_EVERY),
-            Verdict::Done(heard) => return Ok(Some(heard)),
-            Verdict::GiveUp => return Ok(None),
+        // The integrated reading covers everything heard, but its relative gate already drops
+        // the quiet blocks once the game plays at its real level.
+        match meter.integrated() {
+            Some(heard) if progress.is_enough() => return Ok(Some(game_loudness(heard, gain))),
+            _ => {}
+        }
+        if !wait(stopped, progress.next_drain()) {
+            return Ok(None);
         }
     }
-    Ok(None)
-}
-
-/// What a measurement should do after the latest audio.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Verdict {
-    /// Not enough audible sound yet.
-    Listening,
-    /// Enough was heard: the integrated loudness, as captured.
-    Done(Lufs),
-    /// Too long without enough audible sound.
-    GiveUp,
 }
 
 /// How much of what a measurement heard was audible, so quiet stretches like loading
 /// screens do not decide a game's loudness.
-///
-/// The integrated reading still covers everything heard: its relative gate already
-/// drops the quiet blocks once the game plays at its real level.
 #[derive(Debug)]
 struct Progress {
     window: Duration,
-    give_up: Duration,
-    gain: Decibels,
+    /// Everything heard so far.
+    heard: Duration,
+    /// How much of it was audible.
     audible: Duration,
-    last_heard: Duration,
+    /// How much was heard since the last audible moment.
+    quiet: Duration,
 }
 
 impl Progress {
-    fn new(window: Duration, gain: Decibels) -> Self {
+    const fn new(window: Duration) -> Self {
         Self {
             window,
-            give_up: window * GIVE_UP_AFTER_WINDOWS,
-            gain,
+            heard: Duration::ZERO,
             audible: Duration::ZERO,
-            last_heard: Duration::ZERO,
+            quiet: Duration::ZERO,
         }
     }
 
-    /// Takes the meter's state after a drain: total audio `heard`, the loudness of
-    /// the last 400 ms and the integrated loudness so far, both as captured.
-    fn update(
-        &mut self,
-        heard: Duration,
-        momentary: Option<Lufs>,
-        integrated: Option<Lufs>,
-    ) -> Verdict {
-        let new_audio = heard.saturating_sub(self.last_heard);
-        self.last_heard = heard;
-        if momentary.is_some_and(|now| game_loudness(now, self.gain) >= AUDIBLE_FLOOR) {
-            self.audible += new_audio;
+    /// Takes the meter's state after a drain: all the audio it `heard`, and the game's loudness
+    /// over the last 400 ms. Returns whether one more second of audible sound is complete.
+    fn update(&mut self, heard: Duration, momentary: Option<Lufs>) -> bool {
+        let new_audio = heard.saturating_sub(self.heard);
+        self.heard = heard;
+        if momentary.is_none_or(|now| now < AUDIBLE_FLOOR) {
+            self.quiet += new_audio;
+            return false;
         }
-        match integrated {
-            Some(reading) if self.audible >= self.window => Verdict::Done(reading),
-            _ if heard >= self.give_up => Verdict::GiveUp,
-            _ => Verdict::Listening,
+        let before = self.audible.as_secs();
+        self.audible += new_audio;
+        self.quiet = Duration::ZERO;
+        self.audible.as_secs() > before
+    }
+
+    /// Whether the game was heard for long enough to trust the reading.
+    fn is_enough(&self) -> bool {
+        self.audible >= self.window
+    }
+
+    /// How long until there is something new to hear.
+    fn next_drain(&self) -> Duration {
+        if self.quiet < RESTS_AFTER {
+            DRAIN_EVERY
+        } else {
+            CHECK_QUIET_EVERY
         }
     }
 }
@@ -258,65 +282,53 @@ mod tests {
     use super::*;
 
     const WINDOW: Duration = Duration::from_secs(20);
-    const SHIELD: Decibels = Decibels::new(-12.0);
 
-    /// Feeds `seconds` of audio, starting at second `from`, at a steady loudness `game`
-    /// (before the shield), a tenth of a second at a time. Returns the last verdict.
-    fn play(progress: &mut Progress, from: u64, seconds: u64, game: f32) -> Verdict {
-        let captured = Lufs::new(game) + SHIELD;
-        let mut verdict = Verdict::Listening;
-        for tenth in (from * 10 + 1)..=((from + seconds) * 10) {
-            verdict = progress.update(
-                Duration::from_millis(tenth * 100),
-                Some(captured),
-                Some(captured),
-            );
-            if verdict != Verdict::Listening {
-                break;
-            }
-        }
-        verdict
+    /// Feeds `seconds` of audio at a steady loudness, a tenth of a second at a time. Returns
+    /// how many seconds of it were reported as audible.
+    fn play(progress: &mut Progress, seconds: u32, loudness: f32) -> usize {
+        let tenth = Duration::from_millis(100);
+        (0..seconds * 10)
+            .filter(|_| progress.update(progress.heard + tenth, Some(Lufs::new(loudness))))
+            .count()
     }
 
     #[test]
     fn a_game_playing_at_its_level_is_measured_after_one_window() {
-        let mut progress = Progress::new(WINDOW, SHIELD);
-        assert_eq!(play(&mut progress, 0, 19, -24.0), Verdict::Listening);
-        assert!(matches!(
-            play(&mut progress, 19, 2, -24.0),
-            Verdict::Done(_)
-        ));
+        let mut progress = Progress::new(WINDOW);
+        assert_eq!(play(&mut progress, 19, -24.0), 19);
+        assert!(!progress.is_enough());
+        assert_eq!(play(&mut progress, 1, -24.0), 1);
+        assert!(progress.is_enough());
     }
 
     #[test]
     fn a_quiet_loading_screen_does_not_count() {
-        let mut progress = Progress::new(WINDOW, SHIELD);
-        assert_eq!(play(&mut progress, 0, 40, -50.5), Verdict::Listening);
-        assert_eq!(play(&mut progress, 40, 19, -24.0), Verdict::Listening);
-        assert!(matches!(
-            play(&mut progress, 59, 2, -24.0),
-            Verdict::Done(_)
-        ));
+        let mut progress = Progress::new(WINDOW);
+        assert_eq!(play(&mut progress, 40, -50.5), 0);
+        play(&mut progress, 19, -24.0);
+        assert!(!progress.is_enough());
+        play(&mut progress, 1, -24.0);
+        assert!(progress.is_enough());
     }
 
     #[test]
-    fn the_floor_applies_to_the_game_not_to_the_shielded_capture() {
-        // −40 LUFS from the game is audible, though the capture hears −52 behind the shield.
-        let mut progress = Progress::new(WINDOW, SHIELD);
-        assert!(matches!(
-            play(&mut progress, 0, 21, -40.0),
-            Verdict::Done(_)
-        ));
+    fn a_game_left_minimized_for_an_hour_carries_on_where_it_was() {
+        let mut progress = Progress::new(WINDOW);
+        play(&mut progress, 12, -24.0);
+        play(&mut progress, 3600, -120.0);
+        assert!(!progress.is_enough());
+        assert_eq!(play(&mut progress, 8, -24.0), 8);
+        assert!(progress.is_enough());
     }
 
     #[test]
-    fn too_long_without_enough_sound_gives_up() {
-        let mut progress = Progress::new(WINDOW, SHIELD);
-        let give_up = WINDOW.as_secs() * u64::from(GIVE_UP_AFTER_WINDOWS);
-        assert_eq!(
-            play(&mut progress, 0, give_up - 1, -60.0),
-            Verdict::Listening
-        );
-        assert_eq!(play(&mut progress, give_up - 1, 2, -60.0), Verdict::GiveUp);
+    fn a_quiet_game_is_checked_on_less_often_until_it_plays_again() {
+        let mut progress = Progress::new(WINDOW);
+        play(&mut progress, 4, -120.0);
+        assert_eq!(progress.next_drain(), DRAIN_EVERY);
+        play(&mut progress, 1, -120.0);
+        assert_eq!(progress.next_drain(), CHECK_QUIET_EVERY);
+        play(&mut progress, 1, -24.0);
+        assert_eq!(progress.next_drain(), DRAIN_EVERY);
     }
 }

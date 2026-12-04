@@ -1,6 +1,6 @@
 //! What the interface's windows ask for, and what they and the tray icon show.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use stapes_core::{Adjustment, Decibels, GameId, Lufs, Reference, SessionId};
 use stapes_ipc::{GameKey, MeterFrame, PROTOCOL_VERSION, SessionView, Snapshot, ToEngine, ToUi};
@@ -9,7 +9,6 @@ use stapes_win::tray::TrayState;
 
 use super::{Orchestrator, Watching};
 use crate::knowledge::Knowledge;
-use crate::measure::LiveMeter;
 use crate::tracked::Tracked;
 use crate::{autostart, library, settings, shell, view};
 
@@ -20,7 +19,7 @@ impl Orchestrator {
     /// The interface closed: nobody is watching anything.
     pub(super) fn on_ui_closed(&mut self) {
         self.watching = Watching::default();
-        self.refresh_live_meter();
+        self.refresh_listening();
     }
 
     /// A window is ready to listen: it gets the full state, and the launch notice that started
@@ -64,7 +63,7 @@ impl Orchestrator {
             ToEngine::Hello { .. } => self.on_ui_hello(),
             ToEngine::WatchMeters { enabled } => {
                 self.watching.meters = enabled;
-                self.refresh_live_meter();
+                self.refresh_listening();
             }
             ToEngine::WatchLibrary { enabled } => {
                 self.watching.library = enabled;
@@ -150,24 +149,6 @@ impl Orchestrator {
         }
     }
 
-    /// Keeps exactly one live meter running while a window watches, on the session the panel
-    /// shows: the one opened most recently.
-    pub(super) fn refresh_live_meter(&mut self) {
-        let wanted = if self.watching.meters {
-            self.tracked.keys().copied().max()
-        } else {
-            None
-        };
-        if self.live_meter.as_ref().map(|(id, _)| *id) == wanted {
-            return;
-        }
-        tracing::debug!(running = wanted.is_some(), "live meter");
-        self.live_meter = wanted.and_then(|id| {
-            let audio = self.tracked.get(&id)?.audio().clone();
-            Some((id, LiveMeter::start(id, audio, self.events.clone())))
-        });
-    }
-
     // ----- State --------------------------------------------------------------------------------
 
     /// Sends the full state to the interface and updates the tray icon.
@@ -185,8 +166,7 @@ impl Orchestrator {
     }
 
     fn snapshot(&self, knowledge: &Knowledge) -> Snapshot {
-        let mut open: Vec<&Tracked> = self.tracked.values().collect();
-        open.sort_by_key(|tracked| core::cmp::Reverse(tracked.session.id()));
+        let open = self.playing();
         let is_open = |game: &GameId| open.iter().any(|tracked| tracked.session.game() == game);
         let recent = self
             .store
@@ -223,7 +203,9 @@ impl Orchestrator {
             &tracked.identity.title,
             knowledge.adjustment(game),
             knowledge.profile(game),
-            tracked.heard,
+            self.measurements
+                .get(game)
+                .map_or(Duration::ZERO, |running| running.heard),
             self.artwork.of(game),
         )
     }

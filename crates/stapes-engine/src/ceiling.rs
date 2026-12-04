@@ -4,11 +4,9 @@
 //! mixer and that Stapes cuts by 6 dB plays at 25%, and a game Stapes leaves at
 //! 0 dB stays at the player's 50%, never at 100%.
 //!
-//! Windows has one volume per game, and both Stapes and the player write to it.
-//! The rule that tells them apart (ADR 0010): a volume Stapes did not set is the
-//! player's choice.
+//! Windows keeps one volume, and Stapes, the player and the game itself write to it. What
+//! each change means is decided by who made it (ADR 0010 and 0011).
 
-use stapes_audio_win::{AudioError, AudioSession};
 use stapes_core::Decibels;
 
 /// Mixer volumes closer than this are the same volume. Windows keeps exactly the value that
@@ -68,11 +66,6 @@ impl Ceiling {
     /// treated as 0 dB: Stapes only lowers.
     pub(crate) fn amplitude(self, gain: Decibels) -> f32 {
         gain.to_amplitude().min(1.0) * self.0
-    }
-
-    /// Sets `audio` to play `gain` under this ceiling.
-    pub(crate) fn apply(self, audio: &AudioSession, gain: Decibels) -> Result<(), AudioError> {
-        audio.set_amplitude(self.amplitude(gain))
     }
 }
 

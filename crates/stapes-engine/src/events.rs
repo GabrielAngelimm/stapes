@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use stapes_audio_win::AudioSession;
-use stapes_core::{Effect, Lufs, Session, SessionId};
+use stapes_audio_win::{AudioSession, VolumeChange};
+use stapes_core::{GameId, Lufs, Session, SessionId};
 use stapes_ipc::ToEngine;
 use stapes_win::tray::TrayEvent;
 
@@ -18,12 +18,8 @@ pub(crate) struct Opened {
     pub(crate) session: Session,
     /// Which game it is.
     pub(crate) identity: GameIdentity,
-    /// Full path of the game's executable.
-    pub(crate) executable: String,
     /// The player's own mixer volume, which Stapes' gain is relative to.
     pub(crate) ceiling: Ceiling,
-    /// Effects the fast path left for the orchestrator (everything but the first gain).
-    pub(crate) pending: Vec<Effect>,
     /// Time from Windows reporting the session to the gain being applied.
     pub(crate) latency: Duration,
     /// Whether the game opened audio just now (not found already open at startup or rescan).
@@ -34,19 +30,26 @@ pub(crate) struct Opened {
 pub(crate) enum EngineEvent {
     /// A recognized game opened an audio session.
     Opened(Box<Opened>),
+    /// Someone other than Stapes changed a session's volume in the mixer.
+    VolumeChanged {
+        /// The session.
+        session: SessionId,
+        /// Its new volume, and who set it.
+        change: VolumeChange,
+    },
     /// A running measurement heard one more second of audible sound.
     Heard {
-        /// The session being measured.
-        session: SessionId,
+        /// The game being measured.
+        game: GameId,
         /// How much was heard so far.
         audible: Duration,
     },
-    /// A measurement finished: the game's loudness, or `None` if it stayed silent.
+    /// A measurement finished.
     Measured {
-        /// The measured session.
-        session: SessionId,
-        /// The reading, already corrected for the gain applied while measuring.
-        result: Result<Option<Lufs>, String>,
+        /// The measured game.
+        game: GameId,
+        /// Its loudness, already corrected for the volume it played at.
+        loudness: Lufs,
     },
     /// Live loudness of the session the panel shows.
     Meter {

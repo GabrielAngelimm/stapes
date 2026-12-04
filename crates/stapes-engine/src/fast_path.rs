@@ -9,7 +9,7 @@ use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use stapes_audio_win::{AudioSession, executable_path};
-use stapes_core::{Effect, Session};
+use stapes_core::Session;
 
 use crate::events::{EngineEvent, Opened};
 use crate::knowledge::Knowledge;
@@ -37,32 +37,25 @@ pub(crate) fn on_session(
     if knowledge.is_ignored(&identity.game) {
         return;
     }
-    let ceiling = knowledge.ceiling(&executable, audio.amplitude().ok());
-    if !knowledge.claim_session(audio.instance_id(), &executable) {
+    let ceiling = knowledge.ceiling(audio.volume_id(), &executable, audio.amplitude().ok());
+    if !knowledge.claim_session(audio.instance_id(), audio.volume_id()) {
         return;
     }
 
-    let (session, effects) = Session::start(
+    let session = Session::start(
         knowledge.next_session_id(),
         identity.game.clone(),
-        knowledge.profile(&identity.game),
+        knowledge.profile(&identity.game).map(|p| p.loudness),
         knowledge.adjustment(&identity.game),
         knowledge.policy(),
         knowledge.timing(),
     );
-    knowledge.remember_volume(&executable, ceiling, ceiling.amplitude(session.gain()));
+    let first = ceiling.amplitude(session.gain());
+    knowledge.remember_volume(audio.volume_id(), ceiling, first);
     drop(knowledge);
 
-    let mut pending = Vec::new();
-    for effect in effects {
-        match effect {
-            Effect::SetGain(gain) => {
-                if let Err(error) = ceiling.apply(&audio, gain) {
-                    tracing::warn!(%error, "could not apply the first gain");
-                }
-            }
-            other => pending.push(other),
-        }
+    if let Err(error) = audio.set_amplitude(first) {
+        tracing::warn!(%error, "could not apply the first gain");
     }
     let latency = created_at.elapsed();
 
@@ -70,9 +63,7 @@ pub(crate) fn on_session(
         audio,
         session,
         identity,
-        executable,
         ceiling,
-        pending,
         latency,
         fresh,
     };

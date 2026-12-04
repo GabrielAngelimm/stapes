@@ -32,6 +32,7 @@ mod measure;
 mod orchestrator;
 mod settings;
 mod shell;
+mod slider;
 mod steam;
 mod tracked;
 mod view;

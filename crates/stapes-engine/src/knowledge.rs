@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use stapes_core::{
-    Adjustment, ExecutableName, GainPolicy, GameId, LoudnessProfile, SessionId, Timing,
+    Adjustment, ExecutableName, GainPolicy, GameId, LoudnessProfile, Lufs, SessionId, Timing,
 };
 use stapes_steam::Catalog;
 use stapes_store::{GameProfiles, Store, StoreError};
@@ -35,9 +35,10 @@ pub(crate) struct Knowledge {
     policy: GainPolicy,
     timing: Timing,
     next_session: u64,
-    /// Open sessions, by Windows instance id → lowercase executable path.
+    /// Open sessions, by Windows instance id → which volume Windows keeps for it.
     managed_sessions: HashMap<String, String>,
-    /// Lowercase executable path → its mixer volume as Stapes last left it.
+    /// Each volume Windows keeps, as Stapes last left it. Entries from before Stapes told a
+    /// game's sessions apart are under the executable's lowercase path.
     volumes: HashMap<String, LastVolume>,
 }
 
@@ -67,7 +68,7 @@ impl Knowledge {
                         ceiling: Ceiling::new(entry.original),
                         applied: entry.applied,
                     };
-                    (entry.executable, last)
+                    (entry.volume, last)
                 })
                 .collect(),
         })
@@ -136,12 +137,12 @@ impl Knowledge {
     /// Claims a session (by its Windows instance id) for management. Returns `false` if it
     /// is already managed, so a session reported twice (after a device rescan, for example)
     /// is not started over.
-    pub(crate) fn claim_session(&mut self, instance: &str, executable: &str) -> bool {
+    pub(crate) fn claim_session(&mut self, instance: &str, volume: &str) -> bool {
         if self.managed_sessions.contains_key(instance) {
             return false;
         }
         self.managed_sessions
-            .insert(instance.to_owned(), executable.to_lowercase());
+            .insert(instance.to_owned(), volume.to_owned());
         true
     }
 
@@ -152,25 +153,28 @@ impl Knowledge {
 
     /// The player's own mixer volume for a game that just opened a session showing `current`.
     ///
-    /// While another session of the same game is open, what Windows shows on a new one may be
-    /// an older volume of Stapes' own, so the one already known wins.
-    pub(crate) fn ceiling(&self, executable: &str, current: Option<f32>) -> Ceiling {
-        let key = executable.to_lowercase();
-        let last = self.volumes.get(&key).copied();
-        let already_open = self.managed_sessions.values().any(|open| *open == key);
+    /// While another session with the same volume is open, what Windows shows on a new one may
+    /// be an older volume of Stapes' own, so the one already known wins.
+    pub(crate) fn ceiling(&self, volume: &str, executable: &str, current: Option<f32>) -> Ceiling {
+        let last = self
+            .volumes
+            .get(volume)
+            .or_else(|| self.volumes.get(&executable.to_lowercase()))
+            .copied();
+        let already_open = self.managed_sessions.values().any(|open| open == volume);
         match last {
             Some(last) if already_open => last.ceiling,
             _ => Ceiling::when_opening(current, last),
         }
     }
 
-    /// Remembers a game's mixer volume after Stapes changed it.
-    pub(crate) fn remember_volume(&mut self, executable: &str, ceiling: Ceiling, applied: f32) {
+    /// Remembers one of a game's mixer volumes after it changed.
+    pub(crate) fn remember_volume(&mut self, volume: &str, ceiling: Ceiling, applied: f32) {
         let last = LastVolume {
             ceiling,
             applied: Some(applied),
         };
-        self.volumes.insert(executable.to_lowercase(), last);
+        self.volumes.insert(volume.to_owned(), last);
     }
 
     /// Records the player's new fine tuning for a game.
@@ -188,8 +192,9 @@ impl Knowledge {
     }
 
     /// Records a profile measured on this computer.
-    pub(crate) fn record_measured(&mut self, game: &GameId, profile: LoudnessProfile) {
-        self.profiles.entry(game.clone()).or_default().measured = Some(profile);
+    pub(crate) fn record_measured(&mut self, game: &GameId, loudness: Lufs) {
+        self.profiles.entry(game.clone()).or_default().measured =
+            Some(LoudnessProfile::measured(loudness));
     }
 
     /// Forgets the measurement made on this computer: the game is measured again next time.
@@ -213,7 +218,7 @@ impl Knowledge {
 mod tests {
     use std::path::PathBuf;
 
-    use stapes_core::{Lufs, SteamAppId};
+    use stapes_core::SteamAppId;
     use stapes_steam::{AppManifest, LibraryFolder};
 
     use super::*;
@@ -256,25 +261,56 @@ mod tests {
     #[test]
     fn the_journal_survives_a_restart() {
         let store = Store::open_in_memory().unwrap();
-        store.record_volume(GAME, 0.6, 0.15).unwrap();
+        store.record_volume("game", 0.6, 0.15).unwrap();
         let knowledge =
             Knowledge::load(&store, Catalog::default(), Vec::new(), Timing::default()).unwrap();
         // The mixer still shows what Stapes set before it was killed.
         assert_eq!(
-            knowledge.ceiling(&GAME.to_uppercase(), Some(0.15)),
+            knowledge.ceiling("game", GAME, Some(0.15)),
             Ceiling::new(0.6)
         );
-        assert_eq!(knowledge.ceiling(r"C:\b.exe", None), Ceiling::FULL);
+        assert_eq!(knowledge.ceiling("other", GAME, None), Ceiling::FULL);
     }
 
     #[test]
-    fn a_second_session_of_an_open_game_shares_its_ceiling() {
+    fn an_entry_from_before_sessions_were_told_apart_still_counts() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .record_volume(&GAME.to_lowercase(), 0.6, 0.15)
+            .unwrap();
+        let mut knowledge =
+            Knowledge::load(&store, Catalog::default(), Vec::new(), Timing::default()).unwrap();
+        assert_eq!(
+            knowledge.ceiling("game", GAME, Some(0.15)),
+            Ceiling::new(0.6)
+        );
+        knowledge.remember_volume("game", Ceiling::FULL, 0.25);
+        assert_eq!(knowledge.ceiling("game", GAME, Some(0.25)), Ceiling::FULL);
+    }
+
+    #[test]
+    fn each_kind_of_session_has_its_own_volume() {
         let mut knowledge = knowledge();
-        knowledge.remember_volume(GAME, Ceiling::FULL, 0.8);
+        knowledge.remember_volume("game", Ceiling::FULL, 0.25);
+        knowledge.remember_volume("voice chat", Ceiling::new(0.7), 0.175);
+        assert_eq!(knowledge.ceiling("game", GAME, Some(0.25)), Ceiling::FULL);
+        assert_eq!(
+            knowledge.ceiling("voice chat", GAME, Some(0.175)),
+            Ceiling::new(0.7)
+        );
+    }
+
+    #[test]
+    fn a_session_with_the_same_volume_as_an_open_one_shares_its_ceiling() {
+        let mut knowledge = knowledge();
+        knowledge.remember_volume("game", Ceiling::FULL, 0.8);
         // An older volume of Stapes' own: alone, it would look like the player's choice.
-        assert_eq!(knowledge.ceiling(GAME, Some(0.25)), Ceiling::new(0.25));
-        assert!(knowledge.claim_session("first", GAME));
-        assert_eq!(knowledge.ceiling(GAME, Some(0.25)), Ceiling::FULL);
+        assert_eq!(
+            knowledge.ceiling("game", GAME, Some(0.25)),
+            Ceiling::new(0.25)
+        );
+        assert!(knowledge.claim_session("first", "game"));
+        assert_eq!(knowledge.ceiling("game", GAME, Some(0.25)), Ceiling::FULL);
     }
 
     #[test]
@@ -307,7 +343,7 @@ mod tests {
                 .profile(&cs2)
                 .is_some_and(|p| (p.loudness.get() - -16.0).abs() < 1e-4)
         );
-        knowledge.record_measured(&cs2, LoudnessProfile::measured(Lufs::new(-14.0)));
+        knowledge.record_measured(&cs2, Lufs::new(-14.0));
         assert!(
             knowledge
                 .profile(&cs2)
@@ -318,11 +354,11 @@ mod tests {
     #[test]
     fn a_session_is_claimed_once_until_released() {
         let mut knowledge = knowledge();
-        assert!(knowledge.claim_session("session-a", GAME));
-        assert!(!knowledge.claim_session("session-a", GAME));
-        assert!(knowledge.claim_session("session-b", GAME));
+        assert!(knowledge.claim_session("session-a", "game"));
+        assert!(!knowledge.claim_session("session-a", "game"));
+        assert!(knowledge.claim_session("session-b", "game"));
         knowledge.release_session("session-a");
-        assert!(knowledge.claim_session("session-a", GAME));
+        assert!(knowledge.claim_session("session-a", "game"));
     }
 
     #[test]
