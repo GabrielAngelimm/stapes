@@ -118,9 +118,9 @@ export function isAdjusted(adjustmentDb: number): boolean {
 
 /** Quanto um jogo novo começa mais baixo, até ser medido. */
 export const FIRST_OPENING = [
-  { db: -6, label: "Leve", about: "Você ouve quase tudo desde o início. Um jogo alto demais ainda incomoda." },
-  { db: -12, label: "Médio", about: "Segura o susto, e o começo do jogo continua fácil de ouvir." },
-  { db: -20, label: "Forte", about: "Começa bem baixinho. Bom para fone alto ou para jogar de madrugada." },
+  { db: -6, label: "Leve", about: "Tira só o pior do susto" },
+  { db: -12, label: "Médio", about: "Sem susto e fácil de ouvir" },
+  { db: -20, label: "Forte", about: "Bem baixinho, para a noite" },
 ] as const;
 
 /** A opção mais próxima do que está guardado. */
@@ -131,16 +131,17 @@ export function firstOpening(blindShieldDb: number): (typeof FIRST_OPENING)[numb
 
 /** O jogo do exemplo: alto demais, 87 na escala do jogador. */
 const LOUD_GAME_LUFS = -12;
-/** Os segundos de som que o motor mede, os da subida até o volume do jogador e alguns depois. */
+/** Os segundos de som que o motor mede, os da subida até o volume do jogador e os do exemplo todo. */
 export const MEASURING_S = 20;
 const GLIDE_S = 3;
-const AFTER_S = 9;
+export const EXAMPLE_S = 32;
 
-/** O volume de um jogo alto demais em cada segundo da primeira abertura, com esta proteção. */
-export function firstOpeningExample(blindShieldDb: number, referenceLufs: number): GameVolume[] {
+/** O volume de um jogo alto demais na primeira abertura com esta proteção, em pontos do exemplo. */
+export function firstOpeningExample(blindShieldDb: number, referenceLufs: number, points: number): GameVolume[] {
   const settled = gainFor(LOUD_GAME_LUFS, 0, referenceLufs);
-  return Array.from({ length: MEASURING_S + GLIDE_S + AFTER_S }, (_, second) => {
-    const glided = clampTo({ min: 0, max: 1 }, (second - MEASURING_S + 1) / (GLIDE_S + 1));
+  return Array.from({ length: points }, (_, point) => {
+    const second = (point * EXAMPLE_S) / points;
+    const glided = clampTo({ min: 0, max: 1 }, (second - MEASURING_S) / GLIDE_S);
     const gainDb = blindShieldDb + (settled - blindShieldDb) * glided;
     return volumeAt(LOUD_GAME_LUFS, gainDb);
   });

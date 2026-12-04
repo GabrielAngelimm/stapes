@@ -17,15 +17,17 @@
 </script>
 
 <main class="st-page st-scroll st-rise">
-  <h1 class="title">Ajustes</h1>
+  <div class="st-head">
+    <h1 class="title">Ajustes</h1>
+    <p class="caption muted">Toda mudança vale na hora.</p>
+  </div>
 
   <div class="groups">
     <section class="st-panel wide" aria-labelledby="g-first">
       <div class="intro">
         <h2 class="heading" id="g-first">Proteção na primeira vez</h2>
         <p class="caption muted">
-          Quando um jogo abre pela primeira vez, o Stapes ainda não sabe o volume dele. Por isso o jogo começa mais
-          baixo, é medido em uns 20 segundos de som e depois vai para o seu volume.
+          Um jogo novo começa mais baixo até o Stapes medir o volume dele.
         </p>
       </div>
       <FirstOpening
@@ -54,7 +56,7 @@
       <div class="switch">
         <span class="text">
           <span id="s-notice">Avisar quando um jogo abrir</span>
-          <span class="caption muted">Um cartão no canto da tela, nunca por cima de um jogo em tela cheia.</span>
+          <span class="caption muted">Nunca por cima de um jogo em tela cheia.</span>
         </span>
         <button
           class="st-toggle"
@@ -73,9 +75,10 @@
     </section>
   </div>
 
-  <p class="caption muted">
-    Stapes {engineVersion ?? ""}. Só usa o mixer de volume do Windows: nunca injeta código nem lê a memória dos jogos.
-  </p>
+  <footer class="caption muted">
+    <span>O Stapes só usa o mixer de volume do Windows. Nunca injeta código nem lê a memória dos jogos.</span>
+    <span>Versão {engineVersion ?? ""}</span>
+  </footer>
 </main>
 
 <style>
@@ -89,8 +92,7 @@
   }
   .intro {
     display: grid;
-    gap: var(--space-1);
-    max-width: 620px;
+    gap: 2px;
   }
   .switch {
     display: flex;
@@ -103,7 +105,9 @@
     gap: 2px;
     min-width: 0;
   }
-  .caption {
-    text-wrap: pretty;
+  footer {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-6);
   }
 </style>
