@@ -1,8 +1,8 @@
 <!--
   Controle deslizante do design system: arrastar, clicar na trilha ou usar o teclado
   (setas, Page Up/Down, Home/End). `oncommit` só dispara quando o jogador solta,
-  para o motor não receber um comando a cada pixel. `scale` é a trilha desenhada, quando ela
-  vai além do que o controle alcança.
+  para o motor não receber um comando a cada pixel. `scale` é a escala desenhada, quando ela
+  vai além do que o controle alcança: o que sobra fica pontilhado.
 -->
 <script lang="ts">
   import { clampTo, type Range } from "../levels";
@@ -22,7 +22,7 @@
   let dragging = false;
 
   const { min, max, step } = $derived(range);
-  const position = $derived((value - scale.min) / (scale.max - scale.min));
+  const place = (at: number) => (at - scale.min) / (scale.max - scale.min);
   const snap = (raw: number) => clampTo(range, Math.round(raw / step) * step);
 
   function fromPointer(event: PointerEvent): number {
@@ -72,7 +72,9 @@
 
 <div
   class="st-slider"
-  style:--v={position}
+  style:--v={place(value)}
+  style:--from={place(min)}
+  style:--to={place(max)}
   bind:this={track}
   onpointerdown={down}
   onpointermove={move}

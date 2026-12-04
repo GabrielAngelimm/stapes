@@ -56,7 +56,11 @@
   const summary = $derived.by(() => {
     const lowered = rows.filter(({ volume }) => volume.lowered).length;
     const kept = rows.length - lowered;
-    return `${lowered} ${lowered === 1 ? "baixado" : "baixados"}, ${kept} como ${kept === 1 ? "está" : "estão"}`;
+    const parts = [
+      lowered > 0 && `${lowered} ${lowered === 1 ? "baixado" : "baixados"}`,
+      kept > 0 && `${kept} como ${kept === 1 ? "está" : "estão"}`,
+    ];
+    return parts.filter(Boolean).join(", ");
   });
 </script>
 

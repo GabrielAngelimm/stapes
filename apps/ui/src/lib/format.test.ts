@@ -54,11 +54,16 @@ describe("describeLouder", () => {
 
 describe("describeLevel", () => {
   it("compara um número da escala com os jogos mais altos", () => {
-    expect(describeLevel(20)).toBe("Um quinto do volume dos jogos mais altos");
+    expect(describeLevel(22)).toBe("Um quinto do volume dos jogos mais altos");
     expect(describeLevel(33)).toBe("Um terço do volume dos jogos mais altos");
     expect(describeLevel(50)).toBe("Metade do volume dos jogos mais altos");
     expect(describeLevel(67)).toBe("Dois terços do volume dos jogos mais altos");
-    expect(describeLevel(90)).toBe("Quase tão alto quanto os jogos mais altos");
+    expect(describeLevel(85)).toBe("Quase tão alto quanto os jogos mais altos");
+  });
+
+  it("diz quando o controle não vai além", () => {
+    expect(describeLevel(20)).toBe("O mínimo, um quinto dos jogos mais altos");
+    expect(describeLevel(90)).toBe("O máximo, quase como os jogos mais altos");
   });
 });
 

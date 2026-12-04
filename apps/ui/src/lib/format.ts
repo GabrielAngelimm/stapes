@@ -1,7 +1,7 @@
 // Como números e estados viram texto, seguindo a voz do design system.
 // O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes técnicos".
 
-import { gameVolume, isAdjusted, toLevel } from "./levels";
+import { YOUR_VOLUME, gameVolume, isAdjusted, toLevel } from "./levels";
 import type { ProfileSource, SessionState, SessionView } from "./protocol";
 
 const MINUS = "−";
@@ -69,6 +69,8 @@ export function describeLouder(db: number): string {
 
 /** O que um número da escala quer dizer, comparado com os jogos mais altos. */
 export function describeLevel(level: number): string {
+  if (level <= YOUR_VOLUME.min) return "O mínimo, um quinto dos jogos mais altos";
+  if (level >= YOUR_VOLUME.max) return "O máximo, quase como os jogos mais altos";
   if (level >= 80) return "Quase tão alto quanto os jogos mais altos";
   return `${shareOfLoudest(level)} do volume dos jogos mais altos`;
 }
