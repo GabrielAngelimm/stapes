@@ -12,11 +12,11 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 
 - [ ] Reiniciar o PC: o motor volta sozinho, o ícone aparece e o primeiro jogo já abre protegido. _2026-12-03: o motor voltou 34 s depois de o Windows ligar, esperou a saída de áudio ficar pronta e o ícone apareceu. Falta ver o primeiro jogo._
 - [ ] Rainbow Six Siege e For Honor: medir de novo, com o progresso aparecendo, e abrir a segunda vez já no volume certo. _2026-12-03: o For Honor abriu a −12 dB em 0,9 ms, e o chat de voz dele em 0,3 ms. O chat se pôs a 100% sozinho, e o jogo fica mudo fora de foco: os dois casos foram corrigidos ([ADR 0011](adr/0011-quem-mexeu-no-volume.md)). Falta ouvi-lo tocar._
-- [ ] Três jogos que nunca abriram com o Stapes. Com eles, o placar da fase 0 vai a 6 de 10.
-- [ ] Um jogo em janela mostra o aviso de abertura; um em tela cheia, não. _2026-12-03: o Resident Evil 5 em tela cheia não mostrou. Falta um em janela._
+- [ ] Três jogos que nunca abriram com o Stapes. Com eles, o placar da fase 0 vai a 6 de 10. _2026-12-03: o primeiro foi o Unravel Two, protegido em 0,3 ms, medido em 38 s e já no volume certo na segunda abertura. Faltam dois._
+- [ ] Um jogo em janela mostra o aviso de abertura; um em tela cheia, não. _2026-12-03: o Resident Evil 5 e o Unravel Two em tela cheia não mostraram. Na primeira abertura do Unravel Two, que o Windows não viu como tela cheia, o motor mandou mostrar. Falta alguém confirmar que viu._
 - [ ] Trocar a saída de áudio (fone e caixa) com o jogo aberto.
 - [ ] Mexer no controle do jogo no mixer do Windows e na página de som das Configurações, e conferir que o volume volta ao sair.
-- [ ] CPU e memória com um jogo protegido, durante a medição e com o medidor na tela.
+- [x] CPU e memória com um jogo protegido, durante a medição e com o medidor na tela. _2026-12-03: [o motor fica dentro do orçamento de CPU](architecture/performance-budget.md#medido). A memória da interface segue na etapa 4._
 - [ ] Pergunta 2 da fase 0, observando a saída do escudo num jogo real, sem som de teste.
 
 ### Etapa 2: refinamento visual (≈ 10 rodadas)

@@ -100,7 +100,16 @@ A leitura de −50,5 LUFS não é o jogo: os 20 s medidos caíram na tela de car
 
 O aviso de abertura não apareceu: o R6 abriu em tela cheia, e é isso que se espera. O motor ainda não registrava o motivo; agora registra.
 
-Placar da pergunta 1: **3 de 3 jogos protegidos** (R6 com o probe e com o motor, RE5 e For Honor com o motor). Faltam 7 jogos para fechar o critério.
+#### Unravel Two (2026-12-03), primeiro jogo novo com as regras do ADR 0011
+
+| Hora (UTC) | O que aconteceu |
+| --- | --- |
+| 00:51:17,417 | Sessão de `UnravelTwo.exe` aberta; escudo cego (−12 dB) aplicado em 0,30 ms |
+| 00:51:55,640 | Medido em −32,0 LUFS, 38 s depois de abrir, contando só os momentos com som |
+| 00:51:58 | Fim da rampa, em 0 dB: o jogo é mais baixo que a referência, e o Stapes só abaixa |
+| 00:56:51,112 | Segunda abertura, já conhecida: 0 dB em 0,31 ms |
+
+Placar da pergunta 1: **4 de 4 jogos protegidos** (R6 com o probe e com o motor; RE5, For Honor e Unravel Two com o motor). Faltam 6 jogos para fechar o critério.
 
 ### Pergunta 3: anti-cheat
 

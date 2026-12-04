@@ -41,6 +41,8 @@ O Stapes só é usado se ninguém perceber que ele está ligado. Estes números 
 | Painel e janela principal juntos, em 2026-12-03 | 155,6 MB privados, 0% de CPU parados | < 120 MB: **estourado** |
 | Janela principal com o medidor ao vivo e o For Honor aberto, em 2026-12-03 | 157 a 221 MB privados, 6 a 33% de um núcleo enquanto o medidor anda | < 120 MB: **estourado** |
 | Motor medindo o For Honor mudo, em 2026-12-03 | 0,2% de um núcleo, 5,6 MB privados | < 1% |
+| Motor medindo o Unravel Two tocando, em 2026-12-03 | 0,5% de um núcleo, 6,1 MB privados | < 1% |
+| Motor protegendo o Unravel Two por 25 min, em 2026-12-03 | 0,01% de um núcleo, 5,4 MB privados, 20,3 MB de working set | < 0,2% de CPU; < 15 MB: **estourado** |
 
 O estouro do motor vem das bibliotecas de áudio do Windows carregadas para a captura: continuam mapeadas depois que a medição termina. São páginas compartilhadas, mas o orçamento conta o working set. Fica para o ajuste fino de desempenho (módulo 19), junto com a primeira abertura do painel, que precisa de folga.
 
