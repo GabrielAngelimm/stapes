@@ -125,10 +125,27 @@ mod tests {
             },
         );
         let row = &library.games[0];
-        // Against jump scares, a game at −9 LUFS (12 dB above −21) is cut to 4 dB above.
-        assert!((row.gain_db.unwrap() - -8.0).abs() < 1e-4);
+        // −9 LUFS is 11 dB above the default reference.
+        assert!((row.gain_db.unwrap() - -11.0).abs() < 1e-4);
         assert_eq!(row.last_seen_ms, Some(42));
         assert_eq!(row.art.cover.as_deref(), Some("steam:359550.jpg"));
+    }
+
+    #[test]
+    fn a_game_left_as_it_is_plays_at_its_own_volume() {
+        let store = Store::open_in_memory().unwrap();
+        let game = GameId::Steam(SteamAppId::new(359_550));
+        let mut knowledge = knowledge(&store);
+        knowledge.record_measured(&game, Lufs::new(-9.0));
+        knowledge.set_ignored(&game, true);
+        let library = build(
+            &[entry(359_550, "Rainbow Six Siege")],
+            &[],
+            &knowledge,
+            |_| GameArt::default(),
+        );
+        assert!(library.games[0].ignored);
+        assert_eq!(library.games[0].gain_db, Some(0.0));
     }
 
     #[test]

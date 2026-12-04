@@ -205,8 +205,8 @@ impl Orchestrator {
         self.publish_library();
     }
 
-    /// "Não é um jogo" and its undo. Ignoring a game that is playing gives it back the
-    /// player's own volume at once; protecting it again starts on its next session.
+    /// "Deixar como está" and its undo. A game that is playing gets the player's own volume
+    /// back at once; managing it again starts on its next session.
     pub(super) fn set_ignored(&mut self, game: &GameId, ignored: bool) {
         if let Err(error) = self.store.set_ignored(game, ignored) {
             tracing::error!(%error, "could not save the ignored game");

@@ -78,14 +78,9 @@ impl Orchestrator {
             ToEngine::Remeasure { game } => with_game(&game, |game| self.remeasure(game)),
             ToEngine::SetReference { lufs } => {
                 let reference = Reference::new(Lufs::new(lufs));
+                tracing::info!(reference = %reference.get(), "the player picked their volume");
                 report("reference", self.store.set_reference(reference));
                 self.change_policy(|policy| policy.with_reference(reference));
-            }
-            ToEngine::SetMode { mode } => {
-                let mode = settings::mode(mode);
-                tracing::info!(?mode, "mode changed");
-                report("mode", settings::save_mode(&self.store, mode));
-                self.change_policy(|policy| policy.with_mode(mode));
             }
             ToEngine::SetBlindShield { db } => {
                 let shield = Decibels::new(db);
@@ -170,10 +165,10 @@ impl Orchestrator {
         let is_open = |game: &GameId| open.iter().any(|tracked| tracked.session.game() == game);
         let recent = self
             .store
-            .recent(RECENT_GAMES + open.len())
+            .recent()
             .unwrap_or_default()
             .iter()
-            .filter(|seen| !is_open(&seen.game))
+            .filter(|seen| !is_open(&seen.game) && !knowledge.is_ignored(&seen.game))
             .take(RECENT_GAMES)
             .map(|seen| view::recent(seen, knowledge, self.artwork.of(&seen.game)))
             .collect();
@@ -215,7 +210,7 @@ impl Orchestrator {
         if !self.watching.library || !self.ui.connected() {
             return;
         }
-        let seen = self.store.recent(usize::MAX).unwrap_or_else(|error| {
+        let seen = self.store.recent().unwrap_or_else(|error| {
             tracing::warn!(%error, "could not read the games seen; the library lists installed games only");
             Vec::new()
         });

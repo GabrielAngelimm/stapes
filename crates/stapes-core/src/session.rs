@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn known_game_gets_its_gain_before_the_first_sound() {
         let session = start(Some(ARC_RAIDERS));
-        assert!(close(Some(session.gain()), -8.6));
+        assert!(close(Some(session.gain()), -7.6));
         assert_eq!(session.phase(), Phase::Holding);
     }
 
@@ -269,8 +269,8 @@ mod tests {
         session.on_measured(ARC_RAIDERS, secs(20.0));
         assert_eq!(session.loudness(), Some(ARC_RAIDERS));
 
-        assert!(close(session.tick(secs(21.5)), -10.3));
-        assert!(close(session.tick(secs(23.0)), -8.6));
+        assert!(close(session.tick(secs(21.5)), -9.8));
+        assert!(close(session.tick(secs(23.0)), -7.6));
         assert_eq!(session.phase(), Phase::Holding);
         assert_eq!(session.tick(secs(30.0)), None);
     }
@@ -295,7 +295,7 @@ mod tests {
     fn fine_tuning_applies_immediately() {
         let mut session = start(Some(ARC_RAIDERS));
         let tuned = session.set_adjustment(Adjustment::new(Decibels::new(-1.5)));
-        assert!(close(tuned, -10.1));
+        assert!(close(tuned, -9.1));
     }
 
     #[test]

@@ -58,6 +58,11 @@ const MIGRATIONS: &[&str] = &[
     r"
     ALTER TABLE volume_journal RENAME COLUMN executable TO volume;
 ",
+    // The two modes became one rule (ADR 0012). The reference meant something else under them
+    // (a game could play 4 dB above it), so the player picks it again.
+    r"
+    DELETE FROM settings WHERE key IN ('mode', 'reference_lufs');
+",
 ];
 
 const REFERENCE_KEY: &str = "reference_lufs";
@@ -356,16 +361,16 @@ impl Store {
         Ok(())
     }
 
-    /// The reference loudness ([`Reference::DEFAULT`] until the player picks one).
+    /// The reference loudness, if the player picked one.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
-    pub fn reference(&self) -> Result<Reference, StoreError> {
+    pub fn reference(&self) -> Result<Option<Reference>, StoreError> {
         Ok(self
             .setting(REFERENCE_KEY)?
             .and_then(|value| value.parse::<f32>().ok())
-            .map_or(Reference::DEFAULT, |value| Reference::new(Lufs::new(value))))
+            .map(|value| Reference::new(Lufs::new(value))))
     }
 
     /// Stores the reference loudness.
@@ -442,16 +447,16 @@ impl Store {
         Ok(())
     }
 
-    /// The games seen most recently, newest first.
+    /// Every game seen, the most recent first.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
-    pub fn recent(&self, limit: usize) -> Result<Vec<SeenGame>, StoreError> {
+    pub fn recent(&self) -> Result<Vec<SeenGame>, StoreError> {
         let mut statement = self
             .connection
-            .prepare("SELECT game, title, last_seen FROM seen ORDER BY last_seen DESC LIMIT ?1")?;
-        let rows = statement.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+            .prepare("SELECT game, title, last_seen FROM seen ORDER BY last_seen DESC")?;
+        let rows = statement.query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
@@ -570,13 +575,10 @@ mod tests {
     #[test]
     fn text_settings_are_stored_and_replaced() {
         let store = store();
-        assert_eq!(store.setting("mode").unwrap(), None);
-        store.set_setting("mode", "levelAll").unwrap();
-        store.set_setting("mode", "againstJumpScares").unwrap();
-        assert_eq!(
-            store.setting("mode").unwrap().as_deref(),
-            Some("againstJumpScares")
-        );
+        assert_eq!(store.setting("theme").unwrap(), None);
+        store.set_setting("theme", "light").unwrap();
+        store.set_setting("theme", "dark").unwrap();
+        assert_eq!(store.setting("theme").unwrap().as_deref(), Some("dark"));
     }
 
     #[test]
@@ -584,7 +586,7 @@ mod tests {
         let store = store();
         assert_eq!(store.profiles(&cs2()).unwrap(), GameProfiles::default());
         assert_eq!(store.adjustment(&cs2()).unwrap(), Adjustment::NONE);
-        assert_eq!(store.reference().unwrap(), Reference::DEFAULT);
+        assert_eq!(store.reference().unwrap(), None);
         assert!(store.journal().unwrap().is_empty());
     }
 
@@ -668,7 +670,8 @@ mod tests {
         store
             .set_reference(Reference::new(Lufs::new(-18.0)))
             .unwrap();
-        assert!(close(store.reference().unwrap().get().get(), -18.0));
+        let picked = store.reference().unwrap().unwrap();
+        assert!(close(picked.get().get(), -18.0));
     }
 
     #[test]
@@ -695,11 +698,10 @@ mod tests {
         store
             .record_seen(&cs2(), "Counter-Strike 2", 3_000)
             .unwrap();
-        let recent = store.recent(5).unwrap();
+        let recent = store.recent().unwrap();
         assert_eq!(recent.len(), 2);
         assert_eq!(recent[0].game, cs2());
         assert_eq!(recent[0].last_seen_ms, 3_000);
-        assert_eq!(store.recent(1).unwrap().len(), 1);
     }
 
     #[test]
@@ -711,15 +713,19 @@ mod tests {
             .execute_batch(
                 r"PRAGMA user_version = 2;
                   INSERT INTO seen (game, title, gain, last_seen) VALUES ('steam:730', 'CS2', -5.0, 7);
-                  INSERT INTO volume_journal (executable, original) VALUES ('c:\game.exe', 0.6);",
+                  INSERT INTO volume_journal (executable, original) VALUES ('c:\game.exe', 0.6);
+                  INSERT INTO settings (key, value) VALUES ('reference_lufs', '-21'), ('launch_notice', '0');",
             )
             .unwrap();
         let store = Store::prepare(connection).unwrap();
-        assert_eq!(store.recent(5).unwrap()[0].last_seen_ms, 7);
+        assert_eq!(store.recent().unwrap()[0].last_seen_ms, 7);
         let journal = store.journal().unwrap();
         assert_eq!(journal[0].volume, r"c:\game.exe");
         assert!(close(journal[0].original, 0.6));
         assert_eq!(journal[0].applied, None);
+        // The reference meant something else before ADR 0012. The other preferences stay.
+        assert_eq!(store.reference().unwrap(), None);
+        assert!(!store.flag("launch_notice", true).unwrap());
     }
 
     #[test]

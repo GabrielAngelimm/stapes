@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a message changes in a way an older peer cannot read.
-pub const PROTOCOL_VERSION: u16 = 3;
+pub const PROTOCOL_VERSION: u16 = 4;
 
 /// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
 ///
@@ -82,15 +82,10 @@ pub enum ToEngine {
         /// Whether updates should flow.
         enabled: bool,
     },
-    /// Change the reference loudness for every game.
+    /// Change the loudest any game may play ("Seu volume").
     SetReference {
         /// New reference, in LUFS.
         lufs: f32,
-    },
-    /// Switch between "contra susto" and "nivelar todos".
-    SetMode {
-        /// The new mode.
-        mode: ModeView,
     },
     /// Change the gain a game gets while Stapes measures it for the first time.
     SetBlindShield {
@@ -138,24 +133,12 @@ pub enum ToEngine {
     Resume,
 }
 
-/// How much Stapes evens games out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ModeView {
-    /// Turns down only games that open well above the reference.
-    AgainstJumpScares,
-    /// Brings every game to the reference.
-    LevelAll,
-}
-
 /// The player's preferences, as Settings shows them.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    /// How much Stapes evens games out.
-    pub mode: ModeView,
-    /// How far above the reference "contra susto" lets a game play, in dB.
-    pub jump_scare_margin_db: f32,
+    /// Whether the player picked the reference, instead of still using the default.
+    pub reference_chosen: bool,
     /// The gain a game gets while Stapes measures it for the first time, in dB.
     pub blind_shield_db: f32,
     /// Whether the launch notice shows when a game opens.
@@ -192,6 +175,8 @@ pub struct RecentGame {
     pub game: GameKey,
     /// The game's display name.
     pub title: String,
+    /// The game's known loudness, in LUFS, measured or from the community.
+    pub loudness_lufs: Option<f32>,
     /// The gain Stapes plays the game at, in dB, once its loudness is known.
     pub gain_db: Option<f32>,
     /// When it was last seen, in Unix milliseconds.

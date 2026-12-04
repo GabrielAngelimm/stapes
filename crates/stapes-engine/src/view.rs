@@ -32,10 +32,14 @@ pub(crate) fn source(
     }
 }
 
-/// The gain Stapes plays a game at, in dB. A game it never measured has none: what it gets is
-/// the blind shield, only until the measurement is done.
+/// The gain Stapes plays a game at, in dB: none at all for a game the player wants left as it
+/// is. A game it never measured has no gain yet: what it gets is the blind shield, only until
+/// the measurement is done.
 pub(crate) fn known_gain(game: &GameId, knowledge: &Knowledge) -> Option<f32> {
     let loudness = knowledge.profile(game)?.loudness;
+    if knowledge.is_ignored(game) {
+        return Some(0.0);
+    }
     let gain = knowledge
         .policy()
         .gain_for(loudness, knowledge.adjustment(game));
@@ -82,6 +86,7 @@ pub(crate) fn recent(seen: &SeenGame, knowledge: &Knowledge, art: GameArt) -> Re
     RecentGame {
         game: GameKey(seen.game.to_string()),
         title: seen.title.clone(),
+        loudness_lufs: knowledge.profile(&seen.game).map(|p| p.loudness.get()),
         gain_db: known_gain(&seen.game, knowledge),
         last_seen_ms: seen.last_seen_ms,
         art,
