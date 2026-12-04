@@ -1,7 +1,8 @@
 // Um motor de mentira, para desenvolver a interface no navegador. O app de verdade nunca
 // carrega este arquivo: lá, tudo vem do motor pelo IPC.
 //
-// `?cena=` escolhe a situação: `tocando` (a padrão), `medindo`, `parado` ou `sem-steam`.
+// `?cena=` escolhe a situação: `tocando` (a padrão), `medindo`, `mudo` (medindo um jogo
+// em silêncio), `parado` ou `sem-steam`.
 
 import type { EngineHandlers, EngineLink, WatchSubject } from "./engine";
 import { ADJUSTMENT, clampTo } from "./levels";
@@ -18,7 +19,7 @@ import type {
   ToEngine,
 } from "./protocol";
 
-type Scene = "tocando" | "medindo" | "parado" | "sem-steam";
+type Scene = "tocando" | "medindo" | "mudo" | "parado" | "sem-steam";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -94,7 +95,7 @@ export class SampleEngine implements EngineLink {
     handlers.snapshot(this.#snapshot());
     const meter = setInterval(() => {
       const session = this.#session();
-      if (session) handlers.meter?.(meterFrame(session, performance.now()));
+      if (session && this.#scene !== "mudo") handlers.meter?.(meterFrame(session, performance.now()));
     }, 66);
     const measuring = setInterval(() => {
       if (this.#scene !== "medindo") return;
@@ -171,7 +172,9 @@ export class SampleEngine implements EngineLink {
   /** O jogo tocando nesta cena. */
   #playing(): SampleGame | undefined {
     if (this.#scene === "tocando") return this.#games.find((game) => game.appId === 359550 && !game.ignored);
-    if (this.#scene === "medindo") return this.#games.find((game) => game.appId === 21690 && !game.ignored);
+    if (this.#scene === "medindo" || this.#scene === "mudo") {
+      return this.#games.find((game) => game.appId === 21690 && !game.ignored);
+    }
     return undefined;
   }
 
