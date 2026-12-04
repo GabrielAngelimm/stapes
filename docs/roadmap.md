@@ -22,6 +22,7 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 ### Etapa 2: refinamento visual (≈ 10 rodadas)
 
 - [ ] A lista de ajustes de quem usa, que vem primeiro.
+- [x] Volume em um número de 0 a 100, em vez de LUFS e dB, e uma regra só no lugar dos dois modos ([ADR 0012](adr/0012-uma-regra-e-um-numero.md)). _2026-12-03: pedido de quem usa, que não entendia a referência nem os números negativos. Falta o OK dele._
 - [x] Capas dos jogos também no painel e no aviso, como na biblioteca. _2026-12-03: as da Steam deste PC, conferidas no app; o detalhe do jogo ganhou a arte larga._
 - [x] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor. _2026-12-03._
 - [x] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão. _2026-12-03: virou "Começa baixo até ser medido"._
@@ -35,9 +36,10 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 
 ### Etapa 3: o que falta da fase 3 (≈ 27 rodadas)
 
-- [ ] Primeira execução (3.5) e som de teste (3.6, só com o OK explícito).
+- [ ] Primeira execução (3.5), que leva o jogador a "Seu volume".
+- [ ] A cena de "Seu volume" (3.6) ouvida e aprovada por quem usa. _2026-12-03: a primeira versão existe, toda gerada. Trocá-la por gravações de verdade, com voz, é uma opção._
 - [ ] Histórico de volume e gráfico do detalhe (3.7).
-- [ ] "Nivelar todos" ouvindo o jogo durante a partida (3.8).
+- [ ] Notar sozinho quando o jogador mudou o volume dentro do jogo, ouvindo alguns segundos de cada abertura (3.8).
 - [ ] Botão de pausar. As mensagens já existem no contrato; faltam o motor e a tela.
 - [ ] Atalhos globais (parte da 3.4).
 - [ ] Teclado, leitor de tela e estados vazios (3.9).
@@ -102,22 +104,21 @@ Biblioteca, detalhe do jogo com gráfico, ajustes e a primeira execução com o 
 Decisões de produto, 2026-12-01:
 
 - **O Stapes só abaixa.** O ganho vale em cima do volume que o jogador deixou no mixer do Windows e nunca passa dele.
-- **Dois modos.** "Contra susto" é o padrão: baixa só os jogos que abrem bem acima da referência, e um jogo que o jogador já ajustou fica como está. "Nivelar todos" é opcional: mantém todos os jogos perto da referência e, quando a 3.8 chegar, segue medindo durante a partida.
-- **"Bem acima" são 4 dB** (2026-12-01). No "Contra susto", um jogo até 4 dB acima da referência fica como está; um jogo mais alto é baixado até 4 dB acima dela, nunca mais. O Rainbow Six Siege do jeito que o jogador deixou (−17,5 LUFS com referência de −21) não é cortado. A margem é uma constante do núcleo (`Mode::JUMP_SCARE_MARGIN`) e pode virar ajuste se os testes pedirem.
+- **Uma regra e um número** (2026-12-03). Um jogo mais alto que "Seu volume" é baixado até ele, e um mais baixo fica como está. Substitui os modos "Contra susto" e "Nivelar todos" ([ADR 0012](adr/0012-uma-regra-e-um-numero.md)).
 
 | # | Módulo | Rodadas | Estado |
 | --- | --- | --- | --- |
 | 3.1 | Janela principal: criada sob demanda, barra de título própria, navegação, tema | 4 | Feito |
 | 3.2 | Biblioteca: jogos da Steam pelo IPC, estados, filtros, busca, capas da biblioteca Steam | 5 | Feito |
-| 3.3 | Detalhe do jogo: fatos, ajuste fino sob o teto, medir de novo, "não é um jogo" | 3 | Feito |
-| 3.4 | Ajustes: os dois modos, referência, volume da primeira abertura, aviso, iniciar com o Windows, tema, atalhos globais | 7 | Feito, menos os atalhos globais |
+| 3.3 | Detalhe do jogo: volume só dele, usar como meu volume, deixar como está, medir de novo | 3 | Feito |
+| 3.4 | "Seu volume" e Ajustes: proteção na primeira vez, aviso, iniciar com o Windows, tema, atalhos globais | 7 | Feito, menos os atalhos globais |
 | 3.5 | Primeira execução: os quatro passos e o destaque do ícone na bandeja | 3 | |
-| 3.6 | Som de teste: ruído rosa na referência, entrando baixo e subindo aos poucos | 5 | |
+| 3.6 | A cena para escolher "Seu volume", entrando do silêncio e seguindo o controle | 5 | Feito, falta alguém ouvir |
 | 3.7 | Histórico de volume e o gráfico do detalhe | 6 | |
-| 3.8 | Modo "Nivelar todos": medição leve durante a partida e ajuste lento | 6 | O modo existe, sem a parte durante a partida |
+| 3.8 | Notar quando o volume mudou dentro do jogo: medição leve a cada abertura | 6 | |
 | 3.9 | Estados vazios, tema claro, teclado e leitor de tela, revisão com capturas de tela | 3 | |
 
-O som de teste (3.6) só é ouvido com o OK explícito do jogador. O gráfico (3.7) depende de uma decisão: no modo "Contra susto" o motor não ouve o jogo depois da medição, para ficar leve, então o gráfico mostra a medição e as mudanças de ganho; a curva da partida inteira existe no modo "Nivelar todos".
+A cena (3.6) só toca quando o jogador clica. O gráfico (3.7) mostra a medição e as mudanças de volume: depois da medição o motor não ouve o jogo, para ficar leve.
 
 Pronto quando:
 

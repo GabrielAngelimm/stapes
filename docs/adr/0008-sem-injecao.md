@@ -18,5 +18,5 @@ O Stapes nunca abre o processo do jogo com permissão de escrita, nunca injeta c
 ## Consequências
 
 - O risco com anti-cheat é o mesmo de um mixer de volume comum: nenhum conhecido. A fase 0 testa isso com jogos reais.
-- O mixer só abaixa o volume. Jogos mais baixos que a referência ficam como estão.
+- O mixer só abaixa o volume. Jogos mais baixos que o volume do jogador ficam como estão.
 - A frase "não toca no jogo" entra na página da Steam.

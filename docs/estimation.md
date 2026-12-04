@@ -75,7 +75,7 @@ Feita depois das telas aprovadas, com o que as fases 1 e 2 ensinaram. A janela p
 | 3.5 | Primeira execução | 3 | 1,0 | 3 |
 | 3.6 | Som de teste | 3 | 1,5 | 5 |
 | 3.7 | Histórico de volume e gráfico | 4 | 1,5 | 6 |
-| 3.8 | Modo "Nivelar todos" | 4 | 1,5 | 6 |
+| 3.8 | Notar mudanças de volume dentro do jogo (era o modo "Nivelar todos") | 4 | 1,5 | 6 |
 | 3.9 | Estados vazios, tema claro, acessibilidade, revisão visual | 3 | 1,0 | 3 |
 
 - Rodadas-base: 32; ajustadas ao risco: 42; integração: +5.

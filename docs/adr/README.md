@@ -15,5 +15,6 @@ Cada decisão de arquitetura que é cara de desfazer ganha um registro curto: o 
 | [0009](0009-decisao-na-thread-do-windows.md) | Decidir o primeiro volume na thread de notificação do Windows | Aceito |
 | [0010](0010-devolver-o-volume-ao-fechar.md) | Devolver o volume quando o jogo fecha | Aceito, revisto pelo 0011 |
 | [0011](0011-quem-mexeu-no-volume.md) | Saber quem mexeu no volume | Aceito |
+| [0012](0012-uma-regra-e-um-numero.md) | Uma regra e um número de 0 a 100 | Aceito |
 
 Modelo para um novo registro: [`template.md`](template.md).

@@ -27,6 +27,7 @@ Ele não toca no jogo: usa só o mixer de volume do Windows, sem injetar código
 | `crates/stapes-engine` | O motor: reconhece jogos, aplica o volume, mede e devolve |
 | `apps/ui` | A interface: painel da bandeja, aviso de abertura e janela principal (Tauri 2 + Svelte 5) |
 | `tools/probe` | Protótipo da fase 0: mede se o volume chega antes do primeiro som |
+| `tools/scene` | Gera a cena que o jogador ouve para escolher "Seu volume" (Python e ffmpeg) |
 | `packages/design-tokens` | Tokens do design system convertidos em CSS e TypeScript |
 | `packages/ui-kit` | CSS dos componentes: medidor, botões, toggle, estados |
 | `docs` | Arquitetura, decisões, roteiro, padrões |
