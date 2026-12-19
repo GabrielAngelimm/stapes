@@ -24,7 +24,7 @@ export function applyTheme(theme: Theme): void {
 
 /** Troca o tema com as cores se fundindo, em vez de piscar de uma vez. */
 export function saveTheme(theme: Theme): void {
-  moveTo("theme", () => applyTheme(theme));
+  moveTo(["theme"], () => applyTheme(theme));
   try {
     localStorage.setItem(KEY, theme);
   } catch {

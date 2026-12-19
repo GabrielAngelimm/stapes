@@ -292,22 +292,59 @@ details::details-content {
 }
 details[open]::details-content { block-size: auto; }
 
-/* Transições de vista (motion.ts): só o que mudou se move, o resto da janela fica parado. */
-::view-transition-group(*) { animation-duration: .22s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
-:root:active-view-transition-type(theme)::view-transition-group(*) { animation-duration: .36s; }
-:root:active-view-transition-type(section, close)::view-transition-old(root),
-:root:active-view-transition-type(section, close)::view-transition-new(root) { animation: none; }
-/* A página não muda de tamanho animada (o texto esticaria): ela já chega no tamanho novo, e a
-   antiga fica no tamanho dela por baixo. */
-:root:active-view-transition-type(section, close)::view-transition-group(page),
-:root:active-view-transition-type(section, close)::view-transition-new(page) { animation: none; }
-:root:active-view-transition-type(section, close)::view-transition-old(page) { inline-size: auto; }
-/* Seção: a página antiga apaga depressa, e a nova sobe no lugar com o próprio `st-rise`. */
-:root:active-view-transition-type(section)::view-transition-old(page),
-:root:active-view-transition-type(section)::view-transition-old(detail) { animation: st-fade .1s ease-in reverse both; }
-/* Fechar o detalhe: ele sai pela direita, e a página já ocupa o lugar dele. */
-:root:active-view-transition-type(close)::view-transition-old(page) { display: none; }
-:root:active-view-transition-type(close)::view-transition-old(detail) { animation: st-leave .18s ease-in both; }
+/* Transições de vista (motion.ts). Só a página, a gaveta do detalhe e a capa viajam: a barra de
+   título e o menu ficam vivos, e um clique no meio do caminho já vale. */
+@keyframes st-from-below { from { opacity: 0; transform: translateY(32px); } }
+@keyframes st-from-above { from { opacity: 0; transform: translateY(-32px); } }
+@keyframes st-to-below { to { opacity: 0; transform: translateY(20px); } }
+@keyframes st-to-above { to { opacity: 0; transform: translateY(-20px); } }
+@keyframes st-drawer-in { from { transform: translateX(100%); } }
+@keyframes st-drawer-out { to { transform: translateX(100%); } }
+
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+:root:active-view-transition-type(down, up, open, close) {
+  view-transition-name: none;
+  & .win main { view-transition-name: page; }
+  & .win aside { view-transition-name: detail; }
+}
+:root:active-view-transition-type(open, close) {
+  & aside .banner { view-transition-name: art; }
+  & aside .close { view-transition-name: shut; }
+}
+
+/* A página e a gaveta nunca esticam: cada uma já tem o tamanho certo. Só o nome da animação sai: a
+   duração e o preenchimento passam daqui para as imagens, e sem eles a página antiga voltaria. */
+::view-transition-group(page), ::view-transition-group(detail) { animation-name: none; }
+::view-transition-old(page), ::view-transition-old(detail) { inline-size: auto; }
+
+/* No menu, as seções ficam uma embaixo da outra: descer traz a de baixo, subir traz a de cima. */
+:root:active-view-transition-type(down) {
+  &::view-transition-old(page) { animation: st-to-above .11s ease-in both; }
+  &::view-transition-new(page) { animation: st-from-below .34s cubic-bezier(.2, .8, .2, 1) .07s both; }
+}
+:root:active-view-transition-type(up) {
+  &::view-transition-old(page) { animation: st-to-below .11s ease-in both; }
+  &::view-transition-new(page) { animation: st-from-above .34s cubic-bezier(.2, .8, .2, 1) .07s both; }
+}
+/* Abrir ou fechar a gaveta: a página só troca de largura, e as duas versões se fundem. */
+:root:active-view-transition-type(open, close)::view-transition-image-pair(page) { animation-duration: .2s; }
+
+/* O detalhe é uma gaveta: entra inteira pela direita e volta por onde veio. */
+::view-transition-group(detail) { z-index: 1; }
+::view-transition-new(detail) { animation: st-drawer-in .34s cubic-bezier(.2, .8, .2, 1) both; }
+::view-transition-old(detail) { animation: st-drawer-out .26s cubic-bezier(.4, 0, .7, .2) both; }
+
+/* A capa sai da linha do jogo, cresce e vira a arte do detalhe. Na volta, o contrário. */
+::view-transition-group(art) { z-index: 2; }
+::view-transition-image-pair(art) { overflow: clip; border-radius: var(--radius-sm); }
+::view-transition-old(art), ::view-transition-new(art) { inline-size: 100%; block-size: 100%; object-fit: cover; }
+/* O botão de fechar fica por cima da capa, no lugar dele. */
+::view-transition-group(shut) { z-index: 3; }
+::view-transition-old(shut) { animation-duration: .1s; }
+/* Sem a capa à vista na lista, a arte anda junto com a gaveta. */
+::view-transition-new(art):only-child { animation: st-drawer-in .34s cubic-bezier(.2, .8, .2, 1) both; }
+::view-transition-old(art):only-child { animation: st-drawer-out .26s cubic-bezier(.4, 0, .7, .2) both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

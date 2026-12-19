@@ -46,14 +46,40 @@
   const selectedGame = $derived(games.find((g) => g.game === selected) ?? null);
   const selectedSession = $derived(snapshot?.sessions.find((s) => s.game === selected));
 
-  /** Troca de seção: a página antiga apaga e a nova sobe, sem mexer no resto da janela. */
-  const go = (next: Section, then?: () => void) =>
-    moveTo("section", () => {
-      section = next;
-      then?.();
-    });
-  /** Fecha o detalhe: ele sai pela direita. */
-  const close = () => selected !== null && moveTo("close", () => (selected = null));
+  let body = $state<HTMLElement | null>(null);
+  /** A capa de um jogo na lista aberta, se ela está à vista. */
+  function coverOf(game: GameKey): HTMLElement | null {
+    const cover = body?.querySelector<HTMLElement>(`[data-game="${CSS.escape(game)}"] .st-cover`);
+    const list = cover?.closest(".st-scroll")?.getBoundingClientRect();
+    const place = cover?.getBoundingClientRect();
+    return cover && list && place && place.top >= list.top && place.bottom <= list.bottom ? cover : null;
+  }
+
+  /** Troca de seção: a página vem do lado do menu para onde o jogador foi. */
+  function go(next: Section) {
+    if (next === section) return;
+    const change = SECTIONS.indexOf(next) > SECTIONS.indexOf(section) ? "down" : "up";
+    moveTo([change], () => (section = next));
+  }
+  /** Abre o detalhe: a gaveta entra pela direita, e a capa do jogo viaja até ela. */
+  function open(game: GameKey) {
+    // Com a gaveta já aberta, só o conteúdo dela troca: as setas do teclado andam sem esperar.
+    if (section === "library" && selectedGame) {
+      selected = game;
+      return;
+    }
+    const show = () => {
+      section = "library";
+      selected = game;
+    };
+    moveTo(section === "library" ? ["open"] : ["up", "open"], show, { from: coverOf(game) });
+  }
+  /** Fecha o detalhe: a gaveta volta pela direita, e a capa volta para a lista. */
+  function close() {
+    const game = selected;
+    if (section !== "library" || game === null) return;
+    moveTo(["close"], () => (selected = null), { to: () => coverOf(game) });
+  }
 
   const status = $derived.by(() => {
     const session = snapshot?.sessions[0];
@@ -67,7 +93,7 @@
 
 <div class="win">
   <TitleBar />
-  <div class="body" class:with-detail={section === "library" && selectedGame}>
+  <div class="body st-fade" class:with-detail={section === "library" && selectedGame} bind:this={body}>
     <nav class="side" aria-label="Seções">
       <div class="nav" style:--at={SECTIONS.indexOf(section)}>
         <!-- O destaque da seção aberta desliza até a próxima. -->
@@ -110,7 +136,7 @@
         referenceLufs={snapshot.referenceLufs}
         chosen={snapshot.settings.referenceChosen}
         send={(message) => engine.send(message)}
-        onopen={(game) => go("library", () => (selected = game))}
+        onopen={open}
       />
     {:else}
       <LibraryView
@@ -119,7 +145,7 @@
         {games}
         {meter}
         {selected}
-        onselect={(game) => (selected = game)}
+        onselect={open}
         onpickvolume={() => go("volume")}
       />
     {/if}
@@ -177,7 +203,7 @@
     border-radius: var(--radius-sm);
     background: var(--surface-raised);
     transform: translateY(calc(var(--at) * var(--step)));
-    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .item {
     position: relative;
@@ -190,7 +216,8 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-muted);
-    font: 500 13px/18px var(--font-sans);
+    /* O mesmo peso aberto ou não: em negrito, o nome mudaria de largura ao ser escolhido. */
+    font: 550 13px/18px var(--font-sans);
     text-align: left;
     transition:
       background-color 0.14s,
@@ -203,14 +230,6 @@
   .item[aria-current="page"] {
     background: transparent;
     color: var(--ink);
-    font-weight: 600;
-  }
-  /* A seção e o detalhe se movem sozinhos numa transição de vista (motion.ts). */
-  .body > :global(main) {
-    view-transition-name: page;
-  }
-  .body > :global(aside) {
-    view-transition-name: detail;
   }
   .item:focus-visible {
     outline: 2px solid var(--focus);
