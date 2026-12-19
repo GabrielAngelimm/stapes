@@ -3,7 +3,7 @@
   Sem ela, um bloco com as iniciais numa cor derivada do jogo.
 -->
 <script lang="ts">
-  import { gameImage } from "../image.svelte";
+  import { gameImage, reveal } from "../image.svelte";
   import type { GameArt } from "../protocol";
 
   interface Props {
@@ -32,7 +32,9 @@
 
 <span class="st-cover" class:st-cover--lg={large} style:background={`hsl(${hue} 24% 28%)`} aria-hidden="true">
   {#if image.url}
-    <img src={image.url} alt="" decoding="async" loading="lazy" onerror={image.fail} />
+    {#key image.url}
+      <img class="st-reveal" src={image.url} alt="" decoding="async" loading="lazy" use:reveal onerror={image.fail} />
+    {/key}
   {:else}
     {initials}
   {/if}

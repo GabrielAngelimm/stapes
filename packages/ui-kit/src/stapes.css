@@ -56,6 +56,7 @@ button:disabled { cursor: default; }
 .st-seg button {
   height: 26px; padding: 0 10px; border: 0; border-radius: 3px; background: transparent;
   color: var(--ink-muted); font: 500 12px/1 var(--font-sans); cursor: pointer; white-space: nowrap;
+  transition: background-color .14s, color .14s, box-shadow .14s;
 }
 .st-seg button:hover { color: var(--ink); }
 .st-seg button[aria-pressed="true"] { background: var(--control-on); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.16); }
@@ -104,10 +105,13 @@ button:disabled { cursor: default; }
 .st-toggle::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px;
   border-radius: var(--radius-pill); background: var(--ink-muted);
-  transition: transform .26s cubic-bezier(.2, .8, .2, 1), background-color .18s;
+  transition: transform .26s cubic-bezier(.2, .8, .2, 1), width .16s cubic-bezier(.2, .8, .2, 1), background-color .18s;
 }
 .st-toggle[aria-checked="true"] { background: var(--muff); border-color: var(--muff); }
 .st-toggle[aria-checked="true"]::after { transform: translateX(16px); background: var(--on-muff); }
+/* Apertado, o botão se estica para o lado em que vai, como um interruptor de verdade. */
+.st-toggle:active::after { width: 15px; }
+.st-toggle[aria-checked="true"]:active::after { transform: translateX(13px); }
 
 /* Estado em texto: sem caixa, sem caixa alta. Três barras como um medidor em miniatura. */
 .st-state {
@@ -135,7 +139,7 @@ button:disabled { cursor: default; }
   position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
   height: 10px;
 }
-.st-meter i { background: var(--meter-off); border-radius: 1px; }
+.st-meter i { background: var(--meter-off); border-radius: 1px; transition: background-color .1s; }
 .st-meter i.out { background: var(--ink); }
 .st-meter i.cut { background: var(--muff); }
 /* O entalhe fica no vão entre dois segmentos, com uma folga da cor do fundo (`--behind`). */
@@ -183,6 +187,7 @@ button:disabled { cursor: default; }
 :root { --bleed: 10px; }
 .st-hit { position: relative; isolation: isolate; border-bottom: 1px solid var(--line); cursor: pointer; }
 .st-hit::before { content: ""; position: absolute; inset: -1px calc(-1 * var(--bleed)); z-index: -1; border-radius: var(--radius-sm); }
+.st-hit::before { transition: background-color .12s; }
 .st-hit:hover::before { background: var(--surface); }
 .st-hit[aria-selected="true"]::before { background: var(--surface-raised); }
 .st-hit:focus-visible { outline: none; }
@@ -269,8 +274,40 @@ button:disabled { cursor: default; }
 /* Movimento: só o que acabou de aparecer, e só uma vez */
 @keyframes st-rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes st-slide { from { opacity: 0; transform: translateX(12px); } }
-.st-rise { animation: st-rise .18s cubic-bezier(.2, .8, .2, 1); }
-.st-slide { animation: st-slide .18s cubic-bezier(.2, .8, .2, 1); }
+@keyframes st-fade { from { opacity: 0; } }
+@keyframes st-leave { to { opacity: 0; transform: translateX(12px); } }
+.st-rise { animation: st-rise .22s cubic-bezier(.2, .8, .2, 1); }
+.st-slide { animation: st-slide .22s cubic-bezier(.2, .8, .2, 1); }
+.st-fade { animation: st-fade .16s ease-out; }
+
+/* Uma imagem só aparece inteira: carregada, ela surge, em vez de se desenhar aos pedaços. */
+.st-reveal { opacity: 0; transition: opacity .3s ease-out; }
+.st-reveal.ready { opacity: 1; }
+
+/* Abrir e fechar um <details> acompanha a altura do que ele mostra. */
+:root { interpolate-size: allow-keywords; }
+details::details-content {
+  block-size: 0; overflow-y: clip;
+  transition: block-size .24s cubic-bezier(.2, .8, .2, 1), content-visibility .24s allow-discrete;
+}
+details[open]::details-content { block-size: auto; }
+
+/* Transições de vista (motion.ts): só o que mudou se move, o resto da janela fica parado. */
+::view-transition-group(*) { animation-duration: .22s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+:root:active-view-transition-type(theme)::view-transition-group(*) { animation-duration: .36s; }
+:root:active-view-transition-type(section, close)::view-transition-old(root),
+:root:active-view-transition-type(section, close)::view-transition-new(root) { animation: none; }
+/* A página não muda de tamanho animada (o texto esticaria): ela já chega no tamanho novo, e a
+   antiga fica no tamanho dela por baixo. */
+:root:active-view-transition-type(section, close)::view-transition-group(page),
+:root:active-view-transition-type(section, close)::view-transition-new(page) { animation: none; }
+:root:active-view-transition-type(section, close)::view-transition-old(page) { inline-size: auto; }
+/* Seção: a página antiga apaga depressa, e a nova sobe no lugar com o próprio `st-rise`. */
+:root:active-view-transition-type(section)::view-transition-old(page),
+:root:active-view-transition-type(section)::view-transition-old(detail) { animation: st-fade .1s ease-in reverse both; }
+/* Fechar o detalhe: ele sai pela direita, e a página já ocupa o lugar dele. */
+:root:active-view-transition-type(close)::view-transition-old(page) { display: none; }
+:root:active-view-transition-type(close)::view-transition-old(detail) { animation: st-leave .18s ease-in both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }

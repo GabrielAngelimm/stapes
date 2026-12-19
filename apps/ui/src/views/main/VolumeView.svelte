@@ -1,7 +1,7 @@
 <!--
   "Seu volume": o mais alto que um jogo pode tocar. O controle e os jogos dividem a mesma escala,
   e a linha amarela passa por todos: o que fica depois dela é o que o Stapes tira. Enquanto o
-  jogador arrasta, a cena e os jogos acompanham.
+  jogador arrasta, a cena e os jogos acompanham. Ao abrir, a linha desce pelos jogos.
 -->
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
@@ -70,7 +70,7 @@
     <p class="caption muted">Um jogo mais alto que isso é baixado até aqui. Um mais baixo fica como está.</p>
   </div>
 
-  <section class="board" style:--level={level / LEVEL_MAX} aria-label="Escolher o seu volume">
+  <section class="board" class:dragging={dragging !== null} style:--level={level / LEVEL_MAX} aria-label="Escolher o seu volume">
     <div class="line" aria-hidden="true"><i></i></div>
 
     <div class="row control">
@@ -113,8 +113,8 @@
         <span class="caption muted effect">{summary}</span>
       {/if}
     </div>
-    {#each rows as { game, volume } (game.game)}
-      <button class="row game st-hit" type="button" onclick={() => onopen(game.game)}>
+    {#each rows as { game, volume }, index (game.game)}
+      <button class="row game st-hit" type="button" style:--i={index} onclick={() => onopen(game.game)}>
         <span class="who">
           <Cover game={game.game} title={game.title} art={game.art} />
           <span class="names">
@@ -157,6 +157,30 @@
     width: 2px;
     margin-left: calc(var(--level) * 100% - 1px);
     background: var(--muff-ink);
+    transform-origin: top;
+    animation: drop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s backwards;
+    transition: margin-left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes drop {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  /* Cada jogo cresce até o volume dele logo depois que a linha passa. */
+  .game :global(.st-bar i) {
+    transform-origin: left;
+    animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(0.16s + var(--i) * 0.05s) backwards;
+    transition: width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  /* Arrastando, os jogos seguem a linha sem atraso. */
+  .dragging .line i,
+  .dragging .game :global(.st-bar i) {
+    transition: none;
   }
 
   .control {

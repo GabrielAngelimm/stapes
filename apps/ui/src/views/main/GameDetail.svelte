@@ -18,7 +18,7 @@
     formatLevel,
     formatTechnical,
   } from "../../lib/format";
-  import { gameImage } from "../../lib/image.svelte";
+  import { gameImage, reveal } from "../../lib/image.svelte";
   import { gainFor, gameVolume, isAdjusted, toLevel } from "../../lib/levels";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
@@ -82,50 +82,51 @@
   <button class="close" class:over-art={banner.url} type="button" aria-label="Fechar o detalhe" onclick={onclose}>
     <Icon name="close" />
   </button>
-  {#if banner.url}
-    <img class="banner" src={banner.url} alt="" decoding="async" onerror={banner.fail} />
-  {/if}
+  <!-- Outro jogo escolhido: o conteúdo troca com um esmaecer rápido, e a arte surge quando carrega. -->
+  {#key game.game}
+    {#if banner.url}
+      <img class="banner st-reveal" src={banner.url} alt="" decoding="async" use:reveal onerror={banner.fail} />
+    {/if}
 
-  <div class="content">
-    <div class="d-top">
-      {#if !banner.url}
-        <Cover game={game.game} title={game.title} art={game.art} large />
-      {/if}
-      <div class="who">
-        <h2 class="t">{game.title}</h2>
-        <div class="caption muted">{when}</div>
+    <div class="content st-fade">
+      <div class="d-top">
+        {#if !banner.url}
+          <Cover game={game.game} title={game.title} art={game.art} large />
+        {/if}
+        <div class="who">
+          <h2 class="t">{game.title}</h2>
+          <div class="caption muted">{when}</div>
+        </div>
       </div>
+
+      <div class="d-volume">
+        {#if volume}<VolumeReadout {volume} large />{/if}
+        {#if measuring}
+          <MeasureProgress {...measuring} />
+        {:else if loudness !== null}
+          <LevelMeter inputLufs={loudness} outputLufs={loudness + gain} {referenceLufs} labelled />
+        {/if}
+        <p class="explain caption">{explanation}</p>
+      </div>
+
+      {#if loudness !== null && !game.ignored && !measuring}
+        <div class="step">
+          <span>Volume deste jogo</span>
+          <GameVolumeStep
+            title={game.title}
+            loudnessLufs={loudness}
+            adjustmentDb={adjustment}
+            {referenceLufs}
+            onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+          />
+        </div>
+      {/if}
     </div>
 
-    <div class="d-volume">
-      {#if volume}<VolumeReadout {volume} large />{/if}
-      {#if measuring}
-        <MeasureProgress {...measuring} />
-      {:else if loudness !== null}
-        <LevelMeter inputLufs={loudness} outputLufs={loudness + gain} {referenceLufs} labelled />
+    <div class="acts st-fade">
+      {#if adjusted}
+        {@render action("Tirar o seu ajuste", `O jogo volta para ${automatic}.`, () => send({ type: "setAdjustment", game: game.game, db: 0 }))}
       {/if}
-      <p class="explain caption">{explanation}</p>
-    </div>
-
-    {#if loudness !== null && !game.ignored && !measuring}
-      <div class="step">
-        <span>Volume deste jogo</span>
-        <GameVolumeStep
-          title={game.title}
-          loudnessLufs={loudness}
-          adjustmentDb={adjustment}
-          {referenceLufs}
-          onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-        />
-      </div>
-    {/if}
-  </div>
-
-  <div class="acts">
-    {#if adjusted}
-      {@render action("Tirar o seu ajuste", `O jogo volta para ${automatic}.`, () => send({ type: "setAdjustment", game: game.game, db: 0 }))}
-    {/if}
-    {#key game.game}
       <NeverLower
         loudnessLufs={loudness}
         {referenceLufs}
@@ -133,21 +134,21 @@
         playing={session !== undefined}
         onchange={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
       />
-    {/key}
-    {#if canRemeasure}
-      {@render action("Medir de novo", "Para quando você muda o volume dentro do jogo.", () => send({ type: "remeasure", game: game.game }))}
-    {/if}
-    {#if loudness !== null}
-      <details>
-        <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
-        <dl class="caption">
-          <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
-          <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
-          <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
-        </dl>
-      </details>
-    {/if}
-  </div>
+      {#if canRemeasure}
+        {@render action("Medir de novo", "Para quando você muda o volume dentro do jogo.", () => send({ type: "remeasure", game: game.game }))}
+      {/if}
+      {#if loudness !== null}
+        <details>
+          <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
+          <dl class="caption">
+            <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
+            <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
+            <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
+          </dl>
+        </details>
+      {/if}
+    </div>
+  {/key}
 </aside>
 
 <style>

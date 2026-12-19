@@ -11,7 +11,7 @@
   import StatusText from "../../lib/components/StatusText.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import { describeSession, formatLevel } from "../../lib/format";
-  import { gameImage } from "../../lib/image.svelte";
+  import { gameImage, reveal } from "../../lib/image.svelte";
   import { gameVolume, sessionLevels, toLevel } from "../../lib/levels";
   import {
     FILTERS,
@@ -103,7 +103,9 @@
   {#if now}
     <section class="now" aria-label={`Tocando agora: ${now.title}`}>
       {#if nowBanner.url}
-        <img class="now-art" src={nowBanner.url} alt="" decoding="async" onerror={nowBanner.fail} />
+        {#key nowBanner.url}
+          <img class="now-art st-reveal" src={nowBanner.url} alt="" decoding="async" use:reveal onerror={nowBanner.fail} />
+        {/key}
       {/if}
       <div class="now-cover" class:alone={!nowBanner.url}>
         <Cover game={now.game} title={now.title} art={now.art} large />

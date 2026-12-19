@@ -24,6 +24,7 @@
   <div
     class="st-meter"
     class:st-meter--lg={large}
+    style:--input={input}
     role="meter"
     aria-valuemin={0}
     aria-valuemax={LEVEL_MAX}
@@ -31,7 +32,7 @@
     aria-label={`Volume do jogo. O seu é ${formatLevel(referenceLufs)}`}
   >
     {#each { length: METER_SEGMENTS }, segment}
-      <i class:out={segment < output} class:cut={segment >= output && segment < input}></i>
+      <i class:out={segment < output} class:cut={segment >= output && segment < input} style:--s={segment}></i>
     {/each}
     <div class="st-meter__ref"></div>
   </div>

@@ -1,6 +1,7 @@
 <!--
   O aviso de abertura: aparece quando um jogo abre o áudio, diz o que o Stapes fez e some.
-  Nunca tem botão e nunca pega o foco do jogo.
+  Nunca tem botão e nunca pega o foco do jogo. Entra pela direita, como os avisos do Windows, e o
+  medidor conta a história: o som do jogo chega inteiro e o Stapes tira o excesso, de cima para baixo.
 -->
 <script lang="ts">
   import Cover from "../lib/components/Cover.svelte";
@@ -24,7 +25,7 @@
   });
 </script>
 
-<div class="st-toast st-rise" class:leaving role="status" aria-live="polite">
+<div class="st-toast st-slide" class:leaving role="status" aria-live="polite">
   <div class="st-toast__top">
     <Cover game={session.game} title={session.title} art={session.art} />
     <div class="text">
@@ -44,8 +45,15 @@
 
 <style>
   .leaving {
-    opacity: 0;
-    transition: opacity 0.16s;
+    animation: st-leave 0.16s ease-in both;
+  }
+  .st-toast :global(.st-meter i.cut) {
+    animation: cut 0.3s ease-out calc(0.3s + (var(--input) - var(--s)) * 18ms) backwards;
+  }
+  @keyframes cut {
+    from {
+      background-color: var(--ink);
+    }
   }
   .text {
     min-width: 0;

@@ -9,6 +9,7 @@
   import type { EngineLink } from "../lib/engine";
   import { describeState, formatLevel } from "../lib/format";
   import { DEFAULT_REFERENCE } from "../lib/levels";
+  import { moveTo } from "../lib/motion";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
   import GameDetail from "./main/GameDetail.svelte";
   import LibraryView from "./main/LibraryView.svelte";
@@ -21,7 +22,9 @@
   let games = $state<LibraryGame[]>([]);
   let meter = $state<MeterFrame | null>(null);
   let selected = $state<GameKey | null>(null);
-  let section = $state<"library" | "volume" | "settings">("library");
+  const SECTIONS = ["library", "volume", "settings"] as const;
+  type Section = (typeof SECTIONS)[number];
+  let section = $state<Section>("library");
   let engineVersion = $state<string | null>(null);
 
   $effect(() => {
@@ -43,6 +46,15 @@
   const selectedGame = $derived(games.find((g) => g.game === selected) ?? null);
   const selectedSession = $derived(snapshot?.sessions.find((s) => s.game === selected));
 
+  /** Troca de seção: a página antiga apaga e a nova sobe, sem mexer no resto da janela. */
+  const go = (next: Section, then?: () => void) =>
+    moveTo("section", () => {
+      section = next;
+      then?.();
+    });
+  /** Fecha o detalhe: ele sai pela direita. */
+  const close = () => selected !== null && moveTo("close", () => (selected = null));
+
   const status = $derived.by(() => {
     const session = snapshot?.sessions[0];
     if (session) return describeState(session.state);
@@ -51,18 +63,20 @@
 </script>
 
 <!-- Esc fecha o detalhe, como qualquer painel lateral. -->
-<svelte:window onkeydown={(event) => event.key === "Escape" && (selected = null)} />
+<svelte:window onkeydown={(event) => event.key === "Escape" && close()} />
 
 <div class="win">
   <TitleBar />
   <div class="body" class:with-detail={section === "library" && selectedGame}>
     <nav class="side" aria-label="Seções">
-      <div class="nav">
+      <div class="nav" style:--at={SECTIONS.indexOf(section)}>
+        <!-- O destaque da seção aberta desliza até a próxima. -->
+        <span class="pill" aria-hidden="true"></span>
         <button
           type="button"
           class="item"
           aria-current={section === "library" ? "page" : undefined}
-          onclick={() => (section = "library")}
+          onclick={() => go("library")}
         >
           <Icon name="library" />Biblioteca<span class="n">{games.length || ""}</span>
         </button>
@@ -70,7 +84,7 @@
           type="button"
           class="item"
           aria-current={section === "volume" ? "page" : undefined}
-          onclick={() => (section = "volume")}
+          onclick={() => go("volume")}
         >
           <Icon name="headphones" />Seu volume<span class="n">{formatLevel(referenceLufs)}</span>
         </button>
@@ -78,7 +92,7 @@
           type="button"
           class="item"
           aria-current={section === "settings" ? "page" : undefined}
-          onclick={() => (section = "settings")}
+          onclick={() => go("settings")}
         >
           <Icon name="sliders" />Ajustes
         </button>
@@ -96,10 +110,7 @@
         referenceLufs={snapshot.referenceLufs}
         chosen={snapshot.settings.referenceChosen}
         send={(message) => engine.send(message)}
-        onopen={(game) => {
-          selected = game;
-          section = "library";
-        }}
+        onopen={(game) => go("library", () => (selected = game))}
       />
     {:else}
       <LibraryView
@@ -109,7 +120,7 @@
         {meter}
         {selected}
         onselect={(game) => (selected = game)}
-        onpickvolume={() => (section = "volume")}
+        onpickvolume={() => go("volume")}
       />
     {/if}
     {#if section === "library" && selectedGame}
@@ -118,7 +129,7 @@
         session={selectedSession}
         {referenceLufs}
         send={(message) => engine.send(message)}
-        onclose={() => (selected = null)}
+        onclose={close}
       />
     {/if}
   </div>
@@ -154,10 +165,22 @@
     min-height: 0;
   }
   .nav {
+    --step: 36px;
+    position: relative;
     display: grid;
-    gap: 2px;
+    gap: calc(var(--step) - 34px);
+  }
+  .pill {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    transform: translateY(calc(var(--at) * var(--step)));
+    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .item {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -169,15 +192,25 @@
     color: var(--ink-muted);
     font: 500 13px/18px var(--font-sans);
     text-align: left;
+    transition:
+      background-color 0.14s,
+      color 0.14s;
   }
   .item:hover {
     background: var(--surface-raised);
     color: var(--ink);
   }
   .item[aria-current="page"] {
-    background: var(--surface-raised);
+    background: transparent;
     color: var(--ink);
     font-weight: 600;
+  }
+  /* A seção e o detalhe se movem sozinhos numa transição de vista (motion.ts). */
+  .body > :global(main) {
+    view-transition-name: page;
+  }
+  .body > :global(aside) {
+    view-transition-name: detail;
   }
   .item:focus-visible {
     outline: 2px solid var(--focus);
