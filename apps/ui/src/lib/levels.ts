@@ -131,20 +131,10 @@ export function firstOpening(blindShieldDb: number): (typeof FIRST_OPENING)[numb
 
 /** O jogo do exemplo: alto demais, 87 na escala do jogador. */
 const LOUD_GAME_LUFS = -12;
-/** Os segundos de som que o motor mede, os da subida até o volume do jogador e os do exemplo todo. */
-export const MEASURING_S = 20;
-const GLIDE_S = 3;
-export const EXAMPLE_S = 32;
 
-/** O volume de um jogo alto demais na primeira abertura com esta proteção, em pontos do exemplo. */
-export function firstOpeningExample(blindShieldDb: number, referenceLufs: number, points: number): GameVolume[] {
-  const settled = gainFor(LOUD_GAME_LUFS, 0, referenceLufs);
-  return Array.from({ length: points }, (_, point) => {
-    const second = (point * EXAMPLE_S) / points;
-    const glided = clampTo({ min: 0, max: 1 }, (second - MEASURING_S) / GLIDE_S);
-    const gainDb = blindShieldDb + (settled - blindShieldDb) * glided;
-    return volumeAt(LOUD_GAME_LUFS, gainDb);
-  });
+/** Um jogo alto demais na primeira vez que abre com esta proteção: `87 → 38`. */
+export function firstOpeningExample(blindShieldDb: number): GameVolume {
+  return volumeAt(LOUD_GAME_LUFS, blindShieldDb);
 }
 
 // ----- O medidor ------------------------------------------------------------------------------

@@ -26,9 +26,7 @@
     <section class="st-panel wide" aria-labelledby="g-first">
       <div class="intro">
         <h2 class="heading" id="g-first">Proteção na primeira vez</h2>
-        <p class="caption muted">
-          Um jogo novo começa mais baixo até o Stapes medir o volume dele.
-        </p>
+        <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele. Depois, vai para o seu volume.</p>
       </div>
       <FirstOpening
         blindShieldDb={settings.blindShieldDb}

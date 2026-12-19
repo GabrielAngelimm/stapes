@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  EXAMPLE_S,
-  MEASURING_S,
   METER_SEGMENTS,
   YOUR_VOLUME,
   clampTo,
@@ -151,15 +149,11 @@ describe("sessionLevels", () => {
 });
 
 describe("a primeira abertura", () => {
-  it("começa baixa, é medida e vai até o volume do jogador", () => {
-    const seconds = firstOpeningExample(-12, toLufs(50), EXAMPLE_S);
-    expect(seconds[0]).toEqual({ original: 87, playing: 38, lowered: true });
-    expect(seconds[MEASURING_S]).toEqual(seconds[0]);
-    expect(seconds[MEASURING_S + 1]?.playing).toBeGreaterThan(38);
-    expect(seconds.at(-1)?.playing).toBe(50);
+  it("um jogo alto demais abre bem mais baixo", () => {
+    expect(firstOpeningExample(-12)).toEqual({ original: 87, playing: 38, lowered: true });
   });
-  it("a proteção leve ainda passa do volume do jogador, e a forte fica bem abaixo", () => {
-    expect(firstOpeningExample(-6, toLufs(50), 1)[0]?.playing).toBe(57);
-    expect(firstOpeningExample(-20, toLufs(50), 1)[0]?.playing).toBe(22);
+  it("a proteção leve ainda passa do volume padrão, e a forte fica bem abaixo", () => {
+    expect(firstOpeningExample(-6).playing).toBe(57);
+    expect(firstOpeningExample(-20).playing).toBe(22);
   });
 });
