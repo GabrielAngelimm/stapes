@@ -1,15 +1,11 @@
-<!--
-  O tema: o símbolo do Stapes em três luzes, da noite para o dia. A escolhida se abre e acende o
-  abafador.
--->
+<!-- O tema, escolhido pela cara dele: uma miniatura da janela em cada um. -->
 <script lang="ts">
   import { readTheme, saveTheme, type Theme } from "../theme";
-  import Mark from "./Mark.svelte";
 
-  const THEMES: { id: Theme; label: string; lights: ("dark" | "light")[] }[] = [
-    { id: "dark", label: "Noite", lights: ["dark"] },
-    { id: "system", label: "Do Windows", lights: ["dark", "light"] },
-    { id: "light", label: "Dia", lights: ["light"] },
+  const THEMES: { id: Theme; label: string; shows: ("dark" | "light")[] }[] = [
+    { id: "system", label: "Do Windows", shows: ["dark", "light"] },
+    { id: "dark", label: "Noite", shows: ["dark"] },
+    { id: "light", label: "Dia", shows: ["light"] },
   ];
 
   let theme = $state<Theme>(readTheme());
@@ -20,13 +16,16 @@
   }
 </script>
 
-<div class="lights" role="radiogroup" aria-label="Tema">
+<div class="options" role="radiogroup" aria-label="Tema">
   {#each THEMES as option (option.id)}
-    <label>
-      <input class="st-radio" type="radio" name="theme" checked={option.id === theme} onchange={() => choose(option.id)} />
+    <label class="st-choice">
+      <input type="radio" name="theme" checked={option.id === theme} onchange={() => choose(option.id)} />
       <span class="picture" aria-hidden="true">
-        {#each option.lights as light (light)}
-          <span class="light" data-theme={light}><Mark size={32} plate={option.id === theme ? "muff" : "ink"} /></span>
+        {#each option.shows as shown (shown)}
+          <span class="window" data-theme={shown}>
+            <span class="side"><i></i><i></i></span>
+            <span class="page"><i class="card"></i><i></i><i></i></span>
+          </span>
         {/each}
       </span>
       <span class="caption">{option.label}</span>
@@ -35,63 +34,62 @@
 </div>
 
 <style>
-  .lights {
-    display: flex;
+  .options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
   }
-  label {
+  .st-choice {
+    gap: var(--space-2);
+    padding: var(--space-2);
+    justify-items: center;
+  }
+  .picture {
     position: relative;
     display: grid;
-    flex: 1 1 72px;
-    gap: var(--space-2);
-    min-width: 0;
-    color: var(--ink-muted);
-    text-align: center;
-    transition:
-      flex-grow 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
-      color 0.12s;
-  }
-  label:hover {
-    color: var(--ink);
-  }
-  label:has(input:checked) {
-    flex-grow: 2.2;
-    color: var(--ink);
-  }
-  label:has(input:checked) .caption {
-    font-weight: 600;
-  }
-
-  .picture {
-    display: grid;
-    height: 64px;
+    width: 100%;
+    height: 62px;
+    border-radius: var(--radius-sm);
+    box-shadow: 0 0 0 1px var(--line);
     overflow: hidden;
   }
-  /* Sem isto, um fio do fundo aparece entre duas luzes que caem no meio de um pixel. */
-  label + label .picture {
-    margin-left: -1px;
-  }
-  label:first-child .picture {
-    border-radius: var(--radius-md) 0 0 var(--radius-md);
-  }
-  label:last-child .picture {
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  }
-  /* O anel do foco passa por cima das luzes vizinhas. */
-  label:has(input:focus-visible) {
-    z-index: 1;
-  }
-  label:has(input:focus-visible) .picture {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .light {
+  .window {
     grid-area: 1 / 1;
     display: grid;
-    place-items: center;
+    grid-template-columns: 26% 1fr;
     background: var(--ground);
   }
-  /* "Do Windows" é um ou o outro: a luz corta o símbolo no meio. */
-  .light + .light {
-    clip-path: polygon(calc(50% + 16px) 0, 100% 0, 100% 100%, calc(50% - 16px) 100%);
+  /* "Do Windows" mostra os dois, cortados na mesma diagonal. */
+  .window:not(:last-child) {
+    clip-path: polygon(0 0, 63% 0, 39% 100%, 0 100%);
+  }
+  .window + .window {
+    clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+  }
+  .side,
+  .page {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    padding: 8px 6px;
+  }
+  .side {
+    background: var(--surface);
+  }
+  .window i {
+    height: 3px;
+    border-radius: 1px;
+    background: var(--line-strong);
+    opacity: 0.5;
+  }
+  .window .side i:first-child {
+    background: var(--ink);
+    opacity: 1;
+  }
+  .window .card {
+    height: 16px;
+    border-radius: var(--radius-xs);
+    background: linear-gradient(90deg, var(--ink) 0 46%, var(--muff) 46% 70%, transparent 70%) 5px 6px / calc(100% - 10px) 4px no-repeat var(--surface-raised);
+    opacity: 1;
   }
 </style>
