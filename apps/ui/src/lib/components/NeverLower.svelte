@@ -1,10 +1,14 @@
 <!--
   "Nunca baixar este jogo": para quem quer um jogo acima do próprio volume, como um competitivo.
   Tirar a proteção pede confirmação, com o que muda escrito. Devolver não pede: é o lado seguro.
+  A pergunta sobe por cima da linha, e nada em volta sai do lugar.
 -->
 <script lang="ts">
+  import { tick } from "svelte";
+
   import { describeLouder, formatLevel } from "../format";
   import { isLouder } from "../levels";
+  import { sheet } from "../motion";
 
   interface Props {
     loudnessLufs: number | null;
@@ -19,73 +23,104 @@
   let { loudnessLufs, referenceLufs, ignored, playing, brief = false, onchange }: Props = $props();
 
   let asking = $state(false);
-  /** O jogador já usou o botão: o foco acompanha o que aparece no lugar dele. */
-  let used = false;
-  const follow = (node: HTMLElement) => {
-    if (used) node.focus();
-  };
+  let row = $state<HTMLButtonElement | null>(null);
 
   /** Um jogo que já é mais baixo não precisa da opção: o Stapes não mexe nele. */
   const useful = $derived(loudnessLufs === null || isLouder(loudnessLufs, referenceLufs));
 
+  const offer = $derived(
+    ignored
+      ? { name: "Voltar a proteger", effect: "O jogo volta a ser baixado até o seu volume." }
+      : { name: "Nunca baixar este jogo", effect: "Para ouvir este jogo acima do seu volume." },
+  );
+
+  /** O que muda, uma frase por linha. */
   const consequence = $derived.by(() => {
-    if (loudnessLufs === null) {
-      const now = playing ? "O jogo volta ao volume dele agora" : "Ele vai tocar no volume dele";
-      return `${now}. Ainda não foi medido, então pode ser alto demais.`;
-    }
+    if (loudnessLufs === null)
+      return [
+        playing ? "O jogo volta ao volume dele agora." : "Ele vai tocar no volume dele.",
+        "Ainda não foi medido: pode ser alto demais.",
+      ];
     const level = formatLevel(loudnessLufs);
-    const now = playing ? `O jogo sobe para ${level} agora` : `Ele vai tocar em ${level}`;
-    return `${now}, ${describeLouder(loudnessLufs - referenceLufs)} que o seu volume. Se um dia abrir alto demais, o Stapes não baixa.`;
+    return [
+      `${playing ? `Sobe para ${level} agora` : `Vai tocar em ${level}`}, ${describeLouder(loudnessLufs - referenceLufs)}.`,
+      "Se um dia abrir alto demais, o Stapes não baixa.",
+    ];
   });
 
-  function ask(open: boolean) {
-    used = true;
-    asking = open;
-  }
-  function change(next: boolean) {
-    ask(false);
-    onchange(next);
+  const focus = (node: HTMLElement) => node.focus();
+  /** Responde a pergunta e devolve o foco para a linha de onde ela saiu. */
+  function answer(never: boolean) {
+    asking = false;
+    if (never) onchange(true);
+    void tick().then(() => row?.focus());
   }
   /** Esc responde a pergunta, sem fechar o painel ou o detalhe em volta dela. */
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== "Escape") return;
     event.stopPropagation();
-    ask(false);
+    answer(false);
   }
 </script>
 
-{#snippet action(name: string, effect: string, run: () => void)}
-  <button class="st-act" class:st-act--quiet={brief} type="button" use:follow onclick={run}>
-    <span>{name}</span>
-    {#if !brief}<span class="caption">{effect}</span>{/if}
-  </button>
-{/snippet}
-
-{#if ignored}
-  {@render action("Voltar a proteger", "O jogo volta a ser baixado até o seu volume.", () => change(false))}
-{:else if asking}
-  <div class="ask st-rise" role="alertdialog" aria-labelledby="never-lower" aria-describedby="never-lower-effect" tabindex="-1" {onkeydown}>
-    <p class="heading" id="never-lower">Nunca baixar este jogo?</p>
-    <p class="caption muted" id="never-lower-effect">{consequence}</p>
-    <div class="answers">
-      <button class="st-btn st-btn--primary" type="button" onclick={() => change(true)}>Nunca baixar</button>
-      <button class="st-btn" type="button" use:follow onclick={() => ask(false)}>Cancelar</button>
-    </div>
+{#if ignored || useful}
+  <div class="never">
+    <button
+      class="st-act"
+      class:st-act--quiet={brief}
+      type="button"
+      inert={asking}
+      bind:this={row}
+      onclick={() => (ignored ? onchange(false) : (asking = true))}
+    >
+      <span>{offer.name}</span>
+      {#if !brief}<span class="caption">{offer.effect}</span>{/if}
+    </button>
+    {#if asking}
+      <div
+        class="ask"
+        role="alertdialog"
+        aria-labelledby="never-lower"
+        aria-describedby="never-lower-effect"
+        tabindex="-1"
+        transition:sheet
+        {onkeydown}
+      >
+        <p class="heading" id="never-lower">Nunca baixar este jogo?</p>
+        <p class="caption muted st-lines" id="never-lower-effect">
+          {#each consequence as line (line)}<span>{line}</span>{/each}
+        </p>
+        <div class="answers">
+          <button class="st-btn st-btn--primary" type="button" onclick={() => answer(true)}>Nunca baixar</button>
+          <button class="st-btn" type="button" use:focus onclick={() => answer(false)}>Cancelar</button>
+        </div>
+      </div>
+    {/if}
   </div>
-{:else if useful}
-  {@render action("Nunca baixar este jogo", "Para ouvir este jogo acima do seu volume.", () => ask(true))}
 {/if}
 
 <style>
+  .never {
+    position: relative;
+  }
   .ask {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
     display: grid;
     gap: var(--space-1);
-    padding: var(--space-3) var(--inset) var(--inset);
-    border-top: 1px solid var(--line);
+    padding: var(--space-2) var(--inset) var(--inset);
     background: var(--ground);
+    outline: none;
   }
-  .ask p {
-    text-wrap: balance;
+  /* O que fica atrás some aos poucos, em vez de ser cortado no meio. */
+  .ask::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 100%;
+    height: 38px;
+    background: linear-gradient(to top, var(--ground) 60%, transparent);
+    pointer-events: none;
   }
   .answers {
     display: grid;

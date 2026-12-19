@@ -37,7 +37,8 @@ button:disabled { cursor: default; }
   transition: background-color .12s, color .12s, transform .08s;
 }
 .st-btn:hover { background: var(--control-hover); }
-.st-btn:active { transform: translateY(1px); }
+/* Apertado, encolhe no lugar: nada desce nem empurra o que está em volta. */
+.st-btn:active { transform: scale(.975); }
 .st-btn .st-ico { color: var(--ink-muted); }
 .st-btn--primary { background: var(--muff); color: var(--on-muff); box-shadow: none; font-weight: 620; }
 .st-btn--primary:hover { background: var(--muff); filter: brightness(1.05); }
@@ -47,6 +48,17 @@ button:disabled { cursor: default; }
 .st-btn--icon { width: 32px; padding: 0; }
 .st-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; }
 .st-btn--sm.st-btn--icon { width: 28px; padding: 0; }
+
+/* Um botão no meio do texto */
+.st-link {
+  padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px;
+  transition: text-decoration-color .12s;
+}
+.st-link:hover { text-decoration-color: currentColor; }
+
+/* Um texto em que cada frase tem a própria linha: a quebra é escolhida, e não onde couber */
+.st-lines > span { display: block; text-wrap: balance; }
 
 /* Controle segmentado: filtros e escolhas de 2 a 4 opções */
 .st-seg {
@@ -72,7 +84,7 @@ button:disabled { cursor: default; }
   transition: background-color .16s, box-shadow .16s, transform .08s;
 }
 .st-choice:hover { background: var(--surface-raised); }
-.st-choice:active { transform: translateY(1px); }
+.st-choice:active { transform: scale(.985); }
 .st-choice:has(input:checked) { background: var(--surface-raised); box-shadow: inset 0 0 0 2px var(--muff-ink); }
 .st-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .st-choice input { position: absolute; opacity: 0; pointer-events: none; }
@@ -173,6 +185,9 @@ button:disabled { cursor: default; }
 .st-volume--lg { justify-content: flex-start; gap: 9px; font: 500 30px/32px var(--font-mono); letter-spacing: -.03em; }
 .st-volume--lg svg { width: 18px; height: 18px; }
 
+/* O lugar do volume de um jogo. Durante a medição, o progresso cabe nele, com a mesma altura. */
+.st-figure { display: grid; align-items: center; min-height: 32px; }
+
 /* Capa do jogo: a arte da biblioteca Steam, ou as iniciais */
 .st-cover {
   flex: none; width: 32px; height: 32px; border-radius: var(--radius-sm);
@@ -200,7 +215,8 @@ button:disabled { cursor: default; }
   background: transparent; color: var(--ink); font: 550 13px/18px var(--font-sans); text-align: left;
   transition: background-color .12s, color .12s;
 }
-.st-act:hover { background: var(--control); }
+.st-act:not(:disabled):hover { background: var(--control); }
+.st-act:disabled { color: var(--ink-muted); opacity: .55; }
 .st-act:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .st-act .caption { color: var(--ink-muted); font-weight: 400; }
 .st-act--quiet { color: var(--ink-muted); }

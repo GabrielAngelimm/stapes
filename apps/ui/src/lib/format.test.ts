@@ -45,9 +45,9 @@ describe("describeLouder", () => {
   it("diz em vezes quanto um som é mais alto que outro", () => {
     expect(describeLouder(3.4)).toBe("um pouco mais alto");
     expect(describeLouder(6)).toBe("uma vez e meia mais alto");
-    expect(describeLouder(8.9)).toBe("cerca de duas vezes mais alto");
+    expect(describeLouder(8.9)).toBe("umas duas vezes mais alto");
     expect(describeLouder(13)).toBe("duas vezes e meia mais alto");
-    expect(describeLouder(16)).toBe("cerca de três vezes mais alto");
+    expect(describeLouder(16)).toBe("umas três vezes mais alto");
     expect(describeLouder(25)).toBe("mais de três vezes mais alto");
   });
 });

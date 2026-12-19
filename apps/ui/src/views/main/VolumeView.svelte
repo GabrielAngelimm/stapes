@@ -64,7 +64,7 @@
   });
 </script>
 
-<main class="st-page st-scroll st-rise">
+<main class="st-page st-scroll">
   <div class="st-head">
     <h1 class="title">Seu volume</h1>
     <p class="caption muted">Um jogo mais alto que isso é baixado até aqui. Um mais baixo fica como está.</p>
@@ -75,11 +75,14 @@
 
     <div class="row control">
       <div class="picked">
-        <output class="big" id="your-volume">{level}</output>
+        <div class="number">
+          <output class="big" id="your-volume">{level}</output>
+          <!-- Ao lado do número: escolher o volume some com o botão, e a lista fica onde está. -->
+          {#if !chosen}
+            <button class="st-btn st-btn--primary" type="button" onclick={() => choose(lufs)}>Usar {level}</button>
+          {/if}
+        </div>
         <p class="caption muted">{describeLevel(level)}</p>
-        {#if !chosen}
-          <button class="st-btn st-btn--primary" type="button" onclick={() => choose(lufs)}>Usar {level}</button>
-        {/if}
       </div>
       <div class="scale">
         <Slider
@@ -100,9 +103,12 @@
         <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(lufs))}>
           {#if scene.playing}<Icon name="stop" />Parar{:else}<Icon name="play" />Ouvir uma cena{/if}
         </button>
-        <p class="caption muted">
-          {#if scene.playing}Arraste até ficar confortável.{:else}<span>Passos, música e uma explosão.</span>
-            <span>Começa baixinho.</span>{/if}
+        <p class="caption muted st-lines">
+          {#if scene.playing}
+            <span>Um jogo alto toca assim.</span><span>Arraste até ficar confortável.</span>
+          {:else}
+            <span>Passos, música e uma explosão.</span><span>Começa baixinho.</span>
+          {/if}
         </p>
       </div>
     </div>
@@ -114,7 +120,7 @@
       {/if}
     </div>
     {#each rows as { game, volume }, index (game.game)}
-      <button class="row game st-hit" type="button" style:--i={index} onclick={() => onopen(game.game)}>
+      <button class="row game st-hit" type="button" data-game={game.game} style:--i={index} onclick={() => onopen(game.game)}>
         <span class="who">
           <Cover game={game.game} title={game.title} art={game.art} />
           <span class="names">
@@ -192,8 +198,10 @@
     justify-items: start;
     gap: var(--space-2);
   }
-  .picked .st-btn {
-    margin-top: var(--space-2);
+  .number {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
   }
   .big {
     font: 620 64px/56px var(--font-display);
@@ -213,13 +221,6 @@
     gap: var(--space-2);
     padding-top: 12px;
   }
-  .caption {
-    text-wrap: balance;
-  }
-  .listen .caption span {
-    display: block;
-  }
-
   .games {
     padding-bottom: var(--space-2);
     border-bottom: 1px solid var(--line);

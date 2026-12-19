@@ -1,21 +1,23 @@
 <!--
   O medidor que explica o produto, de 0 a 100: osso é o som que sai, amarelo é o que o Stapes
-  tirou, o entalhe é o volume do jogador. Só desenha o que o motor mediu.
+  tirou, o entalhe é o volume do jogador. Só desenha o que o motor mediu: sem medição, fica vazio.
 -->
 <script lang="ts">
   import { formatLevel } from "../format";
   import { LEVEL_MAX, METER_SEGMENTS, meterSegments, toLevel } from "../levels";
 
   interface Props {
-    inputLufs: number;
-    outputLufs: number;
+    inputLufs: number | null;
+    outputLufs: number | null;
     referenceLufs: number;
     large?: boolean;
     /** Escreve embaixo o que o entalhe é. */
     labelled?: boolean;
   }
-  let { inputLufs, outputLufs, referenceLufs, large = false, labelled = false }: Props = $props();
+  let { inputLufs: measuredInput, outputLufs: measuredOutput, referenceLufs, large = false, labelled = false }: Props = $props();
 
+  const inputLufs = $derived(measuredInput ?? -Infinity);
+  const outputLufs = $derived(measuredOutput ?? -Infinity);
   const input = $derived(meterSegments(inputLufs));
   const output = $derived(meterSegments(outputLufs));
 </script>

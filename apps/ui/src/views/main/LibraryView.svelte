@@ -74,7 +74,7 @@
   }
 </script>
 
-<main class="main st-rise">
+<main class="main">
   <div class="head">
     <div class="st-head">
       <h1 class="title">Biblioteca</h1>
@@ -116,12 +116,12 @@
             <span class="heading name">{now.title}</span>
             <span class="caption muted">{describeSession(now, referenceLufs)}</span>
           </div>
-          {#if nowVolume}<VolumeReadout volume={nowVolume} large />{/if}
+          <!-- A medição ocupa o lugar do número que ela vai dar: o cartão nunca muda de altura. -->
+          <div class="st-figure" class:measuring={now.state.kind === "measuring"}>
+            {#if now.state.kind === "measuring"}<MeasureProgress {...now.state} />{:else}<VolumeReadout volume={nowVolume} large />{/if}
+          </div>
         </div>
         <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
-        {#if now.state.kind === "measuring"}
-          <MeasureProgress {...now.state} />
-        {/if}
       </div>
     </section>
   {/if}
@@ -130,7 +130,10 @@
     <div class="empty">
       {#if snapshot && snapshot.steamGames === 0}
         <h2 class="heading">Nenhum jogo da Steam encontrado</h2>
-        <p class="body">Por enquanto, o Stapes protege os jogos instalados pela Steam. Quando a Steam estiver neste PC, os jogos aparecem aqui sozinhos.</p>
+        <p class="body st-lines">
+          <span>Por enquanto, o Stapes só protege jogos da Steam.</span>
+          <span>Quando ela estiver neste PC, os jogos aparecem aqui sozinhos.</span>
+        </p>
       {:else}
         <p class="body muted">Carregando a biblioteca…</p>
       {/if}
@@ -284,6 +287,10 @@
     gap: 2px;
     min-width: 0;
   }
+  .measuring {
+    flex: none;
+    width: 200px;
+  }
   .name {
     white-space: nowrap;
     overflow: hidden;
@@ -304,8 +311,11 @@
   @container page (width < 480px) {
     .now-top {
       display: grid;
-      justify-content: start;
+      grid-template-columns: minmax(0, 1fr);
       gap: 6px;
+    }
+    .measuring {
+      width: auto;
     }
   }
 
@@ -392,7 +402,6 @@
   .empty {
     display: grid;
     gap: var(--space-1);
-    max-width: 420px;
   }
   .empty p {
     color: var(--ink-muted);

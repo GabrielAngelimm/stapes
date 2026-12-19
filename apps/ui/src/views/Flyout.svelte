@@ -75,24 +75,20 @@
           <div class="text">
             <div class="heading title-line">{now.title}</div>
             <div class="caption muted">{describeSession(now, referenceLufs)}</div>
-            {#if volume}<VolumeReadout {volume} large />{/if}
+            <div class="st-figure">
+              {#if now.state.kind === "measuring"}<MeasureProgress {...now.state} />{:else}<VolumeReadout {volume} large />{/if}
+            </div>
           </div>
         </div>
         <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
-        {#if now.state.kind === "measuring"}
-          <MeasureProgress {...now.state} />
-        {:else if now.loudnessLufs !== null && now.state.kind !== "ignored"}
-          <div class="tune">
-            <span>Volume deste jogo</span>
-            <GameVolumeStep
-              title={now.title}
-              loudnessLufs={now.loudnessLufs}
-              adjustmentDb={now.adjustmentDb}
-              {referenceLufs}
-              onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
-            />
-          </div>
-        {/if}
+        <GameVolumeStep
+          title={now.title}
+          loudnessLufs={now.loudnessLufs}
+          adjustmentDb={now.adjustmentDb}
+          {referenceLufs}
+          ignored={now.state.kind === "ignored"}
+          onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
+        />
       </div>
       {#key now.game}
         <NeverLower
@@ -112,7 +108,7 @@
           <!-- Sem a Steam, o Stapes não sabe quais programas são jogos: melhor dizer do que parecer ligado. -->
           <div class="text">
             <p class="heading">Nenhum jogo da Steam neste PC</p>
-            <p class="caption muted">Por enquanto, o Stapes protege os jogos instalados pela Steam.</p>
+            <p class="caption muted">Por enquanto, o Stapes só protege jogos da Steam.</p>
           </div>
         {:else}
           <div class="text">
@@ -120,7 +116,7 @@
             <p class="caption muted">O próximo que abrir já entra protegido.</p>
           </div>
           <!-- O mesmo medidor, parado: o entalhe já mostra até onde o próximo jogo vai. -->
-          <LevelMeter inputLufs={-Infinity} outputLufs={-Infinity} {referenceLufs} large labelled />
+          <LevelMeter inputLufs={null} outputLufs={null} {referenceLufs} large labelled />
         {/if}
       </div>
     </section>
@@ -151,18 +147,13 @@
   .text {
     min-width: 0;
   }
-  .text :global(.st-volume) {
+  .text .st-figure {
     margin-top: 6px;
   }
   .title-line {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .tune {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
   }
   .ref {
     color: var(--ink);

@@ -56,14 +56,14 @@ export function describeSession(session: SessionView, referenceLufs: number): st
   return describeVolume({ ...session, loudnessLufs }, referenceLufs);
 }
 
-/** Quanto mais alto soa um som com estes dB a mais, em palavras: `cerca de duas vezes mais alto`. */
+/** Quanto mais alto soa um som com estes dB a mais, em palavras: `umas duas vezes mais alto`. */
 export function describeLouder(db: number): string {
   const times = 2 ** (db / 10);
   if (times < 1.35) return "um pouco mais alto";
   if (times < 1.75) return "uma vez e meia mais alto";
-  if (times < 2.25) return "cerca de duas vezes mais alto";
+  if (times < 2.25) return "umas duas vezes mais alto";
   if (times < 2.75) return "duas vezes e meia mais alto";
-  if (times < 3.5) return "cerca de três vezes mais alto";
+  if (times < 3.5) return "umas três vezes mais alto";
   return "mais de três vezes mais alto";
 }
 

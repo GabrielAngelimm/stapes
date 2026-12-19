@@ -54,31 +54,23 @@
   /** O jogador pediu "Medir de novo" com o jogo aberto: o volume de agora vale até ele fechar. */
   const waitsForMeasure = $derived(loudness !== null && game.loudnessLufs === null);
 
-  const explanation = $derived.by(() => {
-    if (game.ignored) return "O Stapes nunca baixa este jogo. Ele toca no volume que você deixou nele.";
-    if (waitsForMeasure) return "O Stapes mede este jogo de novo na próxima vez que ele abrir.";
-    if (measuring)
-      return "O jogo começa mais baixo enquanto o Stapes ouve o som dele. Telas de carregamento e silêncio não contam.";
-    if (loudness === null)
-      return "Na próxima vez que abrir, o jogo começa mais baixo enquanto o Stapes mede o volume dele. Depois vai para o seu volume, ou fica como é, se for mais baixo.";
+  /** Sempre duas frases, uma por linha: mudar o volume do jogo não empurra o que vem embaixo. */
+  const explanation = $derived.by((): [string, string] => {
+    if (game.ignored) return ["O Stapes nunca baixa este jogo.", "Ele toca no volume que você deixou nele."];
+    if (waitsForMeasure) return ["Este volume vale até o jogo fechar.", "Na próxima vez, o Stapes mede de novo."];
+    if (measuring) return ["O jogo abre mais baixo até ser medido.", "Carregamento e silêncio não contam."];
+    if (loudness === null) return ["O jogo abre mais baixo até ser medido.", "Depois, nunca passa do seu volume."];
     const reason = describeVolume({ loudnessLufs: loudness, gainDb: gain, adjustmentDb: adjustment }, referenceLufs);
-    if (adjusted) return `${reason}. Sem ele, o jogo tocaria em ${automatic}.`;
-    if (volume?.lowered) return `${reason}. Sem o Stapes, este jogo soaria ${describeLouder(-gain)}.`;
-    if (isYourVolume) return `${reason}. O Stapes não precisa mexer nele.`;
-    return `${reason} que o seu volume. O Stapes nunca aumenta um jogo, então ele fica como está.`;
+    if (adjusted) return [`${reason}.`, `Sem ele, o jogo tocaria em ${automatic}.`];
+    if (volume?.lowered) return [`${reason}.`, `Sem o Stapes, seria ${describeLouder(-gain)}.`];
+    if (isYourVolume) return [`${reason}.`, "O Stapes não precisa mexer nele."];
+    return [`${reason} que o seu volume.`, "O Stapes nunca aumenta o som de um jogo."];
   });
 
-  const canRemeasure = $derived(!game.ignored && game.loudnessLufs !== null && game.source.kind !== "community");
+  const canRemeasure = $derived(!game.ignored && !waitsForMeasure);
 </script>
 
-{#snippet action(name: string, effect: string, run: () => void)}
-  <button class="st-act" type="button" onclick={run}>
-    <span>{name}</span>
-    <span class="caption">{effect}</span>
-  </button>
-{/snippet}
-
-<aside class="detail st-scroll st-slide" aria-label={game.title}>
+<aside class="detail st-scroll" aria-label={game.title}>
   <button class="close" class:over-art={banner.url} type="button" aria-label="Fechar o detalhe" onclick={onclose}>
     <Icon name="close" />
   </button>
@@ -99,34 +91,27 @@
         </div>
       </div>
 
-      <div class="d-volume">
-        {#if volume}<VolumeReadout {volume} large />{/if}
-        {#if measuring}
-          <MeasureProgress {...measuring} />
-        {:else if loudness !== null}
-          <LevelMeter inputLufs={loudness} outputLufs={loudness + gain} {referenceLufs} labelled />
-        {/if}
-        <p class="explain caption">{explanation}</p>
-      </div>
-
-      {#if loudness !== null && !game.ignored && !measuring}
-        <div class="step">
-          <span>Volume deste jogo</span>
-          <GameVolumeStep
-            title={game.title}
-            loudnessLufs={loudness}
-            adjustmentDb={adjustment}
-            {referenceLufs}
-            onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-          />
+      <!-- Medido ou não, cada coisa fica no mesmo lugar: medir de novo não puxa a tela para cima. -->
+      <div class="volume">
+        <div class="st-figure">
+          {#if measuring}<MeasureProgress {...measuring} />{:else}<VolumeReadout {volume} large />{/if}
         </div>
-      {/if}
+        <LevelMeter inputLufs={loudness} outputLufs={loudness === null ? null : loudness + gain} {referenceLufs} labelled />
+      </div>
+      <p class="caption muted st-lines">
+        {#each explanation as line (line)}<span>{line}</span>{/each}
+      </p>
+      <GameVolumeStep
+        title={game.title}
+        loudnessLufs={loudness}
+        adjustmentDb={adjustment}
+        {referenceLufs}
+        ignored={game.ignored}
+        onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+      />
     </div>
 
     <div class="acts st-fade">
-      {#if adjusted}
-        {@render action("Tirar o seu ajuste", `O jogo volta para ${automatic}.`, () => send({ type: "setAdjustment", game: game.game, db: 0 }))}
-      {/if}
       <NeverLower
         loudnessLufs={loudness}
         {referenceLufs}
@@ -134,8 +119,12 @@
         playing={session !== undefined}
         onchange={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
       />
-      {#if canRemeasure}
-        {@render action("Medir de novo", "Para quando você muda o volume dentro do jogo.", () => send({ type: "remeasure", game: game.game }))}
+      {#if loudness !== null && game.source.kind !== "community"}
+        <!-- Sem uso agora, a linha apaga no lugar: as de baixo não sobem. -->
+        <button class="st-act" type="button" disabled={!canRemeasure} onclick={() => send({ type: "remeasure", game: game.game })}>
+          <span>Medir de novo</span>
+          <span class="caption">Se você mudou o volume dentro do jogo.</span>
+        </button>
       {/if}
       {#if loudness !== null}
         <details>
@@ -163,20 +152,24 @@
     /* A arte vai até a borda: só há vão para a rolagem quando ela é precisa. */
     scrollbar-gutter: auto;
   }
-  /* A proporção da arte da Steam. Numa janela baixa, ela encolhe antes de o detalhe rolar. */
+  /* A proporção da arte da Steam. Numa janela baixa ela é menor, mas nunca muda com o que está
+     embaixo: senão, abrir "Detalhes técnicos" puxaria tudo para cima. */
   .banner {
+    flex: none;
     display: block;
     width: 100%;
-    aspect-ratio: 460 / 215;
-    min-height: 96px;
+    height: clamp(96px, 20vh, 146px);
     object-fit: cover;
-    flex: 0 1 auto;
   }
   .content {
     flex: none;
     display: grid;
     gap: var(--space-4);
     padding: var(--space-4) var(--inset) var(--inset);
+  }
+  .volume {
+    display: grid;
+    gap: 14px;
   }
   .d-top {
     display: flex;
@@ -220,24 +213,6 @@
   }
   .close.over-art:hover {
     background: rgb(15 17 19 / 92%);
-  }
-  .d-volume {
-    display: grid;
-    justify-items: start;
-    gap: 14px;
-  }
-  .d-volume > :global(div) {
-    width: 100%;
-  }
-  .explain {
-    color: var(--ink-muted);
-    text-wrap: pretty;
-  }
-  .step {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
   }
 
   .acts {
