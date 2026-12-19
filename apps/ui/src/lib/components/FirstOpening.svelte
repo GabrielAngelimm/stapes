@@ -131,6 +131,7 @@
   .options {
     --gap: var(--space-1);
     position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--gap);
@@ -138,7 +139,10 @@
     border-radius: var(--radius-md);
     background: var(--control-track);
   }
+  /* Três camadas: o fundo de cada botão, o anel, e os textos. Assim o anel corre por cima dos
+     botões sem esconder o que está escrito. */
   .ring {
+    z-index: 1;
     position: absolute;
     inset: var(--gap) auto var(--gap) var(--gap);
     width: calc((100% - 4 * var(--gap)) / 3);
@@ -153,17 +157,22 @@
     display: grid;
     padding: 10px 14px;
     border-radius: var(--radius-sm);
+  }
+  .option::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--control);
     box-shadow: inset 0 0 0 1px var(--control-edge);
     transition: background-color 0.14s;
   }
-  .option:not(:has(input:checked)) {
-    background: var(--control);
-  }
-  .option:not(:has(input:checked)):hover {
+  .option:hover::before {
     background: var(--control-hover);
   }
-  .option:has(input:checked) {
-    box-shadow: none;
+  .option span {
+    position: relative;
+    z-index: 2;
   }
   .option:has(input:focus-visible) {
     outline: 2px solid var(--focus);
