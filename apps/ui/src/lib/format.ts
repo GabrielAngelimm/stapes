@@ -67,12 +67,12 @@ export function describeLouder(db: number): string {
   return "mais de três vezes mais alto";
 }
 
-/** O que um número da escala quer dizer, comparado com os jogos mais altos. */
+/** O que um número da escala quer dizer, comparado com os jogos mais altos. Cabe numa linha. */
 export function describeLevel(level: number): string {
-  if (level <= YOUR_VOLUME.min) return "O mínimo, um quinto dos jogos mais altos";
-  if (level >= YOUR_VOLUME.max) return "O máximo, quase como os jogos mais altos";
-  if (level >= 80) return "Quase tão alto quanto os jogos mais altos";
-  return `${shareOfLoudest(level)} do volume dos jogos mais altos`;
+  if (level <= YOUR_VOLUME.min) return "O mínimo, um quinto dos mais altos";
+  if (level >= YOUR_VOLUME.max) return "O máximo, quase como os mais altos";
+  if (level >= 80) return "Quase tão alto quanto os mais altos";
+  return `${shareOfLoudest(level)} do volume dos mais altos`;
 }
 
 function shareOfLoudest(level: number): string {

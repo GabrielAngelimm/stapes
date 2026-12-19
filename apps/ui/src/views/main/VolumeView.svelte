@@ -100,7 +100,10 @@
         <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(lufs))}>
           {#if scene.playing}<Icon name="stop" />Parar{:else}<Icon name="play" />Ouvir uma cena{/if}
         </button>
-        <p class="caption muted">{scene.playing ? "Arraste até ficar confortável." : "Passos, música e uma explosão ao longe. Começa baixinho."}</p>
+        <p class="caption muted">
+          {#if scene.playing}Arraste até ficar confortável.{:else}<span>Passos, música e uma explosão.</span>
+            <span>Começa baixinho.</span>{/if}
+        </p>
       </div>
     </div>
 
@@ -187,7 +190,10 @@
     padding-top: 12px;
   }
   .caption {
-    text-wrap: pretty;
+    text-wrap: balance;
+  }
+  .listen .caption span {
+    display: block;
   }
 
   .games {
