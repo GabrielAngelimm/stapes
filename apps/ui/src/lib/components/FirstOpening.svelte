@@ -1,194 +1,175 @@
 <!--
-  "Proteção na primeira vez": o medidor do painel como ele fica quando um jogo alto demais abre
-  pela primeira vez. Leve, Médio e Forte são pontos da escala, e escolher um é levar o som até ele.
-  Osso é o que o jogador ouve, amarelo é o que o Stapes tira, e o entalhe é o volume dele. Passar o
-  mouse por uma opção, ou pelo medidor, já mostra o que ela faz. Ao abrir, o som chega inteiro e o
-  Stapes tira o excesso, como no aviso de abertura.
+  "Proteção na primeira vez": o som de um jogo alto abrindo, com o que o Stapes tira dele. A onda
+  inteira é o jogo, as pontas amarelas são o que some, e o miolo osso é o que o jogador ouve.
+  Embaixo, as três opções são botões lado a lado, e o anel amarelo corre até a escolhida. Escolher
+  uma faz a onda encolher do começo ao fim, como o som passando pela proteção.
 -->
 <script lang="ts">
   import { cubicOut } from "svelte/easing";
   import { Tween, prefersReducedMotion } from "svelte/motion";
 
-  import { FIRST_OPENING, LEVEL_MAX, METER_SEGMENTS, firstOpening, firstOpeningExample, toLevel } from "../levels";
+  import { FIRST_OPENING, firstOpening, firstOpeningExample } from "../levels";
+  import { waveOf } from "../wave";
   import VolumeReadout from "./VolumeReadout.svelte";
 
   interface Props {
     blindShieldDb: number;
-    referenceLufs: number;
     onchange: (db: number) => void;
   }
-  let { blindShieldDb, referenceLufs, onchange }: Props = $props();
-
-  type Option = (typeof FIRST_OPENING)[number];
-  /** Na ordem da escala, do mais baixo ao mais alto. As setas do teclado andam nesta ordem. */
-  const STOPS = [...FIRST_OPENING].sort((a, b) => a.db - b.db);
+  let { blindShieldDb, onchange }: Props = $props();
 
   const chosen = $derived(firstOpening(blindShieldDb));
-  let pointed = $state<Option | null>(null);
-  const shown = $derived(pointed ?? chosen);
-  const example = $derived(firstOpeningExample(shown.db));
-  /** O número acompanha o medidor: ao abrir, desce do volume do jogo até onde ele abre. */
+  const example = $derived(firstOpeningExample(chosen.db));
+
+  /** O número acompanha a onda: ao abrir, desce do volume do jogo até onde ele abre. */
   const playing = new Tween(firstOpeningExample(0).original, { easing: cubicOut });
-  let first = true;
   $effect(() => {
-    const target = example.playing;
-    const still = prefersReducedMotion.current;
-    void playing.set(target, first ? { delay: 260, duration: still ? 0 : 640 } : { duration: still ? 0 : 360 });
-    first = false;
+    void playing.set(example.playing, { duration: prefersReducedMotion.current ? 0 : 700 });
   });
 
-  /** Largura de um segmento mais o vão, a mesma do medidor do painel. Mais largo, o medidor ganha segmentos. */
+  /** Largura de uma barra mais o vão. Uma janela mais larga mostra mais som, e não barras mais gordas. */
   const PITCH = 8;
   let width = $state(0);
-  const segments = $derived(Math.max(METER_SEGMENTS, Math.round(width / PITCH)));
-  /** Quantos segmentos do medidor um número da escala acende. */
-  const lit = (level: number) => Math.round((level / LEVEL_MAX) * segments);
-  /** Onde um número cai no medidor, de 0 a 1: no vão depois do último segmento que ele acende. */
-  const at = (level: number) => lit(level) / segments;
-
-  let meter = $state<HTMLElement | null>(null);
-  /** A opção mais perto do ponteiro, no medidor. */
-  function nearest(event: MouseEvent): Option {
-    const box = meter?.getBoundingClientRect();
-    const level = box ? ((event.clientX - box.left) / box.width) * LEVEL_MAX : 0;
-    const distance = (option: Option) => Math.abs(firstOpeningExample(option.db).playing - level);
-    return STOPS.reduce((best, option) => (distance(option) < distance(best) ? option : best));
-  }
+  const wave = $derived(waveOf(Math.floor(width / PITCH)));
 </script>
 
-<div class="first" role="presentation" onpointerleave={() => (pointed = null)}>
-  <div class="read">
-    <VolumeReadout volume={{ ...example, playing: Math.round(playing.current) }} large />
-    <p class="caption muted">{shown.about}</p>
+<div class="first">
+  <div class="top">
+    <div class="intro">
+      <h2 class="heading" id="g-first">Proteção na primeira vez</h2>
+      <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele.</p>
+    </div>
+    <div class="example">
+      <VolumeReadout volume={{ ...example, playing: Math.round(playing.current) }} large />
+      <span class="caption muted">Exemplo de um jogo alto</span>
+    </div>
   </div>
 
-  <div class="instrument" style:--ref={at(toLevel(referenceLufs))}>
-    <div class="stops" role="radiogroup" aria-label="Proteção na primeira vez">
-      {#each STOPS as option (option.db)}
-        <label
-          class="stop"
-          class:on={option === shown}
-          class:chosen={option === chosen}
-          style:--at={at(firstOpeningExample(option.db).playing)}
-          onpointerenter={() => (pointed = option)}
-        >
-          <input
-            class="st-radio"
-            type="radio"
-            name="first-opening"
-            checked={option === chosen}
-            onchange={() => onchange(option.db)}
-          />
-          {option.label}
-        </label>
-      {/each}
-    </div>
+  <div class="wave" style:--keep={example.playing / example.original} bind:clientWidth={width} aria-hidden="true">
+    {#each wave as height, index (index)}
+      <i style:--i={index} style:height="{height * 100}%"></i>
+    {/each}
+  </div>
 
-    <!-- O teclado e os leitores de tela usam as opções acima; o medidor é o atalho do mouse. -->
-    <div
-      class="meter"
-      style:--open={at(example.playing)}
-      style:--loud={at(example.original)}
-      bind:this={meter}
-      bind:clientWidth={width}
-      role="presentation"
-      onpointermove={(event) => (pointed = nearest(event))}
-      onclick={(event) => onchange(nearest(event).db)}
-    >
-      <div class="st-meter st-meter--lg">
-        {#each { length: segments }, index}
-          <i class:cut={index < lit(example.original)}></i>
-        {/each}
-      </div>
-      <div class="st-meter st-meter--lg heard">
-        {#each { length: segments }}<i></i>{/each}
-      </div>
-      <div class="st-meter__ref"></div>
-    </div>
-    <div class="st-meter__label caption" aria-hidden="true"><span>Seu volume</span></div>
+  <div class="options" role="radiogroup" aria-labelledby="g-first" style:--at={FIRST_OPENING.findIndex(({ db }) => db === chosen.db)}>
+    <span class="ring" aria-hidden="true"></span>
+    {#each FIRST_OPENING as option (option.db)}
+      <label class="option">
+        <input
+          class="st-radio"
+          type="radio"
+          name="first-opening"
+          checked={option.db === chosen.db}
+          onchange={() => onchange(option.db)}
+        />
+        <span class="name">{option.label}</span>
+        <span class="caption muted">{option.about}</span>
+      </label>
+    {/each}
   </div>
 </div>
 
 <style>
   .first {
     display: grid;
-    grid-template-columns: 184px minmax(0, 1fr);
-    gap: var(--space-8);
-    align-items: end;
+    gap: var(--space-4);
   }
-  .read {
+  .top {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-6);
+  }
+  .intro {
     display: grid;
-    gap: 6px;
+    align-content: start;
+    gap: 2px;
+  }
+  .example {
+    flex: none;
+    display: grid;
+    justify-items: end;
+    gap: 2px;
   }
 
-  .instrument {
+  .wave {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 96px;
+    overflow: hidden;
+  }
+  /* Cada barra é o som do jogo num instante. O miolo é o que sobra dele: a mesma onda, menor. */
+  .wave i {
     position: relative;
+    flex: none;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--muff);
+    animation: arrive 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 3ms) backwards;
   }
-  .stops {
-    position: relative;
-    height: 30px;
-  }
-  /* Cada opção fica em cima do ponto da escala em que o jogo abre, com um traço até o medidor. */
-  .stop {
-    position: absolute;
-    bottom: 0;
-    left: calc(var(--at) * (100% + 2px) - 1px);
-    display: grid;
-    justify-items: center;
-    gap: 4px;
-    padding: 0 6px;
-    border-radius: var(--radius-xs);
-    color: var(--ink-muted);
-    font: 500 13px/18px var(--font-sans);
-    transform: translateX(-50%);
-    transition: color 0.16s;
-  }
-  .stop::after {
+  .wave i::after {
     content: "";
-    width: 2px;
-    height: 6px;
-    border-radius: 1px;
-    background: var(--line-strong);
-    transition: background-color 0.16s;
-  }
-  .stop:hover,
-  .stop.on {
-    color: var(--ink);
-  }
-  /* A escolhida continua marcada enquanto o mouse mostra outra. */
-  .stop.chosen {
-    font-weight: 650;
-  }
-  .stop.on::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
     background: var(--ink);
+    transform: scaleY(var(--keep));
+    transition: transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 4ms);
+    animation: protect 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(0.2s + var(--i) * 4ms) backwards;
   }
-  .stop:has(input:focus-visible) {
+  @keyframes arrive {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes protect {
+    from {
+      transform: scaleY(1);
+    }
+  }
+
+  .options {
+    --gap: var(--space-1);
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap);
+    padding: var(--gap);
+    border-radius: var(--radius-md);
+    background: var(--control-track);
+  }
+  .ring {
+    position: absolute;
+    inset: var(--gap) auto var(--gap) var(--gap);
+    width: calc((100% - 4 * var(--gap)) / 3);
+    border-radius: var(--radius-sm);
+    background: var(--control-on);
+    box-shadow: inset 0 0 0 2px var(--muff-ink);
+    transform: translateX(calc(var(--at) * (100% + var(--gap))));
+    transition: transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .option {
+    position: relative;
+    display: grid;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--control-edge);
+    transition: background-color 0.14s;
+  }
+  .option:not(:has(input:checked)) {
+    background: var(--control);
+  }
+  .option:not(:has(input:checked)):hover {
+    background: var(--control-hover);
+  }
+  .option:has(input:checked) {
+    box-shadow: none;
+  }
+  .option:has(input:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
-
-  .meter {
-    position: relative;
-    margin-top: 2px;
-    cursor: pointer;
-  }
-  /* O que o jogador ouve, por cima do que o Stapes tira: a borda corre pelo medidor até a opção. */
-  .heard {
-    position: absolute;
-    inset: 0;
-    clip-path: inset(0 calc(100% - var(--open) * (100% + 2px) + 1px) 0 0);
-    transition: clip-path 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
-    animation: cut 0.64s cubic-bezier(0.2, 0.8, 0.2, 1) 0.26s backwards;
-  }
-  @keyframes cut {
-    from {
-      clip-path: inset(0 calc(100% - var(--loud) * (100% + 2px) + 1px) 0 0);
-    }
-  }
-  .heard i {
-    background: var(--ink);
-  }
-  .st-meter__ref {
-    z-index: 1;
+  .name {
+    font-weight: 600;
   }
 </style>

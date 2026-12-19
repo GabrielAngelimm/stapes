@@ -9,14 +9,13 @@
 
   interface Props {
     settings: Settings;
-    referenceLufs: number;
     engineVersion: string | null;
     send: (message: ToEngine) => void;
   }
-  let { settings, referenceLufs, engineVersion, send }: Props = $props();
+  let { settings, engineVersion, send }: Props = $props();
 </script>
 
-<main class="st-page st-scroll st-rise">
+<main class="st-page st-scroll">
   <div class="st-head">
     <h1 class="title">Ajustes</h1>
     <p class="caption muted">Toda mudança vale na hora.</p>
@@ -24,15 +23,7 @@
 
   <div class="groups">
     <section class="st-panel wide" aria-labelledby="g-first">
-      <div class="intro">
-        <h2 class="heading" id="g-first">Proteção na primeira vez</h2>
-        <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele. Depois, vai para o seu volume.</p>
-      </div>
-      <FirstOpening
-        blindShieldDb={settings.blindShieldDb}
-        {referenceLufs}
-        onchange={(db) => send({ type: "setBlindShield", db })}
-      />
+      <FirstOpening blindShieldDb={settings.blindShieldDb} onchange={(db) => send({ type: "setBlindShield", db })} />
     </section>
 
     <section class="st-panel" aria-labelledby="g-system">
@@ -40,7 +31,7 @@
       <div class="switch">
         <span class="text">
           <span id="s-start">Iniciar com o Windows</span>
-          <span class="caption muted">O Stapes só protege os jogos que abrem com ele ligado.</span>
+          <span class="caption muted">Para proteger desde o primeiro jogo.</span>
         </span>
         <button
           class="st-toggle"
@@ -87,10 +78,6 @@
   }
   .wide {
     grid-column: 1 / -1;
-  }
-  .intro {
-    display: grid;
-    gap: 2px;
   }
   .switch {
     display: flex;

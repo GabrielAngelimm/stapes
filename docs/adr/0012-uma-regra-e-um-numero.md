@@ -43,7 +43,7 @@ A conversão fica só na interface (`apps/ui/src/lib/levels.ts`). O motor, o ban
 
 "Volume deste jogo" continua existindo para o meio-termo: muda só aquele jogo, até o volume original dele, e mantém a proteção.
 
-**A proteção na primeira vez se explica com um exemplo.** É o mesmo medidor do painel, com um jogo de 87 abrindo pela primeira vez. Leve, Médio e Forte (−6, −12 e −20 dB) são três marcas em cima dele, na altura em que cada uma deixa o jogo: 57, 38 ou 22, enquanto ele é medido. Depois o jogo vai para o volume do jogador, que aparece como a marca "Seu volume". Passar o mouse pelo medidor mostra a opção mais perto, e um clique a escolhe.
+**A proteção na primeira vez se explica com um exemplo.** É a onda do som de um jogo de 87 abrindo pela primeira vez. As pontas amarelas são o que o Stapes tira, e o miolo é o que o jogador ouve enquanto o jogo é medido. Embaixo, Leve, Médio e Forte (−6, −12 e −20 dB) são três botões lado a lado, com o efeito de cada um escrito. Escolher um muda a onda e o número na hora: 57, 38 ou 22. Antes as três opções eram marcas em cima do medidor, e não pareciam clicáveis.
 
 ## O que o Stapes não sabe
 
