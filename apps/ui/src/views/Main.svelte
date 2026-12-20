@@ -47,7 +47,7 @@
   const selectedSession = $derived(snapshot?.sessions.find((s) => s.game === selected));
 
   let body = $state<HTMLElement | null>(null);
-  /** Como o jogo aberto chegou ao detalhe: junto com a gaveta, com a capa voando, ou na hora. */
+  /** Como o jogo aberto chegou ao detalhe: junto com a gaveta, no lugar de outro, ou na hora. */
   let arrival = $state<Arrival>("still");
 
   /** A capa de um jogo na lista aberta, se ela está à vista. */
@@ -70,19 +70,18 @@
   }
   /**
    * Abre o detalhe: a gaveta entra pela direita, e a capa clicada voa até ela. Com a gaveta já
-   * aberta, só a capa voa. Sem capa (as setas do teclado), o jogo troca na hora.
+   * aberta, nada voa: só ela muda, de um jogo para o outro. Sem capa (as setas do teclado), na hora.
    */
   function open(game: GameKey, cover: HTMLElement | null = null) {
     const isOpen = section === "library" && selectedGame !== null;
     if (isOpen && game === selected) return;
     const show = () => {
-      arrival = !isOpen ? "drawer" : cover ? "flight" : "still";
+      arrival = !isOpen ? "drawer" : cover ? "swap" : "still";
       section = "library";
       selected = game;
     };
-    const flight = cover ? { from: cover, to: heroArt } : undefined;
-    if (!isOpen) moveTo(section === "library" ? ["open"] : ["up", "open"], show, flight);
-    else if (flight) moveTo(["swap"], show, flight);
+    if (!isOpen) moveTo(section === "library" ? ["open"] : ["up", "open"], show, { from: cover, to: heroArt });
+    else if (cover) moveTo(["swap"], show, { to: heroArt });
     else show();
   }
   /** Fecha o detalhe: a gaveta volta pela direita, e a arte volta a ser a capa na lista. */

@@ -1,10 +1,10 @@
 <!--
-  O detalhe de um jogo: a arte, que joga a própria luz no painel, o volume dele, que se ajusta ali
-  mesmo, e o que dá para fazer. LUFS e dB ficam em "Detalhes técnicos", que sobe da borda de baixo.
+  O detalhe de um jogo: a arte, que se dissolve no painel, o volume dele, que se ajusta ali mesmo, e
+  o que dá para fazer. LUFS e dB ficam em "Detalhes técnicos", que sobe da borda de baixo.
 -->
 <script lang="ts" module>
-  /** Como o jogo chegou: com a gaveta, com a capa voando até a gaveta aberta, ou na hora. */
-  export type Arrival = "drawer" | "flight" | "still";
+  /** Como o jogo chegou: com a gaveta, no lugar de outro com ela já aberta, ou na hora. */
+  export type Arrival = "drawer" | "swap" | "still";
 </script>
 
 <script lang="ts">
@@ -79,22 +79,24 @@
     return null;
   });
 
-  /** A arte antiga espera a capa pousar em cima dela. */
-  const leaving = $derived(arrival === "flight" ? { delay: 380, duration: 120 } : { duration: 300 });
+  /** Na troca, a gaveta inteira já se dissolve. Pelo teclado, só a arte: a nova ainda vai abrir. */
+  const leaving = $derived({ duration: arrival === "swap" ? 0 : 300 });
 </script>
 
 <aside class="detail {arrival}" aria-label={game.title}>
   {#if banner.url}
-    <!-- Outro jogo escolhido: a arte nova surge por cima da antiga, sem um instante vazio. -->
+    <!-- A arte de outro jogo surge por cima da antiga, sem um instante vazio. -->
     <div class="hero">
+      {#key banner.url}
+        <div class="light" aria-hidden="true" out:fade={leaving}>
+          <img class="st-reveal" src={banner.url} alt="" decoding="async" use:reveal />
+        </div>
+      {/key}
       <div class="art">
         {#key banner.url}
           <img class="st-reveal" src={banner.url} alt="" decoding="async" use:reveal onerror={banner.fail} out:fade={leaving} />
         {/key}
       </div>
-      {#key banner.url}
-        <img class="light st-reveal" src={banner.url} alt="" decoding="async" use:reveal out:fade={{ duration: 300 }} />
-      {/key}
     </div>
   {/if}
 
@@ -193,16 +195,17 @@
   .scroll > * {
     flex: none;
   }
-  /* A proporção da arte da Steam, menor numa janela baixa. */
+  /* Da arte ao painel sem nenhuma linha: ela se dissolve na própria luz, que é a mesma imagem,
+     desfocada, e a luz some no fundo sólido. A altura é a da arte da Steam, menor numa janela baixa. */
   .hero {
     flex: none;
     position: relative;
-    height: clamp(96px, 20vh, 146px);
+    height: clamp(96px, 20vh, 150px);
   }
   .art {
     display: grid;
     height: 100%;
-    background: var(--surface-raised);
+    mask: var(--melt) 0 100% / 100% 200%;
   }
   .art img {
     grid-area: 1 / 1;
@@ -212,36 +215,48 @@
     min-height: 0;
     object-fit: cover;
   }
-  /* A luz da arte no painel, como a de uma tela no escuro: a mesma imagem, refletida e desfocada.
-     Fica atrás do conteúdo, e cada jogo tem a própria cor. */
+  /* A arte e o reflexo dela logo abaixo: onde uma termina, a luz continua com as mesmas cores.
+     Passa dos lados para o desfoque não clarear as bordas. */
   .light {
-    --strength: 0.34;
     position: absolute;
     z-index: -1;
-    top: 100%;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transform: scaleY(-1);
-    filter: blur(26px) saturate(1.3);
-    mask-image: linear-gradient(to top, black, transparent 92%);
+    inset: 0 -40px auto;
+    height: 200%;
+    opacity: 0.6;
+    filter: blur(24px) saturate(1.25);
+    /* Cai logo depois da arte: o título fica em cima dela, e tem que ser lido com qualquer jogo. */
+    mask-image: linear-gradient(
+      to bottom,
+      #000 46%,
+      rgb(0 0 0 / 88%) 50%,
+      rgb(0 0 0 / 66%) 55%,
+      rgb(0 0 0 / 46%) 62%,
+      rgb(0 0 0 / 29%) 71%,
+      rgb(0 0 0 / 14%) 82%,
+      rgb(0 0 0 / 4%) 92%,
+      transparent
+    );
     pointer-events: none;
   }
-  .light:global(.ready) {
-    opacity: var(--strength);
+  .light img {
+    display: block;
+    width: 100%;
+    height: 50%;
+    object-fit: cover;
+    -webkit-box-reflect: below;
   }
-  /* Cada parte assenta logo depois da de cima. */
-  .step {
+  /* Com a gaveta, cada parte assenta logo depois da de cima. */
+  .drawer .step {
     animation: settle 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) var(--wait) backwards;
   }
-  .step:nth-child(2) {
+  .drawer .step:nth-child(2) {
     animation-delay: calc(var(--wait) + 0.05s);
   }
-  .step:nth-child(3) {
+  .drawer .step:nth-child(3) {
     animation-delay: calc(var(--wait) + 0.1s);
   }
   /* Encostado na borda de baixo, este só aparece. */
-  details.step {
+  .drawer details.step {
     animation-name: appear;
     animation-delay: calc(var(--wait) + 0.1s);
   }
@@ -274,7 +289,7 @@
     text-wrap: balance;
   }
   .when {
-    color: color-mix(in oklab, var(--ink), var(--ink-muted) 60%);
+    color: color-mix(in oklab, var(--ink), var(--ink-muted) 35%);
   }
   .card {
     --behind: var(--surface-raised);

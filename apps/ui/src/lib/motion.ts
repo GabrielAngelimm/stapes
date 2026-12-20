@@ -1,6 +1,7 @@
 // O movimento da janela principal diz onde cada coisa está. As seções ficam uma embaixo da outra,
 // como no menu: descer nele traz a página de baixo. O detalhe de um jogo é uma gaveta à direita, e
-// a capa do jogo voa da lista até ela. Cada tipo de mudança tem o próprio CSS no kit
+// a capa do jogo voa da lista até ela. Com a gaveta já aberta, só o conteúdo dela se dissolve no do
+// outro jogo. Cada tipo de mudança tem o próprio CSS no kit
 // (`:active-view-transition-type`). Com o movimento reduzido no Windows, ou sem suporte, a
 // mudança acontece de uma vez.
 
@@ -14,10 +15,11 @@ import type { TransitionConfig } from "svelte/transition";
  */
 export type Change = "down" | "up" | "open" | "close" | "swap" | "theme";
 
-/** O voo de uma capa, do lugar de onde ela sai até onde pousa. */
-export interface Flight {
-  from: HTMLElement;
-  /** Procurado depois da mudança, quando o lugar já existe. */
+/** A arte que aparece com a mudança: o movimento espera por ela, para não começar sem ela. */
+export interface ArrivingArt {
+  /** A capa de onde ela voa. Sem isso, ela só aparece no lugar. */
+  from?: HTMLElement | null;
+  /** Procurada depois da mudança, quando o lugar dela já existe. */
   to: () => HTMLElement | null;
 }
 
@@ -44,22 +46,22 @@ function fly(element: HTMLElement | null): void {
 }
 
 /** Faz `update` dentro de uma transição de vista com estes tipos. */
-export function moveTo(changes: Change[], update: () => void, flight?: Flight): void {
+export function moveTo(changes: Change[], update: () => void, art?: ArrivingArt): void {
   if (stillScreen() || !document.startViewTransition) {
     update();
     return;
   }
   let before: ReturnType<typeof gliders> = new Map();
-  fly(flight?.from ?? null);
+  fly(art?.from ?? null);
   const transition = document.startViewTransition({
     update: async () => {
       before = gliders();
-      const start = flight?.from.getBoundingClientRect();
+      const start = art?.from?.getBoundingClientRect();
       flushSync(update);
-      const landing = flight?.to();
-      if (!start || !landing) return;
+      const landing = art?.to();
+      if (!landing) return;
       await opened(landing);
-      if (latest !== transition) return;
+      if (!start || latest !== transition) return;
       fly(landing);
       const climb = Math.abs(landing.getBoundingClientRect().top - start.top);
       document.documentElement.style.setProperty("--arc", `${Math.min(ARC.most, climb * ARC.share)}px`);
