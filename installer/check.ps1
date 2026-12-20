@@ -42,6 +42,37 @@ function Invoke-Setup([string] $Program) {
 
 function Get-Engine { Get-Process stapes-engine -ErrorAction SilentlyContinue }
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class Screen {
+    delegate bool OnWindow(IntPtr window, IntPtr context);
+    [DllImport("user32.dll")] static extern bool EnumWindows(OnWindow onWindow, IntPtr context);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int length);
+
+    public static bool Shows(string title) {
+        var found = false;
+        EnumWindows((window, context) => {
+            var text = new StringBuilder(64);
+            GetWindowText(window, text, text.Capacity);
+            found |= IsWindowVisible(window) && text.ToString() == title;
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+'@
+
+# Abre o Stapes como o atalho do menu Iniciar. A janela só aparece depois que a página dela carregou, falou com o
+# motor e desenhou a primeira tela.
+function Open-Window {
+    Start-Process "$app\stapes-engine.exe"
+    Assert 'a janela do Stapes apareceu' { [Screen]::Shows('Stapes') } 60
+}
+
 function Get-Startup {
     (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PSObject.Properties['Stapes'].Value
 }
@@ -61,17 +92,22 @@ Assert 'o Windows sabe desinstalar' { (Get-Uninstaller).DisplayVersion -eq (Get-
 Assert 'uma instalação silenciosa não abre o Stapes' { -not (Get-Engine) } 0
 Write-Host '::endgroup::'
 
-Write-Host '::group::Atualizar com o Stapes aberto'
-Start-Process "$app\stapes-engine.exe" '--background'
-Assert 'o Stapes abriu e vai abrir com o Windows' { (Get-Startup) -eq "`"$app\stapes-engine.exe`" --background" }
+Write-Host '::group::Abrir'
+Open-Window
+Assert 'ele vai abrir com o Windows' { (Get-Startup) -eq "`"$app\stapes-engine.exe`" --background" }
+Write-Host '::endgroup::'
+
+Write-Host '::group::Atualizar com a janela aberta'
 $before = (Get-Engine).Id
 Invoke-Setup $Setup
 Assert 'o Stapes foi trocado e voltou' { (Get-Engine) -and (Get-Engine).Id -ne $before }
+Assert 'ele voltou sem abrir a janela' { -not [Screen]::Shows('Stapes') } 0
 Write-Host '::endgroup::'
 
-Write-Host '::group::Desinstalar com o Stapes aberto'
+Write-Host '::group::Desinstalar com a janela aberta'
+Open-Window
 Invoke-Setup "$app\unins000.exe"
-Assert 'o Stapes fechou' { -not (Get-Engine) }
+Assert 'o Stapes fechou' { -not (Get-Process stapes-engine, stapes-ui -ErrorAction SilentlyContinue) }
 Assert 'a pasta do programa sumiu' { -not (Test-Path $app) }
 Assert 'o atalho sumiu' { -not (Test-Path $shortcut) }
 Assert 'ele não abre mais com o Windows' { -not (Get-Startup) }

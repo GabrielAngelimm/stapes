@@ -181,7 +181,13 @@ begin
   Result := StapesWasOpen;
 end;
 
-{ Pede ao Stapes para sair. Quem chama espera por StapesIsOpen. }
+function StapesIsOpen: Boolean;
+begin
+  Result := CheckForMutexes(OpenMutexes);
+end;
+
+{ Pede ao Stapes para sair e espera um pouco. Quem chama repete enquanto ele estiver aberto: um que acabou de abrir
+  ainda não tem a janela que recebe o pedido, e pedir de novo não muda nada. }
 procedure AskToLeave;
 var
   Tray: HWND;
@@ -189,11 +195,7 @@ begin
   Tray := FindWindowByClassName(TrayWindow);
   if Tray <> 0 then
     PostMessage(Tray, WM_CLOSE, 0, 0);
-end;
-
-function StapesIsOpen: Boolean;
-begin
-  Result := CheckForMutexes(OpenMutexes);
+  Sleep(LookEveryMs);
 end;
 
 function HasWebView2In(const Root: Integer; const Key: String): Boolean;
@@ -385,7 +387,6 @@ begin
 
   ClosingPage.Show;
   try
-    AskToLeave;
     Waited := 0;
     while StapesIsOpen and (Waited < LeavesInMs) do
     begin
@@ -393,7 +394,7 @@ begin
       LightUp(ClosingLights, Waited div LookEveryMs mod LightCount, Waited div LookEveryMs mod LightCount + 2);
       { Sem máximo, a página esconde a barra do Windows e só atualiza a tela. }
       ClosingPage.SetProgress(0, 0);
-      Sleep(LookEveryMs);
+      AskToLeave;
       Waited := Waited + LookEveryMs;
     end;
   finally
@@ -410,11 +411,10 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    AskToLeave;
     Waited := 0;
     while StapesIsOpen and (Waited < LeavesInMs) do
     begin
-      Sleep(LookEveryMs);
+      AskToLeave;
       Waited := Waited + LookEveryMs;
     end;
   end;
