@@ -9,9 +9,11 @@
 //! - `sessions`: games opening, being measured, changing and closing;
 //! - `listening`: what is being measured and metered;
 //! - `choices`: what the player changes;
-//! - `interface`: what the windows ask for, and what they are shown.
+//! - `interface`: what the windows ask for, and what they are shown;
+//! - `clock`: the time games glide on.
 
 mod choices;
+mod clock;
 mod interface;
 mod listening;
 mod sessions;
@@ -36,6 +38,7 @@ use crate::records::Records;
 use crate::shell::{Launcher, View};
 use crate::steam::CatalogReader;
 use crate::tracked::Tracked;
+use clock::Clock;
 use interface::{Notice, Watching};
 use listening::Listening;
 
@@ -44,6 +47,8 @@ const GLIDE_EVERY: Duration = Duration::from_millis(66);
 /// How often open games are checked: whether they closed, and whether their volume changed
 /// and has to be recorded.
 const CHECK_EVERY: Duration = Duration::from_secs(1);
+/// Dealing with an event takes far less. Longer, and the games waited, which the log tells.
+const HELD_UP_AFTER: Duration = Duration::from_millis(250);
 
 /// What an orchestrator is put together from.
 pub(crate) struct Parts {
@@ -70,8 +75,8 @@ pub(crate) struct Orchestrator {
     tray: Option<Tray>,
     events: Sender<EngineEvent>,
     is_development: bool,
-    /// When the engine started: the clock sessions run on.
-    epoch: Instant,
+    /// The clock sessions glide on.
+    clock: Clock,
     open: HashMap<SessionId, Tracked>,
     /// What hears the games: the measurements and the live meter.
     captures: Captures,
@@ -97,7 +102,7 @@ impl Orchestrator {
             tray: parts.tray,
             events: parts.events,
             is_development: parts.is_development,
-            epoch: Instant::now(),
+            clock: Clock::start(),
             open: HashMap::new(),
             captures: Captures::default(),
             measurements: HashMap::new(),
@@ -123,6 +128,7 @@ impl Orchestrator {
             Some(wait) => events.recv_timeout(wait),
             None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
+        let busy = Instant::now();
         let goes_on = match event {
             Ok(event) => self.on_event(event),
             Err(RecvTimeoutError::Timeout) => true,
@@ -130,6 +136,13 @@ impl Orchestrator {
         };
         if goes_on {
             self.advance();
+        }
+        let took = busy.elapsed();
+        if took > HELD_UP_AFTER {
+            tracing::warn!(
+                ms = took.as_millis(),
+                "the engine was held up; the games waited"
+            );
         }
         goes_on
     }
@@ -197,9 +210,9 @@ impl Orchestrator {
         self.change_sessions(None, |session| session.tick(now))
     }
 
-    /// Now, on the clock sessions run on.
-    fn now(&self) -> Duration {
-        self.epoch.elapsed()
+    /// Now, on the clock sessions glide on.
+    fn now(&mut self) -> Duration {
+        self.clock.now()
     }
 
     /// Gives every open game the player's own volume back. They glide to it, like in any other
