@@ -80,8 +80,10 @@ export class ScenePlayer {
     const { context, entrance } = this.#playback;
     this.#playback = null;
     this.playing = false;
-    entrance.gain.cancelAndHoldAtTime(context.currentTime);
-    entrance.gain.linearRampToValueAtTime(0, context.currentTime + FADE_OUT_S);
+    const now = context.currentTime;
+    entrance.gain.cancelScheduledValues(now);
+    entrance.gain.setValueAtTime(entrance.gain.value, now);
+    entrance.gain.linearRampToValueAtTime(0, now + FADE_OUT_S);
     setTimeout(() => void context.close(), FADE_OUT_S * 1000 + 50);
   }
 }

@@ -5,7 +5,7 @@
   abre mais baixo e, no fim, o voo até o painel ao lado do relógio, onde ele vai encontrá-lo todo dia.
 -->
 <script lang="ts">
-  import Icon from "../../lib/components/Icon.svelte";
+  import SceneKey from "../../lib/components/SceneKey.svelte";
   import StrengthKeys from "../../lib/components/StrengthKeys.svelte";
   import type { Sound } from "../../lib/levels";
   import { moveTo, type Change } from "../../lib/motion";
@@ -46,8 +46,6 @@
 
   const scene = new ScenePlayer();
   let sound = $state.raw<Sound | null>(null);
-  $effect(() => () => scene.stop());
-  $effect(() => scene.follow(yours.lufs));
   // Enquanto a cena toca, as luzes mostram o som dela a cada quadro.
   $effect(() => {
     if (!scene.playing) return;
@@ -67,7 +65,6 @@
   export const focus = () => forwardKey?.focus();
 
   function go(to: Step) {
-    if (step === "volume") scene.stop();
     const way = STEPS.indexOf(to) > at ? "next" : "back";
     const changes: Change[] = to === "tray" || step === "tray" ? [way, "dock"] : [way];
     void moveTo(changes, () => {
@@ -111,9 +108,7 @@
       <h1 id="welcome-title">Escolha o seu volume</h1>
       <p>É o mais alto que um jogo pode tocar. Arraste a linha amarela até ficar confortável para você.</p>
       <div class="listen">
-        <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(yours.lufs))}>
-          {#if scene.playing}<Icon name="stop" />Parar{:else}<Icon name="play" />Ouvir uma cena{/if}
-        </button>
+        <SceneKey {scene} lufs={yours.lufs} />
         <span class="caption muted st-lines"><span>Passos, música e uma explosão.</span><span>Começa baixinho.</span></span>
       </div>
     {:else if step === "first"}

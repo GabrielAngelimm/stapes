@@ -5,8 +5,8 @@
 -->
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
-  import Icon from "../../lib/components/Icon.svelte";
   import LevelBar from "../../lib/components/LevelBar.svelte";
+  import SceneKey from "../../lib/components/SceneKey.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import VolumeSlider from "../../lib/components/VolumeSlider.svelte";
   import { UNPROTECTED, describeLevel } from "../../lib/format";
@@ -33,8 +33,6 @@
   );
 
   const scene = new ScenePlayer();
-  $effect(() => () => scene.stop());
-  $effect(() => scene.follow(yours.lufs));
 
   const measured = $derived(measuredGames(games));
   /** Os jogos crescem um depois do outro, e numa lista longa os do fim não esperam por todos. */
@@ -75,9 +73,7 @@
         <div class="ends caption muted" aria-hidden="true"><span>0</span><span>{LEVEL_MAX}</span></div>
       </div>
       <div class="listen">
-        <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(yours.lufs))}>
-          {#if scene.playing}<Icon name="stop" />Parar{:else}<Icon name="play" />Ouvir uma cena{/if}
-        </button>
+        <SceneKey {scene} lufs={yours.lufs} />
         <p class="caption muted st-lines">
           {#if scene.playing}
             <span>Um jogo alto toca assim.</span><span>Arraste até ficar confortável.</span>
