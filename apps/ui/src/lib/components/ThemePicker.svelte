@@ -10,16 +10,16 @@
 
   let theme = $state<Theme>(readTheme());
 
-  function choose(next: Theme) {
+  function choose(next: Theme, input: Element) {
     theme = next;
-    saveTheme(next);
+    saveTheme(next, input.closest(".st-choice") ?? input);
   }
 </script>
 
 <div class="options" role="radiogroup" aria-label="Tema">
   {#each THEMES as option (option.id)}
     <label class="st-choice">
-      <input type="radio" name="theme" checked={option.id === theme} onchange={() => choose(option.id)} />
+      <input type="radio" name="theme" checked={option.id === theme} onchange={(event) => choose(option.id, event.currentTarget)} />
       <span class="picture" aria-hidden="true">
         {#each option.shows as shown (shown)}
           <span class="window" data-theme={shown}>

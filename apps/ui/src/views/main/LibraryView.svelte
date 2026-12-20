@@ -3,6 +3,9 @@
   Stapes sabe de cada um. Uma linha escolhida abre o detalhe ao lado.
 -->
 <script lang="ts">
+  import { flip } from "svelte/animate";
+  import { cubicOut } from "svelte/easing";
+
   import Cover from "../../lib/components/Cover.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import LevelBar from "../../lib/components/LevelBar.svelte";
@@ -22,6 +25,7 @@
     sortLibrary,
     type LibraryFilter,
   } from "../../lib/library";
+  import { fade, stillScreen } from "../../lib/motion";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../../lib/protocol";
 
   interface Props {
@@ -113,7 +117,8 @@
       <div class="now-body">
         <div class="now-top">
           <div class="who">
-            <span class="heading name">{now.title}</span>
+            <!-- O cartão inteiro abre o detalhe: a área do botão cobre ele todo. -->
+            <button class="heading name" type="button" onclick={() => onselect(now.game)}>{now.title}</button>
             <span class="caption muted">{describeSession(now, referenceLufs)}</span>
           </div>
           <!-- A medição ocupa o lugar do número que ela vai dar: o cartão nunca muda de altura. -->
@@ -161,8 +166,11 @@
           {@const state = describeLibraryState(game, session, referenceLufs)}
           {@const volume = gameVolume(session ?? game)}
           {@const current = game.game === selected}
+          <!-- Filtrar, buscar ou abrir um jogo: as linhas andam até o lugar novo. -->
           <div
             class="tr st-hit"
+            animate:flip={{ duration: stillScreen() ? 0 : 280, easing: cubicOut }}
+            in:fade
             role="option"
             aria-selected={current}
             tabindex={current || (selected === null && game === visible[0]) ? 0 : -1}
@@ -211,8 +219,13 @@
     gap: var(--space-4);
     margin-bottom: var(--space-2);
   }
+  /* Numa janela pequena, é a busca que cede: o resumo da biblioteca fica numa linha só. */
+  .head .caption {
+    white-space: nowrap;
+  }
   .search {
-    width: 200px;
+    flex: 0 1 200px;
+    min-width: 120px;
   }
   .search input {
     flex: 1;
@@ -243,6 +256,7 @@
   }
   .now {
     --behind: var(--surface-raised);
+    position: relative;
     flex: none;
     display: flex;
     background: var(--surface-raised);
@@ -292,9 +306,30 @@
     width: 200px;
   }
   .name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .name::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-md);
+    transition: box-shadow 0.14s;
+  }
+  .now:hover .name::after {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .name:focus-visible {
+    outline: none;
+  }
+  .name:focus-visible::after {
+    box-shadow: inset 0 0 0 2px var(--focus);
   }
   /* Com o detalhe aberto não cabe a arte larga: entra a capa, como no painel da bandeja. */
   @container page (width < 680px) {

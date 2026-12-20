@@ -1,7 +1,7 @@
 // O tema da interface: o do Windows, Noite ou Dia. É uma preferência só da tela, então fica
 // no navegador (todas as janelas do Stapes compartilham o mesmo armazenamento) e não no motor.
 
-import { moveTo } from "./motion";
+import { moveTo, spreadFrom } from "./motion";
 
 export type Theme = "system" | "dark" | "light";
 
@@ -22,8 +22,9 @@ export function applyTheme(theme: Theme): void {
   else document.documentElement.dataset.theme = theme;
 }
 
-/** Troca o tema com as cores se fundindo, em vez de piscar de uma vez. */
-export function saveTheme(theme: Theme): void {
+/** Troca o tema a partir do botão escolhido: as cores novas se espalham dele até cobrir a janela. */
+export function saveTheme(theme: Theme, from: Element): void {
+  spreadFrom(from);
   moveTo(["theme"], () => applyTheme(theme));
   try {
     localStorage.setItem(KEY, theme);
