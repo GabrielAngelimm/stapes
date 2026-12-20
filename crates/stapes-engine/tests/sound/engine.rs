@@ -25,16 +25,23 @@ pub(crate) struct Engine {
 }
 
 impl Engine {
+    /// Starts an engine that does not take long to measure a game.
     pub(crate) fn start(setup: &Setup) -> Result<Self, Box<dyn Error>> {
+        Self::measuring_for(setup, 2)
+    }
+
+    /// Starts an engine that measures a game for this many seconds.
+    pub(crate) fn measuring_for(setup: &Setup, seconds: u32) -> Result<Self, Box<dyn Error>> {
         let program = Path::new(env!("CARGO_BIN_EXE_stapes-engine"));
         let process = Command::new(program)
             .arg("--manage")
             .arg(setup.game())
             .arg("--data-dir")
             .arg(setup.data())
-            .args(["--no-steam", "--no-tray", "--measure-seconds", "2"])
+            .args(["--no-steam", "--no-tray"])
+            .args(["--measure-seconds", &seconds.to_string()])
             // In case the test is gone before it.
-            .args(["--run-for", "60"])
+            .args(["--run-for", "120"])
             .stdout(Stdio::null())
             .spawn()?;
         let events = until("the engine answers", || {
@@ -61,6 +68,10 @@ impl Engine {
             protocol: PROTOCOL_VERSION,
         })?;
         Ok(engine)
+    }
+
+    pub(crate) fn id(&self) -> u32 {
+        self.process.id()
     }
 
     pub(crate) fn send(&mut self, command: &ToEngine) -> TestResult {

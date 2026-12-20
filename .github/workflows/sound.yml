@@ -40,4 +40,6 @@ jobs:
         shell: powershell
         run: target/sound-ci-helpers/windows/setup_sound.ps1
       - name: Testes
-        run: cargo test -p stapes-audio-win -p stapes-engine -- --ignored
+        run: |
+          cargo build --release -p stapes-audio-win --example fake_game
+          cargo test --release -p stapes-engine --test sound -- --ignored

@@ -2,7 +2,8 @@
 //! engine in between.
 //!
 //! ```text
-//! cargo test -p stapes-audio-win -p stapes-engine -- --ignored
+//! cargo build --release -p stapes-audio-win --example fake_game
+//! cargo test --release -p stapes-engine --test sound -- --ignored
 //! ```
 //!
 //! Stapes has to be closed: each Windows session has one engine. Nobody hears the tests. The
@@ -11,6 +12,7 @@
 mod capture;
 mod engine;
 mod game;
+mod limits;
 mod protection;
 
 use std::error::Error;
