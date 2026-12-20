@@ -350,12 +350,6 @@ details::details-content {
 }
 details[open]::details-content { block-size: auto; }
 
-/* Uma arte que se dissolve embaixo, sem borda. A máscara tem o dobro da altura dela: a metade de cima
-   a deixa inteira, e a de baixo a dissolve. Passar de uma à outra é só mudar a posição. */
-:root {
-  --melt: linear-gradient(to bottom, #000 73%, rgb(0 0 0 / 94%) 77%, rgb(0 0 0 / 78%) 81.5%, rgb(0 0 0 / 54%) 86%, rgb(0 0 0 / 28%) 91%, rgb(0 0 0 / 9%) 96%, transparent);
-}
-
 /* Transições de vista (motion.ts). Só a página, a gaveta do detalhe e a capa viajam: a barra de
    título e o menu ficam vivos, e um clique no meio do caminho já vale. */
 :root { --travel: cubic-bezier(.34, .08, .1, 1); --glide: .46s; --flight: .52s; }
@@ -422,14 +416,11 @@ details[open]::details-content { block-size: auto; }
 }
 
 /* A capa salta da linha, voa para a direita numa curva e pousa como a arte do detalhe. A arte já
-   vai inteira desde o começo, porque a capa pequena ficaria borrada ao crescer. Só ao pousar ela se
-   dissolve embaixo, e ao fechar ela volta a ser inteira antes de subir. */
+   vai inteira desde o começo, porque a capa pequena ficaria borrada ao crescer. */
 @keyframes st-arc { 45% { translate: 0 var(--arc, 0px); } }
 @keyframes st-lift { 35%, 60% { box-shadow: 0 14px 36px rgba(0,0,0,.5); } }
 @keyframes st-land { 0%, 60% { border-radius: var(--radius-md); } }
 @keyframes st-take-off { 40%, to { border-radius: var(--radius-md); } }
-@keyframes st-melt { 0%, 55% { mask-position: 0 0; } to { mask-position: 0 100%; } }
-@keyframes st-unmelt { from { mask-position: 0 100%; } 45%, to { mask-position: 0 0; } }
 ::view-transition-group(art) { z-index: 2; animation-duration: var(--flight); animation-timing-function: var(--travel); }
 ::view-transition-image-pair(art) {
   overflow: clip;
@@ -437,11 +428,11 @@ details[open]::details-content { block-size: auto; }
 }
 ::view-transition-old(art), ::view-transition-new(art) { inline-size: 100%; block-size: 100%; object-fit: cover; mix-blend-mode: normal; }
 ::view-transition-old(art) { z-index: 1; animation: st-vanish .13s both; }
-::view-transition-new(art) { mask: var(--melt) 0 100% / 100% 200%; animation: st-melt var(--flight) ease-in-out both; }
+::view-transition-new(art) { animation: none; }
 :root:active-view-transition-type(close) {
   &::view-transition-image-pair(art) { animation-name: st-arc, st-lift, st-take-off; }
-  &::view-transition-old(art) { z-index: auto; mask: var(--melt) 0 0 / 100% 200%; animation: st-unmelt var(--flight) ease-in-out both; }
-  &::view-transition-new(art) { mask: none; animation: st-appear .13s .2s both; }
+  &::view-transition-old(art) { z-index: auto; animation: none; }
+  &::view-transition-new(art) { animation: st-appear .13s .2s both; }
 }
 :root:active-view-transition-type(open, swap) .st-reveal { transition: none; }
 /* O botão de fechar fica por cima da capa: chega com ela e some antes dela. */

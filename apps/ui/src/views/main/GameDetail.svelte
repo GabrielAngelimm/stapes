@@ -1,5 +1,5 @@
 <!--
-  O detalhe de um jogo: a arte, que se dissolve no painel, o volume dele, que se ajusta ali mesmo, e
+  O detalhe de um jogo: a arte inteira, o título na luz que sai dela, o volume dele, que se ajusta ali mesmo, e
   o que dá para fazer. Na borda de baixo fica o que quase nunca se usa: LUFS e dB, em "Detalhes
   técnicos", que sobe dali, e "Não é um jogo".
 -->
@@ -217,17 +217,16 @@
   .scroll > * {
     flex: none;
   }
-  /* Da arte ao painel sem nenhuma linha: ela se dissolve na própria luz, que é a mesma imagem,
-     desfocada, e a luz some no fundo sólido. A altura é a da arte da Steam, menor numa janela baixa. */
+  /* A arte inteira, sem nada por cima, na proporção da arte da Steam. Ela acaba numa divisão limpa, e a
+     luz dela começa ali: é a mesma imagem refletida e desfocada, que some no fundo atrás do título. */
   .hero {
     flex: none;
     position: relative;
-    height: clamp(96px, 20vh, 150px);
+    aspect-ratio: 460 / 215;
   }
   .art {
     display: grid;
     height: 100%;
-    mask: var(--melt) 0 100% / 100% 200%;
   }
   .art img {
     grid-area: 1 / 1;
@@ -237,35 +236,33 @@
     min-height: 0;
     object-fit: cover;
   }
-  /* A arte e o reflexo dela logo abaixo: onde uma termina, a luz continua com as mesmas cores.
-     Passa dos lados para o desfoque não clarear as bordas. */
   .light {
     position: absolute;
     z-index: -1;
-    inset: 0 -40px auto;
-    height: 200%;
-    opacity: 0.6;
-    filter: blur(24px) saturate(1.25);
-    /* Cai logo depois da arte: o título fica em cima dela, e tem que ser lido com qualquer jogo. */
+    inset: 100% 0 auto;
+    height: 150px;
+    overflow: clip;
+    /* O título fica em cima dela, e tem que ser lido com qualquer jogo. */
     mask-image: linear-gradient(
       to bottom,
-      #000 46%,
-      rgb(0 0 0 / 88%) 50%,
-      rgb(0 0 0 / 66%) 55%,
-      rgb(0 0 0 / 46%) 62%,
-      rgb(0 0 0 / 29%) 71%,
-      rgb(0 0 0 / 14%) 82%,
-      rgb(0 0 0 / 4%) 92%,
+      rgb(0 0 0 / 50%),
+      rgb(0 0 0 / 43%) 20%,
+      rgb(0 0 0 / 32%) 40%,
+      rgb(0 0 0 / 18%) 62%,
+      rgb(0 0 0 / 6%) 84%,
       transparent
     );
     pointer-events: none;
   }
+  /* Passa das bordas para o desfoque não as clarear. */
   .light img {
-    display: block;
-    width: 100%;
-    height: 50%;
+    position: absolute;
+    inset: -40px;
+    width: calc(100% + 80px);
+    height: calc(100% + 80px);
     object-fit: cover;
-    -webkit-box-reflect: below;
+    transform: scaleY(-1);
+    filter: blur(22px) saturate(1.35);
   }
   /* Com a gaveta, cada parte assenta logo depois da de cima. */
   .drawer .step {
@@ -299,9 +296,14 @@
     display: flex;
     gap: 14px;
     align-items: end;
-    min-height: 66px;
+    min-height: 76px;
   }
+  /* Numa janela baixa, a arte cede um pouco da altura para o resto caber. */
   @media (height < 640px) {
+    .hero {
+      aspect-ratio: auto;
+      height: 20vh;
+    }
     .who {
       min-height: 0;
     }
@@ -312,9 +314,9 @@
     min-width: 0;
   }
   .t {
-    font: 620 18px/22px var(--font-display);
-    font-stretch: 112%;
-    letter-spacing: -0.01em;
+    font: 660 22px/26px var(--font-display);
+    font-stretch: 116%;
+    letter-spacing: -0.015em;
     overflow-wrap: anywhere;
     text-wrap: balance;
   }
