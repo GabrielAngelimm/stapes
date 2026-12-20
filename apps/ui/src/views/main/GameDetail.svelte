@@ -18,7 +18,6 @@
     NOT_A_GAME,
     describeLouder,
     describeSource,
-    describeVolume,
     describeWhen,
     formatAutomatic,
     formatTechnical,
@@ -65,24 +64,23 @@
 
   /** Sempre duas frases, uma por linha: mudar o volume do jogo não empurra o que vem embaixo. */
   const explanation = $derived.by((): [string, string | null] => {
-    if (game.ignored) return ["A proteção está desligada.", "Ele toca no volume que você deixou nele."];
+    if (game.ignored) return ["A proteção está desligada.", "O jogo toca no volume original."];
     if (waitsForMeasure) return ["Este volume vale até o jogo fechar.", "Na próxima vez, o Stapes mede de novo."];
-    if (measuring) return ["O jogo abre mais baixo até ser medido.", "Carregamento e silêncio não contam."];
+    if (measuring) return ["O jogo fica mais baixo até ser medido.", "Carregamento e silêncio não contam."];
     if (loudness === null) return ["O jogo abre mais baixo até ser medido.", "Depois, nunca passa do seu volume."];
-    const reason = describeVolume({ loudnessLufs: loudness, gainDb: gain, adjustmentDb: adjustment }, referenceLufs);
     // A segunda linha é o caminho de volta.
-    if (adjusted) return [`${reason}.`, null];
+    if (adjusted) return ["Você ajustou o volume deste jogo.", null];
     if (volume?.lowered) return ["Baixado até o seu volume.", `Sem isso, seria ${describeLouder(-gain)}.`];
-    if (isYourVolume) return [`${reason}.`, "O Stapes não precisa mexer nele."];
-    return [`${reason} que o seu volume.`, "O Stapes nunca aumenta o som de um jogo."];
+    if (isYourVolume) return ["Já está no seu volume.", "O Stapes não precisa mexer nele."];
+    return ["Já é mais baixo que o seu volume.", "O Stapes nunca aumenta o som de um jogo."];
   });
 
   /** Por que não dá para medir de novo agora: só uma medição feita neste PC pode ser refeita. */
   const remeasureBlocked = $derived.by(() => {
     if (game.ignored) return "Só com a proteção ligada";
     if (waitsForMeasure) return "Fica para a próxima vez que abrir";
-    if (loudness === null) return "Ele ainda não foi medido";
-    if (game.source.kind === "community") return "Ele ainda não foi medido neste PC";
+    if (loudness === null) return "Ainda não foi medido";
+    if (game.source.kind === "community") return "Ainda não foi medido neste PC";
     return null;
   });
 
@@ -146,7 +144,7 @@
           <div class="st-head">
             <p class="heading">{NOT_A_GAME}</p>
             <p class="caption muted st-lines">
-              <span>O Stapes não mexe no som dele.</span><span>Por isso, fica fora da biblioteca.</span>
+              <span>Ele fica fora da sua biblioteca.</span><span>O Stapes não mexe no som dele.</span>
             </p>
           </div>
         {/if}

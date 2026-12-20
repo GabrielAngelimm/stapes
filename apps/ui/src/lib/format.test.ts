@@ -123,21 +123,21 @@ describe("as perguntas antes de uma ação", () => {
   it("diz o que muda ao desligar a proteção", () => {
     expect(off(-12)).toBe(`Vai tocar em ${formatLevel(-12)}, ${describeLouder(-12 - reference)}.`);
     expect(off(-12, 0, true)).toMatch(/^Sobe para \d+ agora, /);
-    expect(off(-26)).toBe("Hoje nada muda: ele já é mais baixo.");
+    expect(off(-26)).toBe("Hoje nada muda, porque ele já é mais baixo.");
     expect(off(-26, -4)).toBe(`Ele volta a tocar em ${formatLevel(-26)}, sem o seu ajuste.`);
-    expect(off(null)).toBe("Ele vai tocar no volume dele.");
-    expect(off(null, 0, true)).toBe("O jogo volta ao volume dele agora.");
+    expect(off(null)).toBe("Ele vai tocar no volume original.");
+    expect(off(null, 0, true)).toBe("O jogo volta ao volume original agora.");
   });
   it("diz o que muda ao ligar a proteção de novo", () => {
     expect(on(-12)).toBe("Vai tocar em 47, no seu volume.");
     expect(on(-12, 0, true)).toBe("Baixa para 47 agora, no seu volume.");
     expect(on(-12, -4)).toBe(`Vai tocar em ${formatLevel(reference - 4)}, com o seu ajuste.`);
-    expect(on(-26)).toBe("Hoje nada muda: ele já é mais baixo.");
+    expect(on(-26)).toBe("Hoje nada muda, porque ele já é mais baixo.");
     expect(on(null)).toBe("Ele abre mais baixo até ser medido.");
     expect(on(null, 0, true)).toBe("Ele baixa agora, até ser medido.");
   });
   it("tirar da biblioteca diz o que muda agora e onde achar de volta", () => {
-    expect(describeRemoving(true)[0]).toBe("O volume dele volta ao original agora.");
+    expect(describeRemoving(true)[0]).toBe("O som dele volta ao volume original agora.");
     expect(describeRemoving(false)[0]).toBe("O Stapes não mexe mais no som dele.");
     expect(describeRemoving(false)[1]).toContain("Não são jogos");
   });

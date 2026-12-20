@@ -153,7 +153,7 @@
         <h2 class="heading">Nenhum jogo da Steam encontrado</h2>
         <p class="body st-lines">
           <span>Por enquanto, o Stapes só protege jogos da Steam.</span>
-          <span>Quando ela estiver neste PC, os jogos aparecem aqui sozinhos.</span>
+          <span>Com ela instalada, os jogos aparecem aqui sozinhos.</span>
         </p>
       {:else}
         <p class="body muted">Carregando a biblioteca…</p>

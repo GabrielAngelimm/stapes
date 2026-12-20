@@ -81,13 +81,15 @@ interface KnownGame {
   adjustmentDb: number;
 }
 
+const NOTHING_CHANGES = "Hoje nada muda, porque ele já é mais baixo.";
+
 /** O que muda ao desligar a proteção de um jogo, uma frase por linha. */
 export function describeTurningOff(game: KnownGame, referenceLufs: number, playing: boolean): [string, string] {
   const { loudnessLufs } = game;
   if (loudnessLufs === null) {
     return [
-      playing ? "O jogo volta ao volume dele agora." : "Ele vai tocar no volume dele.",
-      "Ainda não foi medido: pode ser alto demais.",
+      playing ? "O jogo volta ao volume original agora." : "Ele vai tocar no volume original.",
+      "Ainda não foi medido e pode ser alto demais.",
     ];
   }
   const level = formatLevel(loudnessLufs);
@@ -97,7 +99,7 @@ export function describeTurningOff(game: KnownGame, referenceLufs: number, playi
     return [`${playing ? `Sobe para ${level} agora` : `Vai tocar em ${level}`}, ${louder}.`, warning];
   }
   if (isAdjusted(game.adjustmentDb)) return [`Ele volta a tocar em ${level}, sem o seu ajuste.`, warning];
-  return ["Hoje nada muda: ele já é mais baixo.", warning];
+  return [NOTHING_CHANGES, warning];
 }
 
 /** O que muda ao ligar de novo a proteção de um jogo, uma frase por linha. */
@@ -111,7 +113,7 @@ export function describeTurningOn(game: KnownGame, referenceLufs: number, playin
   }
   const gainDb = gainFor(loudnessLufs, adjustmentDb, referenceLufs);
   const always = "Se um dia abrir alto demais, o Stapes baixa.";
-  if (!gameVolume({ loudnessLufs, gainDb })?.lowered) return ["Hoje nada muda: ele já é mais baixo.", always];
+  if (!gameVolume({ loudnessLufs, gainDb })?.lowered) return [NOTHING_CHANGES, always];
   const level = formatLevel(loudnessLufs + gainDb);
   const reason = isAdjusted(adjustmentDb) ? "com o seu ajuste" : "no seu volume";
   return [`${playing ? `Baixa para ${level} agora` : `Vai tocar em ${level}`}, ${reason}.`, always];
@@ -128,7 +130,7 @@ export function describeRemeasuring(playing: boolean): [string, string] {
 /** O que muda ao dizer que algo não é um jogo, uma frase por linha. A segunda é o caminho de volta. */
 export function describeRemoving(playing: boolean): [string, string] {
   return [
-    playing ? "O volume dele volta ao original agora." : "O Stapes não mexe mais no som dele.",
+    playing ? "O som dele volta ao volume original agora." : "O Stapes não mexe mais no som dele.",
     "Ele fica guardado em “Não são jogos”.",
   ];
 }
@@ -136,7 +138,7 @@ export function describeRemoving(playing: boolean): [string, string] {
 /** O que muda ao dizer que algo é mesmo um jogo, uma frase por linha. */
 export function describeBringingBack(ignored: boolean): [string, string] {
   return [
-    "Ele volta para a lista, com os outros jogos.",
+    "Ele aparece de novo com os outros jogos.",
     ignored ? "A proteção dele continua desligada." : "Se for alto demais, o Stapes baixa.",
   ];
 }

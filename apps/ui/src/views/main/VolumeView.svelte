@@ -67,7 +67,7 @@
 <main class="st-page st-scroll">
   <div class="st-head">
     <h1 class="title">Seu volume</h1>
-    <p class="caption muted">Um jogo mais alto que isso é baixado até aqui. Um mais baixo fica como está.</p>
+    <p class="caption muted">O Stapes baixa até aqui os jogos mais altos. Os mais baixos ficam como estão.</p>
   </div>
 
   <section class="board" class:dragging={dragging !== null} style:--level={level / LEVEL_MAX} aria-label="Escolher o seu volume">
@@ -132,7 +132,7 @@
         <span class="effect"><VolumeReadout {volume} /></span>
       </button>
     {:else}
-      <p class="none caption muted">Abra um jogo com o Stapes ligado, e ele aparece aqui com o volume dele.</p>
+      <p class="none caption muted">Abra um jogo com o Stapes ligado e ele aparece aqui, com o volume.</p>
     {/each}
   </section>
 </main>

@@ -59,13 +59,13 @@
   const WORDS: Record<Action, { name: string; about: string; question: string; confirm: string }> = {
     turnOff: {
       name: "Desligar a proteção",
-      about: "Ele toca no volume original",
+      about: "O jogo toca no volume original",
       question: "Desligar a proteção deste jogo?",
       confirm: "Desligar",
     },
     turnOn: {
       name: "Ligar a proteção",
-      about: "O Stapes volta a baixá-lo, se for alto",
+      about: "O Stapes volta a baixar, se for alto",
       question: "Ligar a proteção deste jogo?",
       confirm: "Ligar",
     },
