@@ -2,10 +2,9 @@
 
 use std::error::Error;
 use std::process;
-use std::thread;
 use std::time::{Duration, Instant};
 
-use stapes_audio_win::{Packet, ProcessCapture, SessionWatcher};
+use stapes_audio_win::{CAPTURE_SAMPLE_RATE, Packet, ProcessCapture, SessionWatcher};
 use stapes_core::Volume;
 
 use crate::game::Game;
@@ -28,6 +27,29 @@ fn a_game_is_heard_after_its_volume_in_the_mixer() -> TestResult {
         let heard = peak_heard(&capture)? / whole;
         assert!((heard / part - 1.0).abs() < 0.05, "{heard} of it at {part}");
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs an audio output"]
+fn nothing_the_game_plays_is_lost() -> TestResult {
+    let setup = Setup::new("every-bit")?;
+    let game = Game::open_with_tone(&setup, 0.01)?;
+    let capture = ProcessCapture::start(game.session.process_id())?;
+    let started = Instant::now();
+    let mut frames = 0;
+    while started.elapsed() < LISTEN_FOR * 3 {
+        capture.wait(LISTEN_FOR);
+        capture.drain(|packet| {
+            frames += match packet {
+                Packet::Samples(samples) => samples.len() / 2,
+                Packet::Silence(silent) => silent,
+            };
+        })?;
+    }
+    let played = started.elapsed().as_secs_f64() * f64::from(CAPTURE_SAMPLE_RATE);
+    let heard = f64::from(u32::try_from(frames)?) / played;
+    assert!(heard > 0.95, "{heard} of it was heard");
     Ok(())
 }
 
@@ -65,7 +87,7 @@ fn peak_heard(capture: &ProcessCapture) -> Result<f32, Box<dyn Error>> {
                 peak = samples.iter().fold(peak, |peak, s| peak.max(s.abs()));
             }
         })?;
-        thread::sleep(Duration::from_millis(20));
+        capture.wait(LISTEN_FOR);
     }
     Ok(peak)
 }

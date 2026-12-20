@@ -3,19 +3,22 @@
 //! Windows 10 lets a program hear another only once at a time: while one capture of a game is
 //! open, a second one fails. So everyone who listens to a game shares one capture of it, and the
 //! capture lets go of the game before anyone can hear it again.
+//!
+//! Windows keeps only the last 30 ms of what a game plays, in packets of 10 ms. So while someone
+//! wants to hear the game, its capture is read at each packet.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use stapes_audio_win::{AudioError, CAPTURE_CHANNELS, CAPTURE_SAMPLE_RATE, Com, Packet};
 use stapes_core::{SessionId, Volume};
 use stapes_loudness::Format;
 
-use crate::audio::GameAudio;
+use crate::audio::{Ears, GameAudio};
 
 /// The shape of what a listener hears.
 pub(crate) const FORMAT: Format = Format {
@@ -23,8 +26,8 @@ pub(crate) const FORMAT: Format = Format {
     sample_rate: CAPTURE_SAMPLE_RATE,
 };
 
-/// How often what a game played is collected: about 15 times a second, which is how often the
-/// panel's meter moves. Windows holds no more than 200 ms of it.
+/// How often whoever listens hears what the game played: about 15 times a second, which is how
+/// often the panel's meter moves.
 pub(crate) const COLLECT_EVERY: Duration = Duration::from_millis(66);
 
 /// How long a capture that has nothing to hear for waits: whoever listened is letting go of it.
@@ -195,34 +198,69 @@ fn listen(
     woken: &Receiver<()>,
 ) -> Result<(), AudioError> {
     let ears = audio.listen()?;
-    let mut samples = Vec::new();
+    let mut heard = Vec::new();
     loop {
+        ears.drain(&mut |packet| keep(packet, &mut heard))?;
         let slider = audio.volume()?;
-        samples.clear();
-        ears.drain(&mut |packet| undo_mixer(packet, slider, &mut samples))?;
-        let sound = Sound {
-            samples: &samples,
+        undo_mixer(&mut heard, slider);
+        let next = lock(jobs).hear(&Sound {
+            samples: &heard,
             slider,
+        });
+        heard.clear();
+        // A game at rest is only checked on, and what it plays in between is let go.
+        let wanted = if next > COLLECT_EVERY {
+            wait(woken, next)
+        } else {
+            collect(&*ears, woken, next, &mut heard)?
         };
-        let next = lock(jobs).hear(&sound);
-        if !wait(woken, next) {
+        if !wanted {
             return Ok(());
         }
     }
 }
 
-/// Adds a packet to `samples`, as loud as the game played it: Windows hands over what is left
-/// after its slider in the mixer.
-fn undo_mixer(packet: Packet<'_>, slider: Volume, samples: &mut Vec<f32>) {
+/// Keeps what the game plays for `time`, as it plays it. Returns whether the capture is still
+/// wanted.
+fn collect(
+    ears: &dyn Ears,
+    woken: &Receiver<()>,
+    time: Duration,
+    heard: &mut Vec<f32>,
+) -> Result<bool, AudioError> {
+    let until = Instant::now() + time;
+    loop {
+        ears.wait(until.saturating_duration_since(Instant::now()));
+        if woken.try_recv() == Err(TryRecvError::Disconnected) {
+            return Ok(false);
+        }
+        if Instant::now() >= until {
+            return Ok(true);
+        }
+        ears.drain(&mut |packet| keep(packet, heard))?;
+    }
+}
+
+/// Adds a packet to what was heard.
+fn keep(packet: Packet<'_>, heard: &mut Vec<f32>) {
     match packet {
-        Packet::Samples(heard) if slider.get() > 0.0 => {
-            samples.extend(heard.iter().map(|sample| sample / slider.get()));
-        }
-        // With the slider all the way down, there is no telling what the game plays.
-        Packet::Samples(heard) => samples.resize(samples.len() + heard.len(), 0.0),
+        Packet::Samples(samples) => heard.extend_from_slice(samples),
         Packet::Silence(frames) => {
-            samples.resize(samples.len() + frames * usize::from(CAPTURE_CHANNELS), 0.0);
+            heard.resize(heard.len() + frames * usize::from(CAPTURE_CHANNELS), 0.0);
         }
+    }
+}
+
+/// Turns what was heard into what the game played: Windows hands over what is left after its
+/// slider in the mixer.
+fn undo_mixer(heard: &mut [f32], slider: Volume) {
+    if slider.get() > 0.0 {
+        for sample in heard {
+            *sample /= slider.get();
+        }
+    } else {
+        // With the slider all the way down, there is no telling what the game plays.
+        heard.fill(0.0);
     }
 }
 
@@ -233,20 +271,65 @@ fn wait(woken: &Receiver<()>, time: Duration) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::collections::HashSet;
-    use std::time::Instant;
 
     use super::*;
     use crate::audio::fake::FakeAudio;
 
     #[test]
     fn the_game_is_heard_as_loud_as_it_plays() {
-        let mut samples = Vec::new();
-        let quarter = Volume::new(0.25);
-        undo_mixer(Packet::Samples(&[0.1, -0.05]), quarter, &mut samples);
-        undo_mixer(Packet::Silence(1), quarter, &mut samples);
-        undo_mixer(Packet::Samples(&[0.1, 0.1]), Volume::new(0.0), &mut samples);
-        assert_eq!(samples, [0.4, -0.2, 0.0, 0.0, 0.0, 0.0]);
+        let mut heard = Vec::new();
+        keep(Packet::Samples(&[0.1, -0.05]), &mut heard);
+        keep(Packet::Silence(1), &mut heard);
+        undo_mixer(&mut heard, Volume::new(0.25));
+        assert_eq!(heard, [0.4, -0.2, 0.0, 0.0]);
+        undo_mixer(&mut heard, Volume::new(0.0));
+        assert_eq!(heard, [0.0; 4]);
+    }
+
+    /// Hands a game over the way Windows does: in packets of 10 ms, keeping only the last three.
+    struct LikeWindows {
+        started: Instant,
+        handed: Cell<u32>,
+    }
+
+    impl LikeWindows {
+        const PACKET: Duration = Duration::from_millis(10);
+
+        fn played(&self) -> u32 {
+            u32::try_from(self.started.elapsed().as_millis() / Self::PACKET.as_millis()).unwrap()
+        }
+    }
+
+    impl Ears for LikeWindows {
+        fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError> {
+            let played = self.played();
+            for _ in 0..(played - self.handed.get()).min(3) {
+                sink(Packet::Silence(480));
+            }
+            self.handed.set(played);
+            Ok(())
+        }
+
+        fn wait(&self, time: Duration) {
+            let next = Self::PACKET * (self.played() + 1);
+            thread::sleep(next.saturating_sub(self.started.elapsed()).min(time));
+        }
+    }
+
+    #[test]
+    fn all_the_game_plays_is_heard_though_windows_keeps_only_a_bit_of_it() {
+        let ears = LikeWindows {
+            started: Instant::now(),
+            handed: Cell::new(0),
+        };
+        let (_wake, woken) = mpsc::channel();
+        let mut heard = Vec::new();
+        assert!(collect(&ears, &woken, Duration::from_millis(500), &mut heard).unwrap());
+        // That is 50 packets. A busy computer may be late for a few.
+        let packets = heard.len() / 960;
+        assert!(packets >= 40, "{packets} packets heard");
     }
 
     #[test]

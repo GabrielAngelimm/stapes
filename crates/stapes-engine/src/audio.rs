@@ -4,6 +4,7 @@
 //! with a game that only pretends to play.
 
 use std::any::Any;
+use std::time::Duration;
 
 use stapes_audio_win::{AudioError, AudioSession, Packet, ProcessCapture, VolumeChange};
 use stapes_core::Volume;
@@ -43,8 +44,12 @@ pub(crate) trait GameAudio: Send + Sync {
 
 /// What a game plays.
 pub(crate) trait Ears {
-    /// Hands over, in order, everything the game played since the last call.
+    /// Hands over, in order, what the game played since the last call. Windows keeps only the
+    /// last 30 ms of it.
     fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError>;
+
+    /// Waits until the game played a little more, for `time` at most.
+    fn wait(&self, time: Duration);
 }
 
 impl GameAudio for AudioSession {
@@ -89,6 +94,10 @@ impl Ears for ProcessCapture {
     fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError> {
         self.drain(sink)
     }
+
+    fn wait(&self, time: Duration) {
+        self.wait(time);
+    }
 }
 
 #[cfg(test)]
@@ -98,6 +107,7 @@ pub(crate) mod fake {
     use std::f32::consts::TAU;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+    use std::thread;
 
     use stapes_audio_win::ChangedBy;
     use stapes_core::Decibels;
@@ -246,6 +256,10 @@ pub(crate) mod fake {
                 .collect();
             sink(Packet::Samples(&samples));
             Ok(())
+        }
+
+        fn wait(&self, time: Duration) {
+            thread::sleep(time);
         }
     }
 }

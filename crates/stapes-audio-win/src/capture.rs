@@ -5,23 +5,26 @@ use core::ptr;
 use std::sync::mpsc::{self, SyncSender};
 use std::time::Duration;
 
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SESSIONFLAGS_DISPLAY_HIDE, AUDCLNT_SHAREMODE_SHARED,
-    AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_LOOPBACK,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, AUDIOCLIENT_ACTIVATION_PARAMS,
-    AUDIOCLIENT_ACTIVATION_PARAMS_0, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
-    AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS, ActivateAudioInterfaceAsync,
-    IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
-    IActivateAudioInterfaceCompletionHandler_Impl, IAudioCaptureClient, IAudioClient,
-    IAudioSessionManager, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
-    VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX, eConsole, eRender,
+    AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+    AUDIOCLIENT_ACTIVATION_PARAMS, AUDIOCLIENT_ACTIVATION_PARAMS_0,
+    AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS,
+    ActivateAudioInterfaceAsync, IActivateAudioInterfaceAsyncOperation,
+    IActivateAudioInterfaceCompletionHandler, IActivateAudioInterfaceCompletionHandler_Impl,
+    IAudioCaptureClient, IAudioClient, IAudioSessionManager,
+    PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+    WAVEFORMATEX, eConsole, eRender,
 };
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
 };
 use windows::Win32::System::Com::{BLOB, CLSCTX_ALL};
+use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows::Win32::System::Variant::VT_BLOB;
-use windows_core::{HRESULT, IUnknown, Interface, Ref, implement};
+use windows_core::{HRESULT, IUnknown, Interface, Owned, Ref, implement};
 
 use crate::devices;
 use crate::error::{AudioError, Context};
@@ -30,7 +33,9 @@ use crate::error::{AudioError, Context};
 const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
 /// How long Windows may take to hand over the loopback client.
 const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(5);
-/// Capture buffer length, in 100-nanosecond units (200 ms).
+/// How much of the game Windows is asked to keep, in 100-nanosecond units (200 ms). For a process
+/// it keeps 30 ms at most, whatever is asked, in packets of 10 ms. So the capture is read each time
+/// Windows says a packet is ready.
 const BUFFER_DURATION: i64 = 2_000_000;
 
 /// Channels in every captured frame. Windows converts the game's own format to this.
@@ -57,6 +62,8 @@ pub enum Packet<'a> {
 pub struct ProcessCapture {
     client: IAudioClient,
     capture: IAudioCaptureClient,
+    /// Set by Windows each time a packet is ready. Declared last, to be closed after the client.
+    ready: Owned<HANDLE>,
 }
 
 impl ProcessCapture {
@@ -81,6 +88,7 @@ impl ProcessCapture {
             cbSize: 0,
         };
         let flags = AUDCLNT_STREAMFLAGS_LOOPBACK
+            | AUDCLNT_STREAMFLAGS_EVENTCALLBACK
             | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
             | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
         // SAFETY: `format` is a complete WAVEFORMATEX that outlives the call.
@@ -95,17 +103,34 @@ impl ProcessCapture {
             )
         }
         .context("IAudioClient::Initialize")?;
+        // SAFETY: a plain auto-reset event, with no name and no security attributes.
+        let event = unsafe { CreateEventW(None, false, false, None) }.context("CreateEventW")?;
+        // SAFETY: the event was just created, and only the capture closes it.
+        let ready = unsafe { Owned::new(event) };
+        // SAFETY: the client was initialized for events, and is let go of before the event.
+        unsafe { client.SetEventHandle(*ready) }.context("IAudioClient::SetEventHandle")?;
         // SAFETY: the client was initialized above.
         let capture: IAudioCaptureClient = unsafe { client.GetService() }
             .context("IAudioClient::GetService(IAudioCaptureClient)")?;
         // SAFETY: the client was initialized above.
         unsafe { client.Start() }.context("IAudioClient::Start")?;
-        Ok(Self { client, capture })
+        Ok(Self {
+            client,
+            capture,
+            ready,
+        })
+    }
+
+    /// Waits until Windows has a new packet of the game's audio, for `time` at most.
+    pub fn wait(&self, time: Duration) {
+        let millis = u32::try_from(time.as_millis()).unwrap_or(u32::MAX);
+        // SAFETY: the event is open for as long as the capture.
+        unsafe { WaitForSingleObject(*self.ready, millis) };
     }
 
     /// Hands every packet captured since the last call to `sink`, oldest first.
     ///
-    /// Call it at least every 100 ms: the capture buffer holds 200 ms.
+    /// Windows keeps only the last 30 ms, so call it each time [`wait`](Self::wait) returns.
     ///
     /// # Errors
     ///
