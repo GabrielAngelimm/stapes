@@ -1,7 +1,7 @@
 // O contrato com o motor, espelho de `crates/stapes-ipc`.
 // Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION.
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Chave estável de um jogo: `steam:<appid>` ou `exe:<nome>`. */
 export type GameKey = string;
@@ -77,6 +77,8 @@ export interface Snapshot {
 export interface LibraryGame {
   game: GameKey;
   title: string;
+  /** Um programa que o jogador disse que não é jogo só está aqui para poder voltar. */
+  isGame: boolean;
   /** O jogador desligou a proteção deste jogo. */
   ignored: boolean;
   /** O volume conhecido do jogo, medido aqui ou da comunidade. */
@@ -124,5 +126,7 @@ export type ToEngine =
   | { type: "remeasure"; game: GameKey }
   | { type: "ignore"; game: GameKey }
   | { type: "protect"; game: GameKey }
+  | { type: "notAGame"; game: GameKey }
+  | { type: "isAGame"; game: GameKey }
   | { type: "pause"; minutes: number }
   | { type: "resume" };

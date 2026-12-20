@@ -1,9 +1,10 @@
 //! One game's audio session while the engine manages it.
 
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use stapes_audio_win::{AudioError, AudioSession, ChangedBy, VolumeChange, VolumeWatch};
-use stapes_core::{Decibels, Session};
+use stapes_core::{Decibels, Phase, Session};
 
 use crate::events::{EngineEvent, Opened};
 use crate::knowledge::GameIdentity;
@@ -18,6 +19,8 @@ pub(crate) struct Tracked {
     slider: Slider,
     /// Who else moved the slider last, if that was not recorded yet.
     unrecorded: Option<ChangedBy>,
+    /// The player said it is not a game, so it is on its way out.
+    leaving: bool,
     /// Reports the changes Stapes did not make. `None` if Windows refused.
     _watch: Option<VolumeWatch>,
 }
@@ -41,6 +44,7 @@ impl Tracked {
             identity: opened.identity,
             audio: opened.audio,
             unrecorded: None,
+            leaving: false,
             _watch: watch.ok(),
         };
         // A change made before Windows was asked to report them. So soon, it is the game's.
@@ -61,9 +65,23 @@ impl Tracked {
         self.slider
     }
 
-    /// Whether the game closed this session for good.
-    pub(crate) fn is_closed(&self) -> bool {
-        self.audio.is_expired()
+    /// It is not a game after all: its volume glides back to the player's own, so it does not
+    /// jump up, and then there is nothing left to manage.
+    pub(crate) fn leave(&mut self, now: Duration) {
+        self.leaving = true;
+        self.session.ignore(now);
+    }
+
+    /// Whether it is on its way out, so nothing shows it any more.
+    pub(crate) const fn is_leaving(&self) -> bool {
+        self.leaving
+    }
+
+    /// Whether there is nothing left to manage: the game closed this session for good, or it was
+    /// leaving and its volume is back.
+    pub(crate) fn is_done(&self) -> bool {
+        let gliding = matches!(self.session.phase(), Phase::Ramping { .. });
+        self.audio.is_expired() || (self.leaving && !gliding)
     }
 
     /// Plays `gain` under the player's volume.

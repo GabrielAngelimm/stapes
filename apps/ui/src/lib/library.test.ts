@@ -6,6 +6,7 @@ import type { LibraryGame, SessionState, SessionView } from "./protocol";
 const game = (overrides: Partial<LibraryGame>): LibraryGame => ({
   game: "steam:1",
   title: "Jogo",
+  isGame: true,
   ignored: false,
   loudnessLufs: null,
   gainDb: null,
@@ -43,7 +44,12 @@ describe("sortLibrary", () => {
 
 describe("filtros", () => {
   it("conta cada filtro", () => {
-    expect(countByFilter([r6, forHonor, hades, elden, dsx])).toEqual({ all: 5, measured: 2, never: 2, ignored: 1 });
+    expect(countByFilter([r6, forHonor, hades, elden, dsx])).toEqual({ all: 5, measured: 2, never: 2, ignored: 1, notGames: 0 });
+  });
+  it("um programa que não é jogo só aparece no filtro dele", () => {
+    const program = game({ isGame: false, ignored: true, loudnessLufs: -12 });
+    expect(countByFilter([program])).toEqual({ all: 0, measured: 0, never: 0, ignored: 0, notGames: 1 });
+    expect(describeLibraryState(program, undefined, -20).text).toBe("Não é um jogo");
   });
   it("um jogo que nunca é baixado não aparece entre os nunca abertos", () => {
     expect(matchesFilter(game({ ignored: true }), "never")).toBe(false);

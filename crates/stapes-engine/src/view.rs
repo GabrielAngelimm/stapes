@@ -33,11 +33,11 @@ pub(crate) fn source(
 }
 
 /// The gain Stapes plays a game at, in dB: none at all for one the player said never to turn
-/// down. A game it never measured has no gain yet: what it gets is the blind shield, only until
+/// down, or that is not a game. A game it never measured has no gain yet: what it gets is the blind shield, only until
 /// the measurement is done.
 pub(crate) fn known_gain(game: &GameId, knowledge: &Knowledge) -> Option<f32> {
     let loudness = knowledge.profile(game)?.loudness;
-    if knowledge.is_ignored(game) {
+    if knowledge.is_ignored(game) || !knowledge.is_game(game) {
         return Some(0.0);
     }
     let gain = knowledge

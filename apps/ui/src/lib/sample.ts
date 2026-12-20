@@ -42,6 +42,7 @@ interface SampleGame {
   adjustmentDb?: number;
   lastSeen?: number;
   ignored?: boolean;
+  isGame?: boolean;
 }
 
 const GAMES: SampleGame[] = [
@@ -57,6 +58,7 @@ const GAMES: SampleGame[] = [
   { appId: 435150, title: "Divinity: Original Sin 2" },
   { appId: 1326470, title: "Sons Of The Forest" },
   { appId: 1812620, title: "DSX", ignored: true, lastSeen: 2 * DAY_MS },
+  { appId: 431960, title: "Wallpaper Engine", isGame: false, lastSeen: 4 * DAY_MS },
 ];
 
 const key = (game: SampleGame): GameKey => `steam:${game.appId}`;
@@ -138,6 +140,10 @@ export class SampleEngine implements EngineLink {
       case "protect":
         this.#change(message.game, (game) => (game.ignored = message.type === "ignore"));
         break;
+      case "notAGame":
+      case "isAGame":
+        this.#change(message.game, (game) => (game.isGame = message.type === "isAGame"));
+        break;
     }
     this.#handlers?.snapshot(this.#snapshot());
     this.#handlers?.library?.(this.#library());
@@ -166,11 +172,8 @@ export class SampleEngine implements EngineLink {
 
   /** O jogo tocando nesta cena. */
   #playing(): SampleGame | undefined {
-    if (this.#scene === "tocando") return this.#games.find((game) => game.appId === 359550);
-    if (this.#scene === "medindo" || this.#scene === "mudo") {
-      return this.#games.find((game) => game.appId === 21690);
-    }
-    return undefined;
+    const playing: Partial<Record<Scene, number>> = { tocando: 359550, medindo: 21690, mudo: 21690 };
+    return this.#games.find((game) => game.appId === playing[this.#scene] && game.isGame !== false);
   }
 
   #session(): SessionView | null {
@@ -206,7 +209,8 @@ export class SampleEngine implements EngineLink {
       pausedUntilMs: null,
       sessions: session ? [session] : [],
       recent: this.#games
-        .filter((game) => game.lastSeen !== undefined && !game.ignored && key(game) !== session?.game)
+        .filter((game) => game.lastSeen !== undefined && game.isGame !== false && !game.ignored)
+        .filter((game) => key(game) !== session?.game)
         .slice(0, 3)
         .map((game) => ({
           game: key(game),
@@ -226,6 +230,7 @@ export class SampleEngine implements EngineLink {
       (game): LibraryGame => ({
         game: key(game),
         title: game.title,
+        isGame: game.isGame ?? true,
         ignored: game.ignored ?? false,
         loudnessLufs: game.loudnessLufs ?? null,
         gainDb: this.#gain(game),

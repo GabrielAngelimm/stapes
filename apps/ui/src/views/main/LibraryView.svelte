@@ -51,6 +51,10 @@
   const nowBanner = gameImage(() => now?.art.banner ?? null);
 
   const counts = $derived(countByFilter(games));
+  // O último jogo de um filtro saiu dele: a lista inteira volta, em vez de uma página vazia.
+  $effect(() => {
+    if (counts[filter] === 0) filter = "all";
+  });
   const sorted = $derived(sortLibrary(games, new Set(sessions.keys())));
   const visible = $derived(sorted.filter((g) => matchesFilter(g, filter) && matchesSearch(g, query)));
   const allSteam = $derived(games.every((g) => g.game.startsWith("steam:")));
@@ -159,8 +163,8 @@
     <div class="tools">
       <div class="st-seg" role="group" aria-label="Filtrar jogos">
         {#each FILTERS as option (option.id)}
-          {#if option.id === "all" || counts[option.id] > 0 || filter === option.id}
-            <button type="button" aria-pressed={filter === option.id} onclick={() => (filter = option.id)}>
+          {#if option.id === "all" || counts[option.id] > 0}
+            <button type="button" data-filter={option.id} aria-pressed={filter === option.id} onclick={() => (filter = option.id)}>
               {option.label}<span class="num">{counts[option.id]}</span>
             </button>
           {/if}
@@ -176,7 +180,7 @@
         {#each visible as game (game.game)}
           {@const session = sessions.get(game.game)}
           {@const state = describeLibraryState(game, session, referenceLufs)}
-          {@const volume = gameVolume(session ?? game)}
+          {@const volume = game.isGame ? gameVolume(session ?? game) : null}
           {@const current = game.game === selected}
           <!-- Filtrar, buscar ou abrir um jogo: as linhas andam até o lugar novo. -->
           <div
@@ -358,6 +362,20 @@
   }
   .name:focus-visible::after {
     box-shadow: inset 0 0 0 2px var(--focus);
+  }
+  /* Com o detalhe aberto numa janela pequena cabem quatro filtros. Sai um dos dois que menos se usam,
+     e nunca o que está aberto. */
+  @container page (width < 500px) {
+    [data-filter="notGames"]:not([aria-pressed="true"]),
+    .st-seg:has([data-filter="notGames"][aria-pressed="true"]) [data-filter="ignored"] {
+      display: none;
+    }
+    .st-seg button {
+      padding-inline: 8px;
+    }
+    .st-seg .num {
+      margin-left: 4px;
+    }
   }
   /* Com o detalhe aberto não cabe a arte larga: entra a capa, como no painel da bandeja. */
   @container page (width < 680px) {

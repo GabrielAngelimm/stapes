@@ -113,7 +113,7 @@ describe("gameStops", () => {
 
 describe("measuredGames", () => {
   it("lista só os medidos, do mais alto ao mais baixo", () => {
-    const game = (title: string, loudnessLufs: number | null) => ({ title, loudnessLufs }) as LibraryGame;
+    const game = (title: string, loudnessLufs: number | null) => ({ title, loudnessLufs, isGame: true }) as LibraryGame;
     const listed = measuredGames([game("baixo", -32), game("novo", null), game("alto", -12)]);
     expect(listed.map((g) => g.title)).toEqual(["alto", "baixo"]);
   });

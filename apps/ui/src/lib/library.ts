@@ -1,17 +1,21 @@
 // A biblioteca da janela principal: ordem, filtros, busca e o estado escrito de cada jogo.
 // Sem nada de tela aqui, para que as regras sejam testáveis.
 
-import { UNPROTECTED, describeState, describeVolume } from "./format";
+import { NOT_A_GAME, UNPROTECTED, describeState, describeVolume } from "./format";
 import type { GameKey, LibraryGame, SessionView } from "./protocol";
 
-/** "Ignorado" no motor é um jogo em que o jogador desligou a proteção. */
-export type LibraryFilter = "all" | "measured" | "never" | "ignored";
+/**
+ * "Ignorado" no motor é um jogo em que o jogador desligou a proteção. `notGames` são os programas que
+ * ele tirou da biblioteca: não contam em nenhum outro filtro.
+ */
+export type LibraryFilter = "all" | "measured" | "never" | "ignored" | "notGames";
 
 export const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "measured", label: "Medidos" },
   { id: "never", label: "Nunca abertos" },
   { id: "ignored", label: "Sem proteção" },
+  { id: "notGames", label: "Não são jogos" },
 ];
 
 export function isMeasured(game: LibraryGame): boolean {
@@ -19,6 +23,7 @@ export function isMeasured(game: LibraryGame): boolean {
 }
 
 export function matchesFilter(game: LibraryGame, filter: LibraryFilter): boolean {
+  if (!game.isGame) return filter === "notGames";
   switch (filter) {
     case "all":
       return true;
@@ -28,11 +33,13 @@ export function matchesFilter(game: LibraryGame, filter: LibraryFilter): boolean
       return game.lastSeenMs === null && !game.ignored;
     case "ignored":
       return game.ignored;
+    case "notGames":
+      return false;
   }
 }
 
 export function countByFilter(games: LibraryGame[]): Record<LibraryFilter, number> {
-  const counts: Record<LibraryFilter, number> = { all: 0, measured: 0, never: 0, ignored: 0 };
+  const counts: Record<LibraryFilter, number> = { all: 0, measured: 0, never: 0, ignored: 0, notGames: 0 };
   for (const game of games) {
     for (const { id } of FILTERS) if (matchesFilter(game, id)) counts[id] += 1;
   }
@@ -81,6 +88,7 @@ export function describeLibraryState(
 /** Um jogo em que o Stapes não está agindo agora. */
 function describeResting(game: LibraryGame, referenceLufs: number): string {
   const { loudnessLufs } = game;
+  if (!game.isGame) return NOT_A_GAME;
   if (game.ignored) return UNPROTECTED;
   if (loudnessLufs !== null) return describeVolume({ ...game, loudnessLufs }, referenceLufs);
   return game.lastSeenMs === null ? "Nunca aberto" : "Ainda sem medição";

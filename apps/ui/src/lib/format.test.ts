@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   describeLevel,
   describeLouder,
+  describeBringingBack,
   describeRemeasuring,
+  describeRemoving,
   describeSession,
   describeSource,
   describeState,
@@ -133,6 +135,15 @@ describe("as perguntas antes de uma ação", () => {
     expect(on(-26)).toBe("Hoje nada muda: ele já é mais baixo.");
     expect(on(null)).toBe("Ele abre mais baixo até ser medido.");
     expect(on(null, 0, true)).toBe("Ele baixa agora, até ser medido.");
+  });
+  it("tirar da biblioteca diz o que muda agora e onde achar de volta", () => {
+    expect(describeRemoving(true)[0]).toBe("O volume dele volta ao original agora.");
+    expect(describeRemoving(false)[0]).toBe("O Stapes não mexe mais no som dele.");
+    expect(describeRemoving(false)[1]).toContain("Não são jogos");
+  });
+  it("trazer de volta não liga uma proteção que estava desligada", () => {
+    expect(describeBringingBack(true)[1]).toBe("A proteção dele continua desligada.");
+    expect(describeBringingBack(false)[1]).toBe("Se for alto demais, o Stapes baixa.");
   });
   it("medir de novo só mexe no que vem depois de fechar o jogo", () => {
     expect(describeRemeasuring(true)[0]).toBe("O volume de agora vale até o jogo fechar.");

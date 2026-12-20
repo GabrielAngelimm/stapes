@@ -9,6 +9,7 @@
   import type { EngineLink } from "../lib/engine";
   import { describeState, formatLevel } from "../lib/format";
   import { DEFAULT_REFERENCE } from "../lib/levels";
+  import { countByFilter } from "../lib/library";
   import { moveTo } from "../lib/motion";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
   import GameDetail, { type Arrival } from "./main/GameDetail.svelte";
@@ -92,6 +93,16 @@
     moveTo(["close"], () => (selected = null), art ? { from: art, to: () => coverOf(game) } : undefined);
   }
 
+  /** Algo que não é jogo sai da biblioteca, e a gaveta dele fecha junto. */
+  function setIsGame(game: GameKey, isGame: boolean) {
+    if (isGame) engine.send({ type: "isAGame", game });
+    else
+      moveTo(["close"], () => {
+        selected = null;
+        engine.send({ type: "notAGame", game });
+      });
+  }
+
   const status = $derived.by(() => {
     const session = snapshot?.sessions[0];
     if (session) return describeState(session.state);
@@ -115,7 +126,7 @@
           aria-current={section === "library" ? "page" : undefined}
           onclick={() => go("library")}
         >
-          <Icon name="library" />Biblioteca<span class="n">{games.length || ""}</span>
+          <Icon name="library" />Biblioteca<span class="n">{countByFilter(games).all || ""}</span>
         </button>
         <button
           type="button"
@@ -167,6 +178,7 @@
         {referenceLufs}
         {arrival}
         send={(message) => engine.send(message)}
+        onisgame={(isGame) => setIsGame(selectedGame.game, isGame)}
         onclose={close}
       />
     {/if}

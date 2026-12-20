@@ -47,6 +47,9 @@ export function describeVolume(
 /** Um jogo em que o jogador desligou a proteção. */
 export const UNPROTECTED = "Sem proteção";
 
+/** Um programa da biblioteca Steam que o jogador disse que não é jogo. */
+export const NOT_A_GAME = "Não é um jogo";
+
 /** O que o Stapes fez com um jogo aberto, em uma linha abaixo do nome. */
 export function describeSession(session: SessionView, referenceLufs: number): string {
   const { loudnessLufs } = session;
@@ -119,6 +122,22 @@ export function describeRemeasuring(playing: boolean): [string, string] {
   return [
     playing ? "O volume de agora vale até o jogo fechar." : "Use se você mudou o volume dentro do jogo.",
     "Na próxima vez, ele abre baixo até ser medido.",
+  ];
+}
+
+/** O que muda ao dizer que algo não é um jogo, uma frase por linha. A segunda é o caminho de volta. */
+export function describeRemoving(playing: boolean): [string, string] {
+  return [
+    playing ? "O volume dele volta ao original agora." : "O Stapes não mexe mais no som dele.",
+    "Ele fica guardado em “Não são jogos”.",
+  ];
+}
+
+/** O que muda ao dizer que algo é mesmo um jogo, uma frase por linha. */
+export function describeBringingBack(ignored: boolean): [string, string] {
+  return [
+    "Ele volta para a lista, com os outros jogos.",
+    ignored ? "A proteção dele continua desligada." : "Se for alto demais, o Stapes baixa.",
   ];
 }
 

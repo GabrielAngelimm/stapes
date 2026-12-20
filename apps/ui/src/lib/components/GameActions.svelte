@@ -1,12 +1,20 @@
 <!--
   O que dá para fazer com um jogo: desligar ou ligar a proteção dele, e medi-lo de novo. Cada tecla
   diz o que faz, e todas perguntam antes, com o que muda para este jogo.
-  A pergunta sobe no elemento posicionado que estiver em volta.
+  A pergunta sobe no elemento posicionado que estiver em volta. Quem está em volta também pode fazer
+  uma, com `asking`: "Não é um jogo" fica fora das teclas, porque quase nunca se usa.
 -->
 <script lang="ts">
   import { tick } from "svelte";
 
-  import { describeRemeasuring, describeTurningOff, describeTurningOn } from "../format";
+  import {
+    NOT_A_GAME,
+    describeBringingBack,
+    describeRemeasuring,
+    describeRemoving,
+    describeTurningOff,
+    describeTurningOn,
+  } from "../format";
   import ActionSign, { type Action } from "./ActionSign.svelte";
   import ConfirmSheet from "./ConfirmSheet.svelte";
 
@@ -14,6 +22,8 @@
     loudnessLufs: number | null;
     adjustmentDb: number;
     referenceLufs: number;
+    /** Um programa que não é jogo só pode voltar a ser um. */
+    isGame?: boolean;
     /** A proteção deste jogo está desligada. */
     ignored: boolean;
     /** O jogo está aberto agora, então o que muda vale na hora. */
@@ -25,8 +35,23 @@
       blocked: string | null;
       run: () => void;
     };
+    /** O jogador disse se isto é um jogo. */
+    onisgame?: (isGame: boolean) => void;
+    /** A pergunta aberta. */
+    asking?: Action | null;
   }
-  let { loudnessLufs, adjustmentDb, referenceLufs, ignored, playing, onignore, remeasure }: Props = $props();
+  let {
+    loudnessLufs,
+    adjustmentDb,
+    referenceLufs,
+    isGame = true,
+    ignored,
+    playing,
+    onignore,
+    remeasure,
+    onisgame,
+    asking = $bindable(null),
+  }: Props = $props();
 
   const game = $derived({ loudnessLufs, adjustmentDb });
   const protection = $derived<Action>(ignored ? "turnOn" : "turnOff");
@@ -50,27 +75,52 @@
       question: "Medir este jogo de novo?",
       confirm: "Medir de novo",
     },
+    notAGame: {
+      name: NOT_A_GAME,
+      about: "Sai da biblioteca",
+      question: "Tirar da biblioteca?",
+      confirm: "Tirar",
+    },
+    isAGame: {
+      name: "É um jogo",
+      about: "Volta para a biblioteca",
+      question: "Trazer para a biblioteca?",
+      confirm: "Trazer",
+    },
   };
 
-  let asking = $state<Action | null>(null);
-  let actions = $state<HTMLElement | null>(null);
+  /** Quem abriu a pergunta, para o foco voltar para lá. */
+  let asker: Element | null = null;
+  $effect.pre(() => {
+    if (asking) asker = document.activeElement;
+  });
 
   /** O que muda para este jogo, uma frase por linha. */
   function consequences(action: Action): [string, string] {
-    if (action === "turnOff") return describeTurningOff(game, referenceLufs, playing);
-    if (action === "turnOn") return describeTurningOn(game, referenceLufs, playing);
-    return describeRemeasuring(playing);
+    switch (action) {
+      case "turnOff":
+        return describeTurningOff(game, referenceLufs, playing);
+      case "turnOn":
+        return describeTurningOn(game, referenceLufs, playing);
+      case "remeasure":
+        return describeRemeasuring(playing);
+      case "notAGame":
+        return describeRemoving(playing);
+      case "isAGame":
+        return describeBringingBack(ignored);
+    }
   }
 
-  /** Responde a pergunta e devolve o foco para a tecla que a abriu, que pode ter mudado de nome. */
+  function run(action: Action) {
+    if (action === "remeasure") remeasure?.run();
+    else if (action === "notAGame" || action === "isAGame") onisgame?.(action === "isAGame");
+    else onignore(action === "turnOff");
+  }
+
   function answer(action: Action, confirmed: boolean) {
     asking = null;
-    if (confirmed) {
-      if (action === "remeasure") remeasure?.run();
-      else onignore(action === "turnOff");
-    }
-    const place = action === "remeasure" ? 1 : 0;
-    void tick().then(() => actions?.querySelectorAll("button")[place]?.focus());
+    if (confirmed) run(action);
+    void tick().then(() => asker instanceof HTMLElement && asker.focus());
   }
 </script>
 
@@ -84,9 +134,13 @@
   </button>
 {/snippet}
 
-<div class="actions" inert={asking !== null} bind:this={actions}>
-  {@render pad(protection)}
-  {#if remeasure}{@render pad("remeasure", remeasure.blocked)}{/if}
+<div class="actions" inert={asking !== null}>
+  {#if isGame}
+    {@render pad(protection)}
+    {#if remeasure}{@render pad("remeasure", remeasure.blocked)}{/if}
+  {:else}
+    {@render pad("isAGame")}
+  {/if}
 </div>
 
 {#if asking}

@@ -75,6 +75,8 @@ impl Orchestrator {
             }
             ToEngine::Ignore { game } => with_game(&game, |game| self.set_ignored(game, true)),
             ToEngine::Protect { game } => with_game(&game, |game| self.set_ignored(game, false)),
+            ToEngine::NotAGame { game } => with_game(&game, |game| self.set_is_game(game, false)),
+            ToEngine::IsAGame { game } => with_game(&game, |game| self.set_is_game(game, true)),
             ToEngine::Remeasure { game } => with_game(&game, |game| self.remeasure(game)),
             ToEngine::SetReference { lufs } => {
                 let reference = Reference::new(Lufs::new(lufs));
@@ -163,12 +165,13 @@ impl Orchestrator {
     fn snapshot(&self, knowledge: &Knowledge) -> Snapshot {
         let open = self.playing();
         let is_open = |game: &GameId| open.iter().any(|tracked| tracked.session.game() == game);
+        let is_listed = |game: &GameId| knowledge.is_game(game) && !knowledge.is_ignored(game);
         let recent = self
             .store
             .recent()
             .unwrap_or_default()
             .iter()
-            .filter(|seen| !is_open(&seen.game) && !knowledge.is_ignored(&seen.game))
+            .filter(|seen| !is_open(&seen.game) && is_listed(&seen.game))
             .take(RECENT_GAMES)
             .map(|seen| view::recent(seen, knowledge, self.artwork.of(&seen.game)))
             .collect();

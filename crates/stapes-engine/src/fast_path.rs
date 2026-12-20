@@ -34,6 +34,9 @@ pub(crate) fn on_session(
     let Some(identity) = knowledge.identify(&executable) else {
         return;
     };
+    if !knowledge.is_game(&identity.game) {
+        return;
+    }
     if knowledge.is_ignored(&identity.game) {
         let _ = events.send(EngineEvent::OpenedIgnored(identity));
         return;

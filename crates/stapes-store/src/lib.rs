@@ -2,8 +2,8 @@
 //!
 //! One SQLite file in `%LOCALAPPDATA%\Stapes\stapes.db`, with versioned
 //! migrations and WAL mode. It holds loudness profiles (measured here and
-//! cached from the community), per-game fine tuning, ignored games, the
-//! preferences and the **volume journal**: the volume each game had before
+//! cached from the community), per-game fine tuning, ignored games, programs
+//! that are not games, the preferences and the **volume journal**: the volume each game had before
 //! Stapes changed it, so it can always be put back (ADR 0005 and 0010).
 
 use std::path::Path;
@@ -63,7 +63,18 @@ const MIGRATIONS: &[&str] = &[
     r"
     DELETE FROM settings WHERE key IN ('mode', 'reference_lufs');
 ",
+    // Steam also sells programs, and the player says which ones are not games (ADR 0012).
+    r"
+    CREATE TABLE not_games (
+        game TEXT PRIMARY KEY
+    );
+",
 ];
+
+/// Games the player told Stapes to leave alone.
+const IGNORED: &str = "ignored";
+/// Programs from the player's library that are not games.
+const NOT_GAMES: &str = "not_games";
 
 const REFERENCE_KEY: &str = "reference_lufs";
 
@@ -339,11 +350,7 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn ignored(&self) -> Result<Vec<GameId>, StoreError> {
-        let mut statement = self.connection.prepare("SELECT game FROM ignored")?;
-        let keys: Vec<String> = statement
-            .query_map([], |row| row.get(0))?
-            .collect::<Result<_, _>>()?;
-        Ok(keys.iter().filter_map(|key| key.parse().ok()).collect())
+        self.games_in(IGNORED)
     }
 
     /// Marks or unmarks a game as ignored.
@@ -352,12 +359,46 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn set_ignored(&self, game: &GameId, ignored: bool) -> Result<(), StoreError> {
-        let sql = if ignored {
-            "INSERT OR IGNORE INTO ignored (game) VALUES (?1)"
+        self.set_listed(IGNORED, game, ignored)
+    }
+
+    /// Programs the player said are not games.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn not_games(&self) -> Result<Vec<GameId>, StoreError> {
+        self.games_in(NOT_GAMES)
+    }
+
+    /// Records whether something in the player's library is a game.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn set_is_game(&self, game: &GameId, is_game: bool) -> Result<(), StoreError> {
+        self.set_listed(NOT_GAMES, game, !is_game)
+    }
+
+    /// The games in one of the tables that only list games.
+    fn games_in(&self, table: &str) -> Result<Vec<GameId>, StoreError> {
+        let mut statement = self
+            .connection
+            .prepare(&format!("SELECT game FROM {table}"))?;
+        let keys: Vec<String> = statement
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(keys.iter().filter_map(|key| key.parse().ok()).collect())
+    }
+
+    /// Adds a game to one of those tables, or takes it out.
+    fn set_listed(&self, table: &str, game: &GameId, listed: bool) -> Result<(), StoreError> {
+        let sql = if listed {
+            format!("INSERT OR IGNORE INTO {table} (game) VALUES (?1)")
         } else {
-            "DELETE FROM ignored WHERE game = ?1"
+            format!("DELETE FROM {table} WHERE game = ?1")
         };
-        self.connection.execute(sql, [game.to_string()])?;
+        self.connection.execute(&sql, [game.to_string()])?;
         Ok(())
     }
 
@@ -654,6 +695,18 @@ mod tests {
         assert_eq!(store.ignored().unwrap(), vec![cs2()]);
         store.set_ignored(&cs2(), false).unwrap();
         assert!(store.ignored().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_program_is_not_a_game_until_the_player_says_so_again() {
+        let store = store();
+        store.set_ignored(&cs2(), true).unwrap();
+        store.set_is_game(&cs2(), false).unwrap();
+        assert_eq!(store.not_games().unwrap(), vec![cs2()]);
+        store.set_is_game(&cs2(), true).unwrap();
+        assert!(store.not_games().unwrap().is_empty());
+        // What else the player chose for it is still there.
+        assert_eq!(store.ignored().unwrap(), vec![cs2()]);
     }
 
     #[test]

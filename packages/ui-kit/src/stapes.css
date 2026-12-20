@@ -261,10 +261,12 @@ button:disabled { cursor: default; }
 .st-hit:focus-visible { outline: none; }
 .st-hit:focus-visible::before { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-/* Uma linha que abre o que está embaixo dela, de uma borda à outra de quem a contém (`--inset`) */
+/* Uma ação discreta na borda de quem a contém, com a margem dela (`--inset`): de uma ponta à outra, ou
+   ao lado de outra. O ícone, se houver, fica junto do texto. */
 .st-act {
-  display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 11px var(--inset); border-top: 1px solid var(--line);
-  color: var(--ink-muted); font: 550 13px/18px var(--font-sans); transition: background-color .12s, color .12s;
+  display: flex; align-items: center; gap: var(--space-2); padding: 11px var(--inset); border: 0; background: transparent;
+  color: var(--ink-muted); font: 550 13px/18px var(--font-sans); text-align: left; white-space: nowrap;
+  transition: background-color .12s, color .12s;
 }
 .st-act:hover { background: var(--control); color: var(--ink); }
 .st-act:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

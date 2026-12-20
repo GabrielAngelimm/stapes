@@ -139,23 +139,33 @@ impl Orchestrator {
         self.remember_volume(tracked);
     }
 
-    /// Lets go of sessions whose game closed. Returns whether there were any.
-    pub(super) fn sweep_closed(&mut self) -> bool {
-        let (closed, open): (HashMap<_, _>, _) = std::mem::take(&mut self.tracked)
+    /// Lets go of the sessions with nothing left to manage. Returns whether there were any.
+    pub(super) fn sweep(&mut self) -> bool {
+        let gone = self.release(Tracked::is_done);
+        if gone {
+            self.refresh_listening();
+            self.publish_library();
+        }
+        gone
+    }
+
+    /// Lets go of the sessions `picked` chooses. Returns whether there were any.
+    fn release(&mut self, picked: impl Fn(&Tracked) -> bool) -> bool {
+        let (released, open): (HashMap<_, _>, _) = std::mem::take(&mut self.tracked)
             .into_iter()
-            .partition(|(_, tracked)| tracked.is_closed());
+            .partition(|(_, tracked)| picked(tracked));
         self.tracked = open;
-        if closed.is_empty() {
-            return false;
+        for tracked in released.values() {
+            let game = &tracked.identity.title;
+            if tracked.is_leaving() {
+                tracing::info!(%game, "not a game: let go at its own volume");
+            } else {
+                tracing::info!(%game, "game closed audio");
+                self.remember_seen(&tracked.identity);
+            }
+            self.let_go(tracked);
         }
-        for tracked in closed.into_values() {
-            tracing::info!(game = %tracked.identity.title, "game closed audio");
-            self.remember_seen(&tracked.identity);
-            self.let_go(&tracked);
-        }
-        self.refresh_listening();
-        self.publish_library();
-        true
+        !released.is_empty()
     }
 
     /// Stops managing a session and puts the player's own volume back in the mixer (ADR 0010).
@@ -204,7 +214,7 @@ impl Orchestrator {
         self.publish_library();
     }
 
-    /// "Nunca baixar este jogo" and "Voltar a proteger". If it is open, it glides to its new
+    /// "Desligar a proteção" and "Ligar a proteção". If the game is open, it glides to its new
     /// volume; from its next opening on, Stapes does not touch an ignored game at all.
     pub(super) fn set_ignored(&mut self, game: &GameId, ignored: bool) {
         if let Err(error) = self.store.set_ignored(game, ignored) {
@@ -225,6 +235,33 @@ impl Orchestrator {
         if !ignored {
             // Takes over the sessions it opened while it was ignored.
             self.outputs.rescan();
+        }
+        self.refresh_listening();
+        self.publish();
+        self.publish_library();
+    }
+
+    /// "Não é um jogo" and "É um jogo". An open program glides back to its own volume and is let
+    /// go; from its next opening on, Stapes does not touch it or remember it was opened.
+    pub(super) fn set_is_game(&mut self, game: &GameId, is_game: bool) {
+        if let Err(error) = self.store.set_is_game(game, is_game) {
+            tracing::error!(%error, "could not save whether this is a game");
+        }
+        if let Ok(mut knowledge) = self.knowledge.lock() {
+            knowledge.set_is_game(game, is_game);
+        }
+        tracing::info!(%game, is_game, "the player said whether this is a game");
+        if is_game {
+            // Takes over the sessions it has open, even one still on its way out.
+            self.release(|tracked| tracked.is_leaving() && tracked.session.game() == game);
+            self.outputs.rescan();
+        } else {
+            let now = self.now();
+            for tracked in self.tracked.values_mut() {
+                if tracked.session.game() == game {
+                    tracked.leave(now);
+                }
+            }
         }
         self.refresh_listening();
         self.publish();

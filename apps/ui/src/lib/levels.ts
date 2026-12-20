@@ -73,7 +73,7 @@ export function isLouder(loudnessLufs: number, referenceLufs: number): boolean {
 /** Os jogos que o Stapes já mediu, do mais alto ao mais baixo. */
 export function measuredGames(games: LibraryGame[]): (LibraryGame & { loudnessLufs: number })[] {
   return games
-    .filter((game): game is LibraryGame & { loudnessLufs: number } => game.loudnessLufs !== null)
+    .filter((game): game is LibraryGame & { loudnessLufs: number } => game.isGame && game.loudnessLufs !== null)
     .sort((a, b) => b.loudnessLufs - a.loudnessLufs);
 }
 

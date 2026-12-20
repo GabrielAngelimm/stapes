@@ -52,6 +52,7 @@ fn row(
     LibraryGame {
         game: GameKey(game.to_string()),
         title: title.to_owned(),
+        is_game: knowledge.is_game(game),
         ignored: knowledge.is_ignored(game),
         loudness_lufs: profile.map(|p| p.loudness.get()),
         gain_db: view::known_gain(game, knowledge),
@@ -146,6 +147,18 @@ mod tests {
         );
         assert!(library.games[0].ignored);
         assert_eq!(library.games[0].gain_db, Some(0.0));
+    }
+
+    #[test]
+    fn a_program_that_is_not_a_game_is_listed_as_such() {
+        let store = Store::open_in_memory().unwrap();
+        let program = GameId::Steam(SteamAppId::new(1_812_620));
+        let mut knowledge = knowledge(&store);
+        knowledge.set_is_game(&program, false);
+        let installed = [entry(1_812_620, "DSX"), entry(730, "Counter-Strike 2")];
+        let library = build(&installed, &[], &knowledge, |_| GameArt::default());
+        let games: Vec<bool> = library.games.iter().map(|g| g.is_game).collect();
+        assert_eq!(games, [false, true]);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 <!--
   O detalhe de um jogo: a arte, que se dissolve no painel, o volume dele, que se ajusta ali mesmo, e
-  o que dá para fazer. LUFS e dB ficam em "Detalhes técnicos", que sobe da borda de baixo.
+  o que dá para fazer. Na borda de baixo fica o que quase nunca se usa: LUFS e dB, em "Detalhes
+  técnicos", que sobe dali, e "Não é um jogo".
 -->
 <script lang="ts" module>
   /** Como o jogo chegou: com a gaveta, no lugar de outro com ela já aberta, ou na hora. */
@@ -9,10 +10,12 @@
 
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
+  import type { Action } from "../../lib/components/ActionSign.svelte";
   import GameActions from "../../lib/components/GameActions.svelte";
   import GameVolume from "../../lib/components/GameVolume.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import {
+    NOT_A_GAME,
     describeLouder,
     describeSource,
     describeVolume,
@@ -31,9 +34,13 @@
     referenceLufs: number;
     arrival: Arrival;
     send: (message: ToEngine) => void;
+    /** O jogador disse se isto é um jogo. */
+    onisgame: (isGame: boolean) => void;
     onclose: () => void;
   }
-  let { game, session, referenceLufs, arrival, send, onclose }: Props = $props();
+  let { game, session, referenceLufs, arrival, send, onisgame, onclose }: Props = $props();
+
+  let asking = $state<Action | null>(null);
 
   const banner = gameImage(() => game.art.banner);
 
@@ -114,26 +121,35 @@
 
       <!-- Medido ou não, cada coisa fica no mesmo lugar: medir de novo não puxa a tela para cima. -->
       <section class="card step" aria-label="Volume deste jogo">
-        <GameVolume
-          title={game.title}
-          loudnessLufs={loudness}
-          gainDb={gain}
-          adjustmentDb={adjustment}
-          {referenceLufs}
-          ignored={game.ignored}
-          {measuring}
-          onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-        />
-        <p class="caption muted st-lines">
-          <span>{explanation[0]}</span>
-          <span>
-            {#if explanation[1] !== null}
-              {explanation[1]}
-            {:else if loudness !== null}
-              <button class="st-link" type="button" onclick={() => send({ type: "setAdjustment", game: game.game, db: 0 })}>Voltar para {formatAutomatic(loudness, referenceLufs)}</button>
-            {/if}
-          </span>
-        </p>
+        {#if game.isGame}
+          <GameVolume
+            title={game.title}
+            loudnessLufs={loudness}
+            gainDb={gain}
+            adjustmentDb={adjustment}
+            {referenceLufs}
+            ignored={game.ignored}
+            {measuring}
+            onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+          />
+          <p class="caption muted st-lines">
+            <span>{explanation[0]}</span>
+            <span>
+              {#if explanation[1] !== null}
+                {explanation[1]}
+              {:else if loudness !== null}
+                <button class="st-link" type="button" onclick={() => send({ type: "setAdjustment", game: game.game, db: 0 })}>Voltar para {formatAutomatic(loudness, referenceLufs)}</button>
+              {/if}
+            </span>
+          </p>
+        {:else}
+          <div class="st-head">
+            <p class="heading">{NOT_A_GAME}</p>
+            <p class="caption muted st-lines">
+              <span>O Stapes não mexe no som dele.</span><span>Por isso, fica fora da biblioteca.</span>
+            </p>
+          </div>
+        {/if}
       </section>
 
       <div class="step">
@@ -141,23 +157,31 @@
           loudnessLufs={loudness}
           adjustmentDb={adjustment}
           {referenceLufs}
+          isGame={game.isGame}
           ignored={game.ignored}
           playing={session !== undefined}
           onignore={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
           remeasure={{ blocked: remeasureBlocked, run: () => send({ type: "remeasure", game: game.game }) }}
+          {onisgame}
+          bind:asking
         />
       </div>
     </div>
 
-    {#if loudness !== null}
-      <details class="step">
-        <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
-        <dl class="caption">
-          <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
-          <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
-          <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
-        </dl>
-      </details>
+    {#if game.isGame}
+      <footer class="foot step">
+        <button class="st-act" type="button" onclick={() => (asking = "notAGame")}>{NOT_A_GAME}</button>
+        {#if loudness !== null}
+          <details>
+            <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
+            <dl class="caption">
+              <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
+              <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
+              <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
+            </dl>
+          </details>
+        {/if}
+      </footer>
     {/if}
   {/key}
 
@@ -167,7 +191,7 @@
 </aside>
 
 <style>
-  /* A arte em cima e "Detalhes técnicos" embaixo ficam parados: só rola o que está entre eles. */
+  /* A arte em cima e a borda de baixo ficam paradas: só rola o que está entre elas. */
   .detail {
     --inset: 20px;
     /* Quanto o conteúdo espera antes de assentar: a gaveta ou a capa chega primeiro. */
@@ -256,7 +280,7 @@
     animation-delay: calc(var(--wait) + 0.1s);
   }
   /* Encostado na borda de baixo, este só aparece. */
-  .drawer details.step {
+  .drawer .foot.step {
     animation-name: appear;
     animation-delay: calc(var(--wait) + 0.1s);
   }
@@ -338,9 +362,20 @@
     background: rgb(15 17 19 / 92%);
   }
 
-  /* Sobe da borda de baixo, e a seta aponta para onde ele vai. */
-  details {
+  /* Duas ações discretas, uma em cada ponta. A de "Detalhes técnicos" abre embaixo das duas, e a seta
+     dela aponta para cima, que é para onde a borda vai. */
+  .foot {
     flex: none;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+  }
+  details {
+    display: contents;
+  }
+  details::details-content {
+    grid-column: 1 / -1;
   }
   summary {
     list-style: none;

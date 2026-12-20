@@ -24,7 +24,7 @@ impl Orchestrator {
         let mut sessions: Vec<&Tracked> = self.tracked.values().collect();
         sessions.sort_by_key(|tracked| tracked.session.id());
         let mut seen = HashSet::new();
-        sessions.retain(|tracked| seen.insert(tracked.session.game()));
+        sessions.retain(|tracked| !tracked.is_leaving() && seen.insert(tracked.session.game()));
         sessions.reverse();
         sessions
     }

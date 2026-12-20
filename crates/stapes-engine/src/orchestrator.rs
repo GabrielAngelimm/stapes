@@ -195,7 +195,7 @@ impl Orchestrator {
         if self.last_check.elapsed() >= CHECK_EVERY {
             self.last_check = Instant::now();
             self.settle_volumes();
-            changed |= self.sweep_closed();
+            changed |= self.sweep();
         }
         if changed {
             self.publish();

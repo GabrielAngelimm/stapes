@@ -32,6 +32,7 @@ pub(crate) struct Knowledge {
     profiles: HashMap<GameId, GameProfiles>,
     adjustments: HashMap<GameId, Adjustment>,
     ignored: HashSet<GameId>,
+    not_games: HashSet<GameId>,
     policy: GainPolicy,
     timing: Timing,
     next_session: u64,
@@ -56,6 +57,7 @@ impl Knowledge {
             profiles: store.all_profiles()?.into_iter().collect(),
             adjustments: store.all_adjustments()?.into_iter().collect(),
             ignored: store.ignored()?.into_iter().collect(),
+            not_games: store.not_games()?.into_iter().collect(),
             policy: crate::settings::policy(store)?,
             timing,
             next_session: 1,
@@ -97,6 +99,11 @@ impl Knowledge {
     /// Whether the player told Stapes never to turn this game down.
     pub(crate) fn is_ignored(&self, game: &GameId) -> bool {
         self.ignored.contains(game)
+    }
+
+    /// Whether this is a game at all: the player can say a program from the library is not.
+    pub(crate) fn is_game(&self, game: &GameId) -> bool {
+        !self.not_games.contains(game)
     }
 
     /// The profile to use for a game, if any.
@@ -210,6 +217,15 @@ impl Knowledge {
             self.ignored.insert(game.clone());
         } else {
             self.ignored.remove(game);
+        }
+    }
+
+    /// Records whether this is a game.
+    pub(crate) fn set_is_game(&mut self, game: &GameId, is_game: bool) {
+        if is_game {
+            self.not_games.remove(game);
+        } else {
+            self.not_games.insert(game.clone());
         }
     }
 }

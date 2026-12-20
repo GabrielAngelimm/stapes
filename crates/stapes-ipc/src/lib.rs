@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a message changes in a way an older peer cannot read.
-pub const PROTOCOL_VERSION: u16 = 5;
+pub const PROTOCOL_VERSION: u16 = 6;
 
 /// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
 ///
@@ -114,14 +114,24 @@ pub enum ToEngine {
         /// The game to measure.
         game: GameKey,
     },
-    /// "Nunca baixar este jogo": leave it at its own volume, now and whenever it opens.
+    /// "Desligar a proteção": leave it at its own volume, now and whenever it opens.
     Ignore {
         /// The game to ignore.
         game: GameKey,
     },
-    /// "Voltar a proteger": manage this game's volume again, starting now if it is open.
+    /// "Ligar a proteção": manage this game's volume again, starting now if it is open.
     Protect {
         /// The game to protect.
+        game: GameKey,
+    },
+    /// "Não é um jogo": take a program out of the library and never touch its sound again.
+    NotAGame {
+        /// The program.
+        game: GameKey,
+    },
+    /// "É um jogo": bring it back to the library, and manage its volume again.
+    IsAGame {
+        /// The game.
         game: GameKey,
     },
     /// Stop protecting for a while.
@@ -211,6 +221,8 @@ pub struct LibraryGame {
     pub game: GameKey,
     /// The game's display name.
     pub title: String,
+    /// Whether it is a game. One the player said is not stays here only to be brought back.
+    pub is_game: bool,
     /// The player told Stapes never to turn this game down.
     pub ignored: bool,
     /// The game's known loudness, in LUFS, measured or from the community.
@@ -378,6 +390,7 @@ mod tests {
             games: vec![LibraryGame {
                 game: GameKey("steam:304390".into()),
                 title: "FOR HONOR".into(),
+                is_game: true,
                 ignored: false,
                 loudness_lufs: Some(-27.0),
                 gain_db: Some(0.0),
