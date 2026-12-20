@@ -5,6 +5,7 @@
 <script lang="ts">
   import FirstOpening from "../../lib/components/FirstOpening.svelte";
   import ThemePicker from "../../lib/components/ThemePicker.svelte";
+  import Toggle from "../../lib/components/Toggle.svelte";
   import type { Settings, ToEngine } from "../../lib/protocol";
 
   interface Props {
@@ -28,34 +29,18 @@
 
     <section class="st-panel" aria-labelledby="g-system">
       <h2 class="heading" id="g-system">Sistema</h2>
-      <div class="switch">
-        <span class="text">
-          <span id="s-start">Iniciar com o Windows</span>
-          <span class="caption muted">Para proteger desde o primeiro jogo.</span>
-        </span>
-        <button
-          class="st-toggle"
-          type="button"
-          role="switch"
-          aria-checked={settings.startWithWindows}
-          aria-labelledby="s-start"
-          onclick={() => send({ type: "setStartWithWindows", enabled: !settings.startWithWindows })}
-        ></button>
-      </div>
-      <div class="switch">
-        <span class="text">
-          <span id="s-notice">Avisar quando um jogo abrir</span>
-          <span class="caption muted">Nunca por cima de um jogo em tela cheia.</span>
-        </span>
-        <button
-          class="st-toggle"
-          type="button"
-          role="switch"
-          aria-checked={settings.launchNotice}
-          aria-labelledby="s-notice"
-          onclick={() => send({ type: "setLaunchNotice", enabled: !settings.launchNotice })}
-        ></button>
-      </div>
+      <Toggle
+        label="Iniciar com o Windows"
+        about="Para proteger desde o primeiro jogo."
+        checked={settings.startWithWindows}
+        onchange={(enabled) => send({ type: "setStartWithWindows", enabled })}
+      />
+      <Toggle
+        label="Avisar quando um jogo abrir"
+        about="Nunca por cima de um jogo em tela cheia."
+        checked={settings.launchNotice}
+        onchange={(enabled) => send({ type: "setLaunchNotice", enabled })}
+      />
     </section>
 
     <section class="st-panel" aria-labelledby="g-theme">
@@ -78,17 +63,6 @@
   }
   .wide {
     grid-column: 1 / -1;
-  }
-  .switch {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-6);
-  }
-  .text {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
   }
   footer {
     display: flex;

@@ -1,20 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { HALF, drawWave, waveOf } from "./wave";
+import { HALF, PITCH, drawBars, silentBars, waveOf } from "./wave";
 
 describe("waveOf", () => {
-  it("draws nothing before the card knows its width", () => {
+  it("não desenha nada antes de o cartão saber a largura dele", () => {
     expect(waveOf(0)).toEqual([]);
+    expect(drawBars([])).toBe("");
   });
 
-  it("starts almost silent, then gets as loud as the game goes", () => {
+  it("começa em silêncio, e o primeiro som é o mais alto", () => {
     const wave = waveOf(100);
+    const silent = silentBars(wave);
     expect(wave).toHaveLength(100);
-    expect(Math.max(...wave.slice(0, 5))).toBeLessThan(0.1);
-    expect(Math.max(...wave)).toBe(1);
+    expect(silent).toBeGreaterThan(0);
+    expect(Math.max(...wave.slice(0, silent))).toBeLessThan(0.1);
+    expect(wave.indexOf(1)).toBeGreaterThanOrEqual(silent);
+    expect(wave.indexOf(1)).toBeLessThan(silent + 5);
   });
 
-  it("keeps every bar visible and inside the card", () => {
+  it("mantém toda barra visível e dentro do cartão", () => {
     for (const bar of waveOf(140)) {
       expect(bar).toBeGreaterThan(0);
       expect(bar).toBeLessThanOrEqual(1);
@@ -22,19 +26,13 @@ describe("waveOf", () => {
   });
 });
 
-describe("drawWave", () => {
-  it("draws only what is heard when nothing is taken away", () => {
-    expect(drawWave([1], () => 1)).toEqual({ heard: `M2.5 -${HALF}.0V${HALF}.0`, cut: "" });
+describe("drawBars", () => {
+  it("desenha cada barra centrada na linha do meio", () => {
+    expect(drawBars([1])).toBe(`M${PITCH / 2} -${HALF}.0v${2 * HALF}.0`);
   });
 
-  it("puts what is taken away at both ends of the bar", () => {
-    const { heard, cut } = drawWave([1], () => 0.5);
-    expect(heard).toBe(`M2.5 -${HALF / 2}.0V${HALF / 2}.0`);
-    expect(cut.match(/M/g)).toHaveLength(2);
-    expect(cut).toContain(`-${HALF}.0`);
-  });
-
-  it("leaves a bar whole when the ends would not fit", () => {
-    expect(drawWave([0.02], () => 0.5).cut).toBe("");
+  it("um trecho fica no lugar dele na onda inteira", () => {
+    const wave = waveOf(20);
+    expect(drawBars(wave, 0, 4) + drawBars(wave, 4)).toBe(drawBars(wave));
   });
 });

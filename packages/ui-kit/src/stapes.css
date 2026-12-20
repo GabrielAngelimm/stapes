@@ -329,9 +329,6 @@ button:disabled { cursor: default; }
 .st-reveal { opacity: 0; transition: opacity .3s ease-out; }
 .st-reveal.ready { opacity: 1; }
 
-/* Trocar o tema: as cores novas se espalham a partir do botão escolhido (`spreadFrom`). */
-@keyframes st-spread { from { clip-path: circle(0 at var(--spread-x) var(--spread-y)); } to { clip-path: circle(var(--spread) at var(--spread-x) var(--spread-y)); } }
-
 /* Abrir e fechar um <details> acompanha a altura do que ele mostra. */
 :root { interpolate-size: allow-keywords; }
 details::details-content {
@@ -378,9 +375,11 @@ details[open]::details-content { block-size: auto; }
 /* Abrir ou fechar a gaveta: a página só troca de largura, e as duas versões se fundem. */
 :root:active-view-transition-type(open, close)::view-transition-image-pair(page) { animation-duration: .2s; }
 
+@keyframes st-vanish { to { opacity: 0; } }
+/* Trocar o tema: as cores antigas somem por cima das novas, sem passar por um tom apagado no meio. */
 :root:active-view-transition-type(theme) {
-  &::view-transition-old(root) { animation: none; }
-  &::view-transition-new(root) { animation: st-spread .52s cubic-bezier(.4, 0, .2, 1) both; }
+  &::view-transition-old(root) { z-index: 1; animation: st-vanish .22s ease-out both; mix-blend-mode: normal; }
+  &::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 }
 
 /* O detalhe é uma gaveta: entra inteira pela direita e volta por onde veio. */

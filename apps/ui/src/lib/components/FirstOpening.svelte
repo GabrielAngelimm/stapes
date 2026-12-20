@@ -1,16 +1,15 @@
 <!--
-  "Proteção na primeira vez": o som de um jogo alto abrindo, com o que o Stapes tira dele. As pontas
-  amarelas são o que some, o miolo osso é o que o jogador ouve, e cada um tem o nome e o número na
-  altura dele, ao lado da onda. Escolher uma opção faz a platina do Stapes passar pelo som: antes
-  dela o jogo está como era, depois dela ele já está protegido.
+  "Proteção na primeira vez": o som de um jogo alto abrindo. As barras inteiras são o jogo como ele
+  é, e o miolo osso é o que o jogador ouve; o amarelo que sobra é o que o Stapes tira. Escolher uma
+  opção só aperta ou solta o miolo, de uma vez: o resto do desenho não se mexe.
 -->
 <script lang="ts">
-  import { untrack } from "svelte";
-  import { cubicOut, linear } from "svelte/easing";
+  import { cubicOut } from "svelte/easing";
   import { Tween, prefersReducedMotion } from "svelte/motion";
 
   import { FIRST_OPENING, firstOpening, firstOpeningExample } from "../levels";
-  import { HALF, PITCH, STROKE, drawWave, waveOf } from "../wave";
+  import { Optimistic } from "../optimistic.svelte";
+  import { BAR, HALF, PITCH, drawBars, silentBars, waveOf } from "../wave";
 
   interface Props {
     blindShieldDb: number;
@@ -21,60 +20,33 @@
   /** Sobra em cima e embaixo para os nomes ao lado das barras mais altas. */
   const MARGIN = 10;
   const HEIGHT = 2 * (HALF + MARGIN);
-  /** Que parte da onda muda ao mesmo tempo, enquanto a platina passa. */
-  const SPREAD = 0.28;
-  const RISE_MS = 620;
-  const SWEEP_MS = 820;
-  /** Dois nomes mais perto que isso ficariam um em cima do outro. */
-  const ROOM = 14;
+  const CHANGE_MS = 320;
 
-  const chosen = $derived(firstOpening(blindShieldDb));
+  const shield = new Optimistic(() => blindShieldDb);
+  const chosen = $derived(firstOpening(shield.current));
   const example = $derived(firstOpeningExample(chosen.db));
+  /** Quanto do som fica. */
+  const kept = $derived(example.playing / example.original);
+
+  function choose(db: number) {
+    shield.choose(db);
+    onchange(db);
+  }
 
   /** Uma janela mais larga mostra mais som, e não barras mais gordas. */
   let width = $state(0);
   const wave = $derived(waveOf(Math.floor(width / PITCH)));
-  const loudest = $derived(wave.lastIndexOf(1));
+  const silent = $derived(silentBars(wave));
+  const silence = $derived(drawBars(wave, 0, silent));
+  const sound = $derived(drawBars(wave, silent));
+  /** Onde começam as linhas até os nomes: logo depois da barra mais alta. */
+  const peak = $derived((wave.indexOf(1) + 1) * PITCH + 2);
 
-  // Duas passadas da esquerda para a direita, de 0 a 1: o som chegando, uma vez, e a platina.
-  const rise = new Tween(0, { easing: linear });
-  const sweep = new Tween(0, { easing: linear });
-  /** Quanto de uma passada já aconteceu nesta barra. */
-  const passed = (progress: number, bar: number) =>
-    cubicOut(Math.min(1, Math.max(0, (progress * (1 + SPREAD) - bar / wave.length) / SPREAD)));
-
-  /** A parte do som que sobrava em cada barra antes da escolha, e a que sobra depois. */
-  let before = $state.raw<number[]>([]);
-  let after = $state.raw(1);
-  const keep = (bar: number) => {
-    const from = before[bar] ?? 1;
-    return from + (after - from) * passed(sweep.current, bar);
-  };
-
+  // svelte-ignore state_referenced_locally
+  const counted = new Tween(example.playing, { easing: cubicOut });
   $effect(() => {
-    void rise.set(1, { duration: prefersReducedMotion.current ? 0 : RISE_MS });
+    void counted.set(example.playing, { duration: prefersReducedMotion.current ? 0 : CHANGE_MS });
   });
-  $effect(() => {
-    const next = example.playing / example.original;
-    untrack(() => {
-      const still = prefersReducedMotion.current;
-      const arriving = rise.current < 1;
-      before = wave.map((_, bar) => keep(bar));
-      void sweep.set(0, { duration: 0 });
-      after = next;
-      void sweep.set(1, { duration: still ? 0 : SWEEP_MS, delay: arriving && !still ? RISE_MS * 0.45 : 0 });
-    });
-  });
-
-  const paths = $derived(drawWave(wave.map((height, bar) => height * passed(rise.current, bar)), keep));
-  /** A platina do símbolo do Stapes, no ponto da onda em que ela está passando. */
-  const plate = $derived(sweep.current * (1 + SPREAD) * width);
-  const kept = $derived(loudest < 0 ? after : keep(loudest));
-  const peak = $derived((loudest + 1) * PITCH + 4);
-  /** Cada nome surge com o que ele nomeia: o do jogo quando a barra mais alta chega, e o do Stapes
-      quando já há espaço entre os dois. */
-  const named = $derived(loudest < 0 ? 0 : passed(rise.current, loudest));
-  const apart = $derived(Math.min(1, Math.max(0, (HALF * (1 - kept) - ROOM) / 6)));
 </script>
 
 <div class="first">
@@ -83,29 +55,19 @@
     <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele.</p>
   </div>
 
-  <div class="chart">
+  <div class="chart" style:--kept={kept} style:--half="{HALF}px" style:--change="{CHANGE_MS}ms">
     <div class="wave" bind:clientWidth={width} style:height="{HEIGHT}px">
-      <svg {width} height={HEIGHT} viewBox="0 {-HEIGHT / 2} {width} {HEIGHT}" stroke-width={STROKE} aria-hidden="true">
-        <path class="level cut" style:--shown={named} d="M{peak} {-HALF}H{width}" />
-        <path class="level heard" style:--shown={apart} d="M{peak} {-HALF * kept}H{width}" />
-        <path class="cut" d={paths.cut} />
-        <path class="heard" d={paths.heard} />
-        <rect
-          class="plate"
-          class:passing={plate > 0 && plate < width}
-          x={plate}
-          y={-HEIGHT / 2}
-          width="4"
-          height={HEIGHT}
-          rx="2"
-        />
+      <svg {width} height={HEIGHT} viewBox="0 {-HEIGHT / 2} {width} {HEIGHT}" stroke-width={BAR} aria-hidden="true">
+        <path class="level cut" d="M{peak} {-HALF}H{width}" />
+        <path class="level heard" d="M{peak} 0H{width}" />
+        <path class="silence" d={silence} />
+        <path class="cut" d={sound} />
+        <path class="core" d={sound} />
       </svg>
     </div>
     <p class="names">
-      <span class="name-of cut" style:--shown={named} style:top="{MARGIN}px"><b>{example.original}</b> sem o Stapes</span>
-      <span class="name-of heard" style:--shown={apart} style:top="{MARGIN + HALF * (1 - kept)}px">
-        <b>{Math.round(example.original * kept)}</b> com o Stapes
-      </span>
+      <span class="name-of cut"><b>{example.original}</b> sem o Stapes</span>
+      <span class="name-of heard"><b>{Math.round(counted.current)}</b> com o Stapes</span>
     </p>
   </div>
 
@@ -118,7 +80,7 @@
           type="radio"
           name="first-opening"
           checked={option.db === chosen.db}
-          onchange={() => onchange(option.db)}
+          onchange={() => choose(option.db)}
         />
         <span class="name">{option.label}</span>
         <span class="caption muted">{option.about}</span>
@@ -130,7 +92,7 @@
 <style>
   .first {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
   .intro {
     display: grid;
@@ -139,7 +101,7 @@
 
   .chart {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 98px;
+    grid-template-columns: minmax(0, 1fr) 104px;
     gap: var(--space-2);
   }
   .wave {
@@ -149,37 +111,49 @@
   svg {
     display: block;
     fill: none;
-    stroke-linecap: round;
+  }
+  .silence {
+    stroke: var(--line-strong);
   }
   svg .cut {
     stroke: var(--muff);
   }
-  svg .heard {
+  svg .heard,
+  .core {
     stroke: var(--ink);
   }
+  .core {
+    transform: scaleY(var(--kept));
+  }
   /* Da barra mais alta até o nome dela. */
-  svg .level {
+  .level {
     stroke-width: 1;
-    stroke-linecap: butt;
     stroke-dasharray: 2 3;
-    opacity: calc(0.6 * var(--shown));
+    opacity: 0.6;
   }
-  .plate {
-    fill: var(--muff-ink);
-    opacity: 0;
-    transition: opacity 0.16s;
+  .level.heard,
+  .name-of.heard {
+    --at: calc(-1 * var(--kept) * var(--half));
   }
-  .plate.passing {
-    opacity: 1;
+  .level.heard {
+    transform: translateY(var(--at));
   }
+  /* O miolo, a linha dele e o nome andam juntos. */
+  .core,
+  .level.heard,
+  .name-of.heard {
+    transition: transform var(--change) cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
   .names {
     position: relative;
   }
   .name-of {
+    --at: calc(-1 * var(--half));
     position: absolute;
+    top: 50%;
     left: 0;
-    opacity: var(--shown);
-    transform: translateY(-50%);
+    transform: translateY(calc(var(--at) - 50%));
     font: 400 12px/18px var(--font-sans);
     white-space: nowrap;
   }
@@ -215,11 +189,11 @@
     box-shadow: inset 0 0 0 2px var(--muff-ink);
     pointer-events: none;
     transform: translateX(calc(var(--at) * (100% + var(--gap))));
-    transition: transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .option {
     display: grid;
-    padding: 10px 14px 13px;
+    padding: 11px 14px 13px;
   }
   .option:has(input:checked) {
     --face: var(--control-on);
