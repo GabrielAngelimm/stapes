@@ -9,6 +9,8 @@ use stapes_audio_win::{AudioError, AudioSession, Packet, ProcessCapture, VolumeC
 use stapes_core::Volume;
 use stapes_win::process;
 
+use crate::mixers;
+
 /// Told each time someone other than Stapes moves a session's slider.
 pub(crate) type OnVolumeChange = Box<dyn Fn(VolumeChange) + Send + Sync>;
 
@@ -63,7 +65,11 @@ impl GameAudio for AudioSession {
     }
 
     fn watch_volume(&self, on_change: OnVolumeChange) -> Result<Box<dyn Any>, AudioError> {
-        Ok(Box::new(self.watch_volume(on_change)?))
+        let watch = self.watch_volume(move |change| {
+            let by = mixers::who_changed(change.by, mixers::program_in_front);
+            on_change(VolumeChange { by, ..change });
+        })?;
+        Ok(Box::new(watch))
     }
 
     fn is_expired(&self) -> bool {

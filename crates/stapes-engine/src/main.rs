@@ -33,6 +33,7 @@ mod listener;
 mod live_meter;
 mod logging;
 mod measure;
+mod mixers;
 mod orchestrator;
 mod outputs;
 mod records;

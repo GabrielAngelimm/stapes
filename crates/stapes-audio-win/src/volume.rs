@@ -18,7 +18,8 @@ pub enum ChangedBy {
     /// A volume mixer, with the player behind it. Mixers sign their changes, to recognize
     /// them when Windows reports them back.
     Mixer,
-    /// The app that owns the session: it sets its own volume and has no reason to sign.
+    /// The app that owns the session: it sets its own volume and has no reason to sign. Some
+    /// mixers do not either, and the signature alone does not tell those apart.
     App,
 }
 
@@ -139,8 +140,8 @@ mod tests {
 
     #[test]
     fn the_signature_tells_who_changed_the_volume() {
-        // What the Windows mixer signed with on one occasion; it is another one each time.
-        let mixer = GUID::from_u128(0xc4fd_e550_7b52_42ed_9a70_da47_701f_39fb);
+        // From the mixer in the Settings of Windows 11, which does not always sign the same.
+        let mixer = GUID::from_u128(0x7658_46ff_136d_4272_8224_abf3_bbcc_d83e);
         assert_eq!(ChangedBy::from_signature(mixer), Some(ChangedBy::Mixer));
         assert_eq!(
             ChangedBy::from_signature(GUID::zeroed()),
