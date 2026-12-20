@@ -27,6 +27,11 @@ pub(crate) const MAIN: &str = "main";
 const EDGE_GAP: f64 = 12.0;
 /// Width of the panel and the notice, as in the design system.
 const WINDOW_WIDTH: f64 = 360.0;
+/// What every web view starts with, to stay light (`docs/architecture/performance-budget.md`):
+/// no GPU process, and nothing that updates or syncs on its own. The disabled features are the
+/// ones Tauri turns off when nobody passes arguments.
+const BROWSER_ARGS: &str = "--disable-gpu --disable-background-networking --disable-component-update --disable-sync \
+     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 /// The only kinds of file a game's images may be.
 const ART_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
 
@@ -115,7 +120,7 @@ pub(crate) fn open(app: &AppHandle, label: &str) -> Result<(), String> {
         .find(|window| window.label == label)
         .ok_or_else(|| format!("the {label} window is missing from tauri.conf.json"))?;
     let window = WebviewWindowBuilder::from_config(app, config)
-        .and_then(WebviewWindowBuilder::build)
+        .and_then(|window| window.additional_browser_args(BROWSER_ARGS).build())
         .map_err(|e| e.to_string())?;
     if label == MAIN {
         fit_to_screen(&window, config);

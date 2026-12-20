@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "O mínimo que o painel e o aviso precisam: os eventos e esconder a própria janela.",
-  "windows": ["flyout", "notice"],
-  "permissions": ["core:default", "core:window:allow-hide"]
+  "description": "O que toda janela precisa: ouvir o motor e ter a cor do tema.",
+  "windows": ["flyout", "notice", "main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-set-background-color",
+    "core:webview:allow-set-webview-background-color"
+  ]
 }

@@ -1,6 +1,6 @@
 [package]
 name = "stapes-ui"
-description = "A interface do Stapes: a janela Tauri que mostra o painel da bandeja. Só existe enquanto está aberta."
+description = "As janelas do Stapes: o painel da bandeja, o aviso de abertura e a principal. Só existe enquanto uma delas é usada."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

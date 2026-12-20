@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "popups",
+  "description": "O painel e o aviso se escondem sozinhos.",
+  "windows": ["flyout", "notice"],
+  "permissions": ["core:window:allow-hide"]
+}

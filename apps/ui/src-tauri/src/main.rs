@@ -8,9 +8,7 @@
 //!
 //! The process exists only while needed (ADR 0001): the engine starts it on
 //! demand, and it exits after ten minutes with nothing on screen, or when the
-//! engine is gone. To stay light, the web views run without GPU
-//! (`additionalBrowserArgs` in `tauri.conf.json`): see
-//! `docs/architecture/performance-budget.md`.
+//! engine is gone.
 //!
 //! This side is a thin bridge: [`link`] carries messages between the engine
 //! and the web views, and [`windows`] puts the windows on screen. What they

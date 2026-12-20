@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Stapes",
-  "version": "0.1.0",
   "identifier": "app.stapes.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -23,8 +22,7 @@
         "alwaysOnTop": true,
         "shadow": true,
         "visible": false,
-        "backgroundColor": "#1a1d20",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-background-networking --disable-component-update --disable-sync"
+        "backgroundColor": "#1a1d20"
       },
       {
         "label": "notice",
@@ -42,8 +40,7 @@
         "visible": false,
         "focus": false,
         "focusable": false,
-        "backgroundColor": "#1a1d20",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-background-networking --disable-component-update --disable-sync"
+        "backgroundColor": "#1a1d20"
       },
       {
         "label": "main",
@@ -58,8 +55,7 @@
         "resizable": true,
         "shadow": true,
         "visible": false,
-        "backgroundColor": "#131517",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-background-networking --disable-component-update --disable-sync"
+        "backgroundColor": "#131517"
       }
     ],
     "security": {

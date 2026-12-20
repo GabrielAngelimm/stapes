@@ -1,16 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "A janela principal desenha a própria barra de título: arrastar, minimizar, maximizar, fechar e aparecer quando estiver pronta.",
-  "windows": [
-    "main"
-  ],
+  "description": "A janela principal aparece quando está pronta e desenha a própria barra de título: arrastar, minimizar, maximizar e fechar.",
+  "windows": ["main"],
   "permissions": [
-    "core:default",
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-maximized",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close"
