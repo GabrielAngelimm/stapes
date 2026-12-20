@@ -1,7 +1,7 @@
 // O contrato com o motor, espelho de `crates/stapes-ipc`.
 // Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION.
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** Chave estável de um jogo: `steam:<appid>` ou `exe:<nome>`. */
 export type GameKey = string;
@@ -27,6 +27,8 @@ export interface GameArt {
   cover: string | null;
   /** A arte larga, com o logotipo do jogo. */
   banner: string | null;
+  /** A arte de tela cheia, sem o logotipo. */
+  hero: string | null;
 }
 
 export interface SessionView {

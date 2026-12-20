@@ -33,7 +33,7 @@ const session: SessionView = {
   adjustmentDb: 0,
   loudnessLufs: -17,
   source: { kind: "measured" },
-  art: { cover: null, banner: null },
+  art: { cover: null, banner: null, hero: null },
 };
 
 describe("a escala do jogador", () => {

@@ -13,9 +13,11 @@
 
   let { engine, onready }: { engine: EngineLink; onready?: () => void } = $props();
 
-  let snapshot = $state<Snapshot | null>(null);
-  let games = $state<LibraryGame[]>([]);
-  let meter = $state<MeterFrame | null>(null);
+  // O motor sempre manda tudo de novo, e nada aqui muda por dentro.
+  let snapshot = $state.raw<Snapshot | null>(null);
+  /** `null` até o motor responder. */
+  let games = $state.raw<LibraryGame[] | null>(null);
+  let meter = $state.raw<MeterFrame | null>(null);
   let engineVersion = $state<string | null>(null);
 
   /** A apresentação está na tela. */
@@ -53,7 +55,7 @@
 
   /** A lista muda no clique: a que o motor manda em seguida só confirma. */
   function setIsGame(game: GameKey, isGame: boolean) {
-    games = games.map((each) => (each.game === game ? { ...each, isGame } : each));
+    games = games?.map((each) => (each.game === game ? { ...each, isGame } : each)) ?? null;
     send({ type: isGame ? "isAGame" : "notAGame", game });
   }
 
@@ -62,10 +64,19 @@
 
 <div class="win">
   <TitleBar />
-  {#if presenting && snapshot}
-    <Welcome settings={snapshot.settings} referenceLufs={snapshot.referenceLufs} {send} onend={() => present(false)} />
-  {:else}
-    <Workspace {snapshot} {games} {meter} {engineVersion} {send} onisgame={setIsGame} onpresent={() => present(true)} />
+  {#if !presenting}
+    <Workspace
+      {snapshot}
+      games={games ?? []}
+      {meter}
+      {engineVersion}
+      {send}
+      onisgame={setIsGame}
+      onpresent={() => present(true)}
+    />
+  {:else if snapshot && games}
+    <!-- Ela mostra os jogos do próprio jogador: só começa quando eles chegam. -->
+    <Welcome {games} settings={snapshot.settings} referenceLufs={snapshot.referenceLufs} {send} onend={() => present(false)} />
   {/if}
 </div>
 

@@ -1,8 +1,8 @@
 <!--
   A apresentação, na primeira vez que a janela abre. Nada nela é desenho: o medidor, o controle, as teclas e
-  o painel são os do app, e o que o jogador escolhe já fica valendo. O mesmo medidor conta tudo: um jogo alto
-  que passa da linha, a linha que o jogador leva até o volume dele, um jogo novo que abre mais baixo e, no
-  fim, o voo até o painel ao lado do relógio, onde ele vai encontrá-lo todo dia.
+  o painel são os do app, os jogos são os do jogador, e o que ele escolhe já fica valendo. O mesmo medidor
+  conta tudo: um jogo alto que passa da linha, a linha que o jogador leva até o volume dele, um jogo novo que
+  abre mais baixo e, no fim, o voo até o painel ao lado do relógio, onde ele vai encontrá-lo todo dia.
 -->
 <script lang="ts">
   import Icon from "../../lib/components/Icon.svelte";
@@ -10,19 +10,25 @@
   import { YOUR_VOLUME, clampTo, toLevel, toLufs } from "../../lib/levels";
   import { moveTo } from "../../lib/motion";
   import { Optimistic } from "../../lib/optimistic.svelte";
-  import type { Settings, ToEngine } from "../../lib/protocol";
+  import type { LibraryGame, Settings, ToEngine } from "../../lib/protocol";
   import { ScenePlayer, type SceneSound } from "../../lib/scene.svelte";
+  import { pickCast } from "./cast";
   import Screen from "./Screen.svelte";
   import Wall from "./Wall.svelte";
 
   interface Props {
+    games: LibraryGame[];
     settings: Settings;
     referenceLufs: number;
     send: (message: ToEngine) => void;
     /** Terminou, ou o jogador pulou. */
     onend: () => void;
   }
-  let { settings, referenceLufs, send, onend }: Props = $props();
+  let { games, settings, referenceLufs, send, onend }: Props = $props();
+
+  // Os jogos não mudam no meio da história, mesmo que a biblioteca mude.
+  // svelte-ignore state_referenced_locally
+  const cast = pickCast(games, referenceLufs);
 
   const STEPS = ["loud", "volume", "first", "tray"] as const;
   type Step = (typeof STEPS)[number];
@@ -85,6 +91,9 @@
     {#if step === "loud"}
       <h1 id="welcome-title">O Stapes baixa os jogos altos demais</h1>
       <p>Ele faz isso sozinho, antes do primeiro som. O amarelo é o que ele tira. Um jogo que já toca baixo fica como está.</p>
+      {#if cast.loud && cast.isExample}
+        <p class="caption tip">Aqui, {cast.loud.title} é só um exemplo. O Stapes mede cada jogo quando você abre.</p>
+      {/if}
     {:else if step === "volume"}
       <h1 id="welcome-title">Escolha o seu volume</h1>
       <p>É o mais alto que um jogo pode tocar. Arraste a linha amarela até ficar confortável para você.</p>
@@ -108,17 +117,24 @@
     {:else}
       <h1 id="welcome-title">O Stapes fica ao lado do relógio</h1>
       <p>Ele abre com o Windows e trabalha mesmo com esta janela fechada.</p>
-      <p>Clique no ícone para mudar o volume do jogo aberto. Experimente aqui ao lado.</p>
+      <p>Clique no ícone para mudar o volume do jogo aberto. Experimente ao lado, nada muda de verdade.</p>
       <p class="caption tip">Não achou o ícone? O Windows guarda os novos na setinha. Abra e arraste o do Stapes para a barra.</p>
     {/if}
   </div>
 
-  <Screen isNew={step === "first"} opening={step === "first" ? shield.current : 0} tray={step === "tray"} {referenceLufs} />
+  <Screen
+    {cast}
+    isNew={step === "first"}
+    opening={step === "first" ? shield.current : 0}
+    tray={step === "tray"}
+    {referenceLufs}
+  />
 
   {#if step !== "tray"}
     <div class="stage">
       <Wall
         story={step}
+        loudnessLufs={cast.loudnessLufs}
         {level}
         dragging={dragging !== null}
         blindShieldDb={shield.current}

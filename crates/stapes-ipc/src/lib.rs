@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a message changes in a way an older peer cannot read.
-pub const PROTOCOL_VERSION: u16 = 6;
+pub const PROTOCOL_VERSION: u16 = 7;
 
 /// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
 ///
@@ -203,13 +203,16 @@ pub struct GameArt {
     pub cover: Option<String>,
     /// The wide image with the game's logo.
     pub banner: Option<String>,
+    /// The full-screen image, without the logo.
+    pub hero: Option<String>,
 }
 
 /// Every game Stapes knows: the installed Steam games and any other game it managed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Library {
-    /// The games, in no particular order: the interface sorts and filters them.
+    /// The installed games, the biggest first, and then the others. The list sorts and filters
+    /// them its own way; the presentation picks the first ones, which the player surely knows.
     pub games: Vec<LibraryGame>,
 }
 
@@ -402,6 +405,7 @@ mod tests {
                         r"C:\Steam\appcache\librarycache\304390\library_600x900.jpg".into(),
                     ),
                     banner: None,
+                    hero: None,
                 },
             }],
         });

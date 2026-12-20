@@ -26,8 +26,8 @@
   }
   let { engine, visible, onsnapshot }: Props = $props();
 
-  let snapshot = $state<Snapshot | null>(null);
-  let meter = $state<MeterFrame | null>(null);
+  let snapshot = $state.raw<Snapshot | null>(null);
+  let meter = $state.raw<MeterFrame | null>(null);
 
   $effect(() =>
     engine.connect({

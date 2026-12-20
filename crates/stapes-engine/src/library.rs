@@ -3,6 +3,7 @@
 //! Built only while the main window is open and only when something changed, so it
 //! costs nothing while the player games.
 
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use stapes_core::GameId;
@@ -15,8 +16,9 @@ use crate::view;
 
 /// Builds the library from the installed Steam games and the games Stapes has seen.
 ///
-/// Installed games come first in the list, then games seen before that are no longer
-/// installed (or that the player added by executable). `art` finds a game's images.
+/// Installed games come first in the list, the biggest first, and then games seen before
+/// that are no longer installed (or that the player added by executable). `art` finds a
+/// game's images.
 pub(crate) fn build(
     installed: &[CatalogEntry],
     seen: &[SeenGame],
@@ -25,6 +27,8 @@ pub(crate) fn build(
 ) -> Library {
     let mut listed: HashSet<GameId> = HashSet::new();
     let mut games = Vec::with_capacity(installed.len());
+    let mut installed: Vec<&CatalogEntry> = installed.iter().collect();
+    installed.sort_by_key(|entry| Reverse(entry.size_on_disk));
     for entry in installed {
         let game = GameId::Steam(entry.app_id);
         let last_seen = seen.iter().find(|s| s.game == game);
@@ -79,6 +83,7 @@ mod tests {
             app_id: SteamAppId::new(app_id),
             name: name.into(),
             install_path: PathBuf::from(format!(r"C:\Steam\common\{name}")),
+            size_on_disk: 0,
         }
     }
 
@@ -122,7 +127,7 @@ mod tests {
             &knowledge,
             |game| GameArt {
                 cover: Some(format!("{game}.jpg")),
-                banner: None,
+                ..GameArt::default()
             },
         );
         let row = &library.games[0];
@@ -171,6 +176,19 @@ mod tests {
             GameArt::default()
         });
         assert_eq!(library.games[0].gain_db, Some(0.0));
+    }
+
+    #[test]
+    fn the_biggest_installed_games_come_first() {
+        let store = Store::open_in_memory().unwrap();
+        let sized = |app_id, name, size_on_disk| CatalogEntry {
+            size_on_disk,
+            ..entry(app_id, name)
+        };
+        let installed = [sized(620, "Portal 2", 12), sized(304_390, "FOR HONOR", 128)];
+        let library = build(&installed, &[], &knowledge(&store), |_| GameArt::default());
+        let titles: Vec<&str> = library.games.iter().map(|g| g.title.as_str()).collect();
+        assert_eq!(titles, ["FOR HONOR", "Portal 2"]);
     }
 
     #[test]

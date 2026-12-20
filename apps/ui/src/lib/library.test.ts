@@ -13,7 +13,7 @@ const game = (overrides: Partial<LibraryGame>): LibraryGame => ({
   adjustmentDb: 0,
   source: { kind: "unknown" },
   lastSeenMs: null,
-  art: { cover: null, banner: null },
+  art: { cover: null, banner: null, hero: null },
   ...overrides,
 });
 

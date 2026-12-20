@@ -252,6 +252,7 @@ mod tests {
             app_id: SteamAppId::new(730),
             name: "Counter-Strike 2".into(),
             install_dir: "Counter-Strike Global Offensive".into(),
+            size_on_disk: 0,
         }];
         let managed = vec![ExecutableName::from_path("MyGame.exe").unwrap()];
         Knowledge::load(

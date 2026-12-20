@@ -15,6 +15,8 @@ pub struct AppManifest {
     pub name: String,
     /// The folder under `steamapps/common` where the game lives.
     pub install_dir: String,
+    /// How much disk the game takes, in bytes. Zero if the manifest does not say.
+    pub size_on_disk: u64,
 }
 
 /// Why an app manifest could not be read.
@@ -55,6 +57,10 @@ impl AppManifest {
             app_id,
             name: field("name")?.to_owned(),
             install_dir: field("installdir")?.to_owned(),
+            size_on_disk: state
+                .text("SizeOnDisk")
+                .and_then(|bytes| bytes.parse().ok())
+                .unwrap_or(0),
         })
     }
 
@@ -85,11 +91,12 @@ mod tests {
 "#;
 
     #[test]
-    fn reads_id_name_and_folder() {
+    fn reads_id_name_folder_and_size() {
         let manifest = AppManifest::parse(CS2).unwrap();
         assert_eq!(manifest.app_id, SteamAppId::new(730));
         assert_eq!(manifest.name, "Counter-Strike 2");
         assert_eq!(manifest.install_dir, "Counter-Strike Global Offensive");
+        assert_eq!(manifest.size_on_disk, 36_213_713_734);
     }
 
     #[test]

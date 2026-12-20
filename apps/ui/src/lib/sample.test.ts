@@ -4,7 +4,7 @@ import { toLufs } from "./levels";
 import type { Library, Snapshot } from "./protocol";
 import { SampleEngine, type Sample } from "./sample";
 
-const art = { cover: null, banner: null };
+const art = { cover: null, banner: null, hero: null };
 const LOUD = { game: "exe:alto.exe", title: "Alto", art, loudnessLufs: -12, lastSeen: 1000 };
 const NEW = { game: "exe:novo.exe", title: "Novo", art };
 

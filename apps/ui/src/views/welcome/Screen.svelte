@@ -1,17 +1,17 @@
 <!--
   A tela do computador: um jogo que abre, depois um novo e, no fim, o canto do Windows em que o Stapes fica,
-  com o painel aberto. O painel é o do app, com o primeiro jogo: dá para experimentar.
+  com o painel aberto. O painel é o do app, com o primeiro jogo: dá para experimentar. Sem a arte de um jogo,
+  a tela diz o que abriria ali, em vez de inventar um.
 -->
 <script lang="ts">
   import Mark from "../../lib/components/Mark.svelte";
-  import { LOUD_GAME_LUFS } from "../../lib/levels";
+  import { gameImage } from "../../lib/image.svelte";
   import { SampleEngine } from "../../lib/sample";
   import Flyout from "../Flyout.svelte";
-  import newGame from "../../assets/coroa-de-brasa.jpg";
-  import cover from "../../assets/ultima-orbita-capa.jpg";
-  import knownGame from "../../assets/ultima-orbita.jpg";
+  import type { Cast } from "./cast";
 
   interface Props {
+    cast: Cast;
     /** O jogo novo, e não o que o Stapes já conhece. */
     isNew: boolean;
     /** Muda quando o jogo abre outra vez. */
@@ -20,16 +20,19 @@
     tray: boolean;
     referenceLufs: number;
   }
-  let { isNew, opening, tray, referenceLufs }: Props = $props();
+  let { cast, isNew, opening, tray, referenceLufs }: Props = $props();
 
-  const GAME = "exe:ultima-orbita.exe";
-  const demo = $derived(
-    new SampleEngine({
-      games: [{ game: GAME, title: "Última Órbita", loudnessLufs: LOUD_GAME_LUFS, art: { cover, banner: null } }],
-      playing: GAME,
+  const art = gameImage(() => (isNew ? cast.unknown : cast.loud)?.art.hero ?? null);
+
+  const ANY_GAME = { game: "exe:jogo.exe", title: "Seu jogo", art: { cover: null, banner: null, hero: null } };
+  const demo = $derived.by(() => {
+    const { game, title, art } = cast.loud ?? ANY_GAME;
+    return new SampleEngine({
+      games: [{ game, title, art, loudnessLufs: cast.loudnessLufs }],
+      playing: game,
       referenceLufs,
-    }),
-  );
+    });
+  });
   const now = new Date();
   const time = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const date = now.toLocaleDateString("pt-BR");
@@ -37,7 +40,11 @@
 
 <div class="screen" class:tray>
   {#key `${isNew} ${opening}`}
-    <img src={isNew ? newGame : knownGame} alt="" decoding="async" />
+    {#if art.url}
+      <img src={art.url} alt="" decoding="async" onerror={art.fail} />
+    {:else}
+      <span class="any">{isNew ? "Um jogo novo" : ANY_GAME.title}</span>
+    {/if}
   {/key}
   {#if tray}
     <div class="panel"><Flyout engine={demo} visible /></div>
@@ -62,19 +69,34 @@
     box-shadow: var(--shadow-float);
     overflow: hidden;
   }
-  img {
+  img,
+  .any {
     position: absolute;
     inset: 0;
+    animation: launch 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s backwards;
+  }
+  img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     transition: filter 0.4s;
-    animation: launch 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s backwards;
   }
-  /* Atrás do painel, só a imagem: o nome do jogo fica de fora. */
+  .any {
+    display: grid;
+    place-items: center;
+    background: radial-gradient(80% 90% at 50% 45%, #262b30, transparent);
+    color: #ece7dd;
+    font: 640 clamp(30px, 4vw, 48px) / 1 var(--font-display);
+    font-stretch: 125%;
+    letter-spacing: -0.025em;
+  }
+  /* Atrás do painel, o centro da arte anda para o lado que sobra. */
   .tray img {
-    object-position: 100% 50%;
+    object-position: 66% 50%;
     filter: brightness(0.5);
+  }
+  .tray .any {
+    visibility: hidden;
   }
   @keyframes launch {
     from {

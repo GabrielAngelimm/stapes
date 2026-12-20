@@ -9,13 +9,15 @@
 
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import Slider from "../../lib/components/Slider.svelte";
-  import { LEVEL_MAX, YOUR_VOLUME, firstOpeningExample, toLufs } from "../../lib/levels";
+  import { LEVEL_MAX, YOUR_VOLUME, firstOpeningExample, toLevel, toLufs } from "../../lib/levels";
   import { fade } from "../../lib/motion";
   import type { SceneSound } from "../../lib/scene.svelte";
 
   interface Props {
     /** O que as luzes contam: um jogo alto, o volume do jogador ou um jogo novo. */
     story: "loud" | "volume" | "first";
+    /** O volume do jogo alto, sozinho. */
+    loudnessLufs: number;
     /** O volume do jogador, de 0 a 100. */
     level: number;
     /** Ele está arrastando: as luzes acompanham na hora. */
@@ -28,7 +30,7 @@
     oninput: (level: number) => void;
     oncommit: (level: number) => void;
   }
-  let { story, level, dragging, blindShieldDb, sound, arriving, oninput, oncommit }: Props = $props();
+  let { story, loudnessLufs, level, dragging, blindShieldDb, sound, arriving, oninput, oncommit }: Props = $props();
 
   /** Quando o som do jogo chega, e quanto leva até o volume dele. */
   const ARRIVAL = { delay: 650, duration: 1300 } as const;
@@ -37,7 +39,9 @@
   /** Mais perto que isto, um número ficaria em cima do outro. */
   const APART = 9;
 
-  const { original, opening, measured } = $derived(firstOpeningExample(blindShieldDb, toLufs(level)));
+  /** Um jogo novo e alto demais: o volume dele, aquele em que ele abre e o que ganha depois de medido. */
+  const fresh = $derived(firstOpeningExample(blindShieldDb, toLufs(level)));
+  const original = $derived(story === "first" ? fresh.original : Math.round(toLevel(loudnessLufs)));
 
   /** Um jogo novo acabou de ser medido. Escolher outra proteção o abre de novo. */
   let known = $state(false);
@@ -56,7 +60,7 @@
   const still = $derived(prefersReducedMotion.current);
   $effect(() => void alone.set(original, still ? { duration: 0 } : ARRIVAL));
   $effect(() => {
-    const to = story === "volume" ? level : story === "loud" ? Math.min(original, level) : known ? measured : opening;
+    const to = story === "volume" ? level : story === "loud" ? Math.min(original, level) : known ? fresh.measured : fresh.opening;
     void played.set(to, { duration: still || dragging ? 0 : known ? 1100 : 420 });
   });
 

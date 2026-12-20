@@ -12,6 +12,8 @@ use crate::steam;
 const COVER_FILES: [&str; 2] = ["library_600x900.jpg", "library_capsule.jpg"];
 /// The wide art with the game's logo, likewise.
 const BANNER_FILES: [&str; 2] = ["header.jpg", "library_header.jpg"];
+/// The full-screen art, without the logo.
+const HERO_FILES: [&str; 1] = ["library_hero.jpg"];
 
 /// The images Steam has already downloaded: Stapes shows them and never fetches one.
 pub(crate) struct Artwork {
@@ -37,6 +39,7 @@ impl Artwork {
         GameArt {
             cover: newest(&folders, &COVER_FILES),
             banner: newest(&folders, &BANNER_FILES),
+            hero: newest(&folders, &HERO_FILES),
         }
     }
 }
@@ -111,14 +114,16 @@ mod tests {
     }
 
     #[test]
-    fn finds_both_images_in_either_layout() {
+    fn finds_every_image_in_either_layout() {
         let cache = Cache::with(
             "layouts",
             &[
                 r"21690\library_600x900.jpg",
                 r"21690\header.jpg",
+                r"21690\library_hero.jpg",
                 r"359550\5878a929\library_capsule.jpg",
                 r"359550\cd31c5a1\library_header.jpg",
+                r"359550\6a17af1c\library_hero.jpg",
             ],
         );
         assert_eq!(
@@ -126,6 +131,7 @@ mod tests {
             GameArt {
                 cover: cache.path(r"21690\library_600x900.jpg"),
                 banner: cache.path(r"21690\header.jpg"),
+                hero: cache.path(r"21690\library_hero.jpg"),
             }
         );
         assert_eq!(
@@ -133,6 +139,7 @@ mod tests {
             GameArt {
                 cover: cache.path(r"359550\5878a929\library_capsule.jpg"),
                 banner: cache.path(r"359550\cd31c5a1\library_header.jpg"),
+                hero: cache.path(r"359550\6a17af1c\library_hero.jpg"),
             }
         );
     }

@@ -17,6 +17,8 @@ pub struct CatalogEntry {
     pub name: String,
     /// The game's folder, such as `D:\SteamLibrary\steamapps\common\Hades II`.
     pub install_path: PathBuf,
+    /// How much disk it takes, in bytes.
+    pub size_on_disk: u64,
 }
 
 /// Steam's shared installers (DirectX, Visual C++): listed like a game, but not one.
@@ -89,6 +91,7 @@ impl Catalog {
                     app_id: manifest.app_id,
                     name: manifest.name.clone(),
                     install_path: manifest.install_path(&library.path),
+                    size_on_disk: manifest.size_on_disk,
                 })
             })
             .collect();
@@ -213,11 +216,13 @@ mod tests {
                 app_id: SteamAppId::new(730),
                 name: "Counter-Strike 2".into(),
                 install_dir: "Counter-Strike Global Offensive".into(),
+                size_on_disk: 0,
             },
             AppManifest {
                 app_id: SteamAppId::new(359_550),
                 name: "Tom Clancy's Rainbow Six Siege".into(),
                 install_dir: "Tom Clancy's Rainbow Six Siege".into(),
+                size_on_disk: 0,
             },
         ];
         Catalog::new(&libraries, &manifests)
@@ -309,11 +314,13 @@ mod tests {
                 app_id: SteamAppId::new(228_980),
                 name: "Steamworks Common Redistributables".into(),
                 install_dir: "Steamworks Shared".into(),
+                size_on_disk: 0,
             },
             AppManifest {
                 app_id: SteamAppId::new(1_493_710),
                 name: "Proton Experimental".into(),
                 install_dir: "Proton - Experimental".into(),
+                size_on_disk: 0,
             },
         ];
         let catalog = Catalog::new(&libraries, &manifests);

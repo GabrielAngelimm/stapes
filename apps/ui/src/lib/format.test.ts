@@ -91,7 +91,7 @@ describe("textos de estado", () => {
     adjustmentDb: 0,
     loudnessLufs: -12,
     source: { kind: "measured" },
-    art: { cover: null, banner: null },
+    art: { cover: null, banner: null, hero: null },
   };
 
   it("diz o que o Stapes fez com o jogo aberto", () => {
