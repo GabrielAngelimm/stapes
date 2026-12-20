@@ -1,4 +1,4 @@
-//! Being told when audio outputs appear, disappear or change.
+//! Being told when audio devices appear, disappear or change.
 //!
 //! A headset plugged in after the engine started, a Bluetooth speaker that
 //! connects late at boot, a new default output: the session watcher only knows
@@ -19,7 +19,8 @@ use crate::error::{AudioError, Context};
 
 type OnChange = Arc<dyn Fn() + Send + Sync>;
 
-/// Calls back whenever the set of audio outputs or the default output changes.
+/// Calls back whenever the set of audio devices or the default one changes. Microphones count
+/// too: telling them apart would cost a query each time.
 ///
 /// The callback runs on a Windows thread and may fire several times for one
 /// physical change (added, then state changed, then default changed): keep it
@@ -30,7 +31,7 @@ pub struct DeviceWatcher {
 }
 
 impl DeviceWatcher {
-    /// Starts listening for output changes.
+    /// Starts listening for changes.
     ///
     /// # Errors
     ///

@@ -5,9 +5,12 @@ use windows::Win32::UI::Shell::{
     SHQueryUserNotificationState,
 };
 
-/// Whether a full-screen game, a presentation or Focus Assist means the player
-/// must not be interrupted. When Windows cannot tell, the answer is "busy":
-/// skipping a notice is always better than covering a game.
+/// Whether a full-screen game, a presentation or someone's first hour on this Windows means the
+/// player must not be interrupted. Do Not Disturb is not among the reasons: Windows has no
+/// documented way to ask about it.
+///
+/// When Windows cannot tell, the answer is "busy": skipping a notice is always better than
+/// covering a game.
 #[must_use]
 pub fn player_is_busy() -> bool {
     // SAFETY: plain shell query with no arguments.

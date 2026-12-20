@@ -31,8 +31,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetTimer,
     TPM_BOTTOMALIGN, TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
     WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
-    WM_TIMER, WNDCLASSW,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP,
+    WM_SETTINGCHANGE, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW,
 };
 use windows_core::{PCWSTR, w};
 
@@ -336,7 +336,8 @@ fn open(event: TrayEvent) {
 fn show_menu(window: HWND) {
     // SAFETY: a popup menu built, shown and destroyed on this thread, with static texts.
     // `CONTEXT` is not borrowed, since `TrackPopupMenu` runs the window procedure until the
-    // menu closes. The menu only closes on a click elsewhere if the window is in front.
+    // menu closes. The menu only closes on a click elsewhere if the window is in front, and
+    // the next one only stays open if a message comes after this one: Windows documents both.
     unsafe {
         let Ok(menu) = CreatePopupMenu() else {
             return;
@@ -356,6 +357,7 @@ fn show_menu(window: HWND) {
             window,
             None,
         );
+        let _ = PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0));
         let _ = DestroyMenu(menu);
     }
 }
@@ -404,6 +406,9 @@ extern "system" fn window_proc(
         // An installer or `taskkill` asked the program to close: leave as from the menu, with
         // every volume given back.
         WM_CLOSE => emit(TrayEvent::Quit),
+        // Alt+F4 right after the menu closed, with this window still in front. The player was
+        // closing another one.
+        WM_SYSCOMMAND => {}
         // So did an update, by way of the Restart Manager. When the player signs out instead,
         // the games are closing too and their volumes stay: that is how they start next time.
         WM_ENDSESSION => {
