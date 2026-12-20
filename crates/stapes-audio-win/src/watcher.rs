@@ -30,7 +30,7 @@ pub struct SessionWatcher {
 
 impl SessionWatcher {
     /// Starts watching the active output devices. One that refuses does not stop the others:
-    /// it is among the [`refusals`](Self::refusals).
+    /// it is among the [refusals](Self::take_refusals).
     ///
     /// # Errors
     ///
@@ -71,10 +71,10 @@ impl SessionWatcher {
         self.outputs.len()
     }
 
-    /// Why each output that could not be watched refused.
+    /// Why each output that could not be watched refused. Tells it once.
     #[must_use]
-    pub fn refusals(&self) -> &[AudioError] {
-        &self.refusals
+    pub fn take_refusals(&mut self) -> Vec<AudioError> {
+        std::mem::take(&mut self.refusals)
     }
 
     /// The sessions that were already open when watching started, on every watched device.

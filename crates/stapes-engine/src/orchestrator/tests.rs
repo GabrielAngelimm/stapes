@@ -20,6 +20,7 @@ use super::*;
 use crate::audio::fake::FakeAudio;
 use crate::fast_path::FastPath;
 use crate::knowledge::{Knowledge, SharedKnowledge};
+use crate::outputs::Watched;
 
 /// The longest anything takes to happen.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -97,7 +98,7 @@ impl Engine {
             let rescans = Rc::clone(&rescans);
             move || {
                 rescans.set(rescans.get() + 1);
-                Ok(Box::new(()))
+                Ok(Watched::new((), 1, Vec::new()))
             }
         });
         let ui = UiOutbox::default();

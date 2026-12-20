@@ -12,19 +12,43 @@ use crate::fast_path::FastPath;
 /// How long the outputs have to stay still after a change: Windows announces one physical
 /// change as several, over a few hundred milliseconds.
 const SETTLES_IN: Duration = Duration::from_millis(750);
+/// How often they are looked at meanwhile, at most.
+const RESCAN_EVERY: Duration = Duration::from_millis(100);
 /// How long to wait before trying again when Windows refuses. At sign-in, its audio service may
 /// start after Stapes.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
 
-/// Starts watching every output there is now, until what it returns is dropped.
-type Watch = Box<dyn Fn() -> Result<Box<dyn Any>, AudioError>>;
+/// Starts watching every output there is now.
+type Watch = Box<dyn Fn() -> Result<Watched, AudioError>>;
+
+/// The outputs there were at one moment, watched until this is dropped.
+pub(crate) struct Watched {
+    count: usize,
+    /// What Windows refused to watch.
+    refusals: Vec<AudioError>,
+    _watchers: Box<dyn Any>,
+}
+
+impl Watched {
+    pub(crate) fn new(watchers: impl Any, count: usize, refusals: Vec<AudioError>) -> Self {
+        Self {
+            count,
+            refusals,
+            _watchers: Box::new(watchers),
+        }
+    }
+}
 
 /// Keeps every output watched.
 pub(crate) struct Outputs {
     watch: Watch,
-    watcher: Option<Box<dyn Any>>,
-    /// When to look at the outputs again without being told to.
+    watched: Option<Watched>,
+    /// When they were last looked at.
+    scanned_at: Instant,
+    /// When to look at them again without being told to.
     rescan_at: Option<Instant>,
+    /// When the ones that are changing should be still.
+    settles_at: Option<Instant>,
     warned: bool,
 }
 
@@ -35,43 +59,54 @@ impl Outputs {
     }
 
     /// Starts watching, or keeps trying to.
-    pub(crate) fn new(watch: impl Fn() -> Result<Box<dyn Any>, AudioError> + 'static) -> Self {
+    pub(crate) fn new(watch: impl Fn() -> Result<Watched, AudioError> + 'static) -> Self {
         let mut outputs = Self {
             watch: Box::new(watch),
-            watcher: None,
+            watched: None,
+            scanned_at: Instant::now(),
             rescan_at: None,
+            settles_at: None,
             warned: false,
         };
         outputs.rescan();
         outputs
     }
 
-    /// Watches the outputs as they are now. Managed sessions carry on untouched; the others
-    /// that are open get a chance to be.
+    /// Watches the outputs as they are now, and tries again later if Windows refuses any.
+    /// Managed sessions carry on untouched; the others that are open get a chance to be.
     pub(crate) fn rescan(&mut self) {
-        match (self.watch)() {
-            // Only now the old one goes, so no session opens unseen in between.
-            Ok(watcher) => {
-                self.watcher = Some(watcher);
-                self.warned = false;
-            }
-            Err(error) => {
-                if !self.warned {
-                    tracing::warn!(%error, "could not watch the audio outputs; trying again");
-                    self.warned = true;
+        self.scanned_at = Instant::now();
+        let refusals = match (self.watch)() {
+            Ok(mut now) => {
+                if self.watched.as_ref().map(|before| before.count) != Some(now.count) {
+                    tracing::info!(outputs = now.count, "watching the audio outputs");
                 }
-                self.rescan_at = Some(Instant::now() + RETRY_AFTER);
+                let refusals = std::mem::take(&mut now.refusals);
+                // Only now the old watchers go, so no session opens unseen in between.
+                self.watched = Some(now);
+                refusals
+            }
+            Err(error) => vec![error],
+        };
+        let was_warned = std::mem::replace(&mut self.warned, !refusals.is_empty());
+        if refusals.is_empty() {
+            return;
+        }
+        if !was_warned {
+            for error in refusals {
+                tracing::warn!(%error, "an audio output could not be watched; trying again");
             }
         }
+        let retry_at = self.scanned_at + RETRY_AFTER;
+        self.rescan_at = Some(self.rescan_at.map_or(retry_at, |at| at.min(retry_at)));
     }
 
     /// Windows announced a change. What is there already is watched at once, because a game may
     /// be about to play on it, and again when the outputs settle.
     pub(crate) fn on_change(&mut self) {
-        if self.rescan_at.is_none() {
-            self.rescan();
-        }
-        self.rescan_at = Some(Instant::now() + SETTLES_IN);
+        self.settles_at = Some(Instant::now() + SETTLES_IN);
+        self.rescan_at = Some(self.scanned_at + RESCAN_EVERY);
+        self.advance();
     }
 
     /// How long until [`advance`](Self::advance) has something to do.
@@ -83,43 +118,38 @@ impl Outputs {
     /// Does what is due by now.
     pub(crate) fn advance(&mut self) {
         if self.rescan_at.is_some_and(|at| Instant::now() >= at) {
-            self.rescan_at = None;
+            self.rescan_at = self.settles_at.take();
             self.rescan();
         }
     }
 
     /// Stops watching: no session is reported from now on.
     pub(crate) fn close(&mut self) {
-        self.watcher = None;
+        self.watched = None;
         self.rescan_at = None;
+        self.settles_at = None;
     }
 }
 
 /// Watches the outputs there are now. The sessions that are open already, of games that were
 /// running before Stapes or that had not been recognized, get to the fast path too.
-fn watch(fast_path: &FastPath, events: &Sender<EngineEvent>) -> Result<Box<dyn Any>, AudioError> {
+fn watch(fast_path: &FastPath, events: &Sender<EngineEvent>) -> Result<Watched, AudioError> {
     // First, so an output that comes up in between is not missed.
     let events = events.clone();
     let changes = DeviceWatcher::start(move || {
         let _ = events.send(EngineEvent::DevicesChanged);
-    })
-    .inspect_err(|error| tracing::warn!(%error, "new audio outputs will not be noticed"))
-    .ok();
+    });
     let fresh_ones = fast_path.clone();
-    let sessions = SessionWatcher::start(move |session, created_at| {
+    let mut sessions = SessionWatcher::start(move |session, created_at| {
         fresh_ones.on_session(session, created_at, true);
     })?;
-    for error in sessions.refusals() {
-        tracing::warn!(%error, "an audio output could not be watched");
-    }
     for session in sessions.existing_sessions() {
         fast_path.on_session(session, Instant::now(), false);
     }
-    tracing::info!(
-        outputs = sessions.device_count(),
-        "watching the audio outputs"
-    );
-    Ok(Box::new((changes, sessions)))
+    let mut refusals = sessions.take_refusals();
+    let changes = changes.map_err(|error| refusals.push(error)).ok();
+    let count = sessions.device_count();
+    Ok(Watched::new((changes, sessions), count, refusals))
 }
 
 #[cfg(test)]
@@ -129,12 +159,17 @@ mod tests {
 
     use super::*;
 
+    const REFUSAL: AudioError = AudioError::Missing { what: "service" };
+
     /// Writes down what happens to the watchers.
     #[derive(Clone, Default)]
     struct Diary {
         lines: Rc<RefCell<Vec<String>>>,
         started: Rc<Cell<u32>>,
+        /// Windows refuses everything.
         refuses: Rc<Cell<bool>>,
+        /// Windows refuses one output.
+        refuses_one: Rc<Cell<bool>>,
     }
 
     struct Watcher(u32, Diary);
@@ -154,13 +189,15 @@ mod tests {
             self.lines.take()
         }
 
-        fn watch(&self) -> Result<Box<dyn Any>, AudioError> {
+        fn watch(&self) -> Result<Watched, AudioError> {
             if self.refuses.get() {
-                return Err(AudioError::Missing { what: "service" });
+                return Err(REFUSAL);
             }
             self.started.set(self.started.get() + 1);
             self.write(format!("{} starts", self.started.get()));
-            Ok(Box::new(Watcher(self.started.get(), self.clone())))
+            let watcher = Watcher(self.started.get(), self.clone());
+            let refusal = self.refuses_one.get().then_some(REFUSAL);
+            Ok(Watched::new(watcher, 1, refusal.into_iter().collect()))
         }
     }
 
@@ -169,21 +206,60 @@ mod tests {
         Outputs::new(move || diary.watch())
     }
 
+    /// Lets some time go by.
+    fn wait(outputs: &mut Outputs, time: Duration) {
+        let due = outputs.rescan_at.iter_mut().chain(&mut outputs.settles_at);
+        for at in due.chain([&mut outputs.scanned_at]) {
+            *at = at.checked_sub(time).unwrap();
+        }
+        outputs.advance();
+    }
+
     #[test]
     fn a_new_output_is_watched_at_once_and_again_when_they_settle() {
         let diary = Diary::default();
         let mut outputs = outputs(&diary);
         assert_eq!(outputs.next_work(), None);
+        wait(&mut outputs, RETRY_AFTER);
+        assert_eq!(diary.read(), ["1 starts"]);
+
+        outputs.on_change();
+        // The old watcher stops only after the new one started.
+        assert_eq!(diary.read(), ["2 starts", "1 stops"]);
+        wait(&mut outputs, SETTLES_IN);
+        assert_eq!(diary.read(), ["3 starts", "2 stops"]);
+        assert_eq!(outputs.next_work(), None);
+    }
+
+    #[test]
+    fn each_step_of_a_change_is_watched_but_not_one_by_one() {
+        let diary = Diary::default();
+        let mut outputs = outputs(&diary);
+        wait(&mut outputs, RETRY_AFTER);
         for _ in 0..3 {
             outputs.on_change();
         }
-        // The old watcher stops only after the new one started.
         assert_eq!(diary.read(), ["1 starts", "2 starts", "1 stops"]);
-
-        outputs.advance();
+        // The output the game is about to use may only have come with the last one.
+        wait(&mut outputs, RESCAN_EVERY);
+        assert_eq!(diary.read(), ["3 starts", "2 stops"]);
+        wait(&mut outputs, RESCAN_EVERY);
         assert!(diary.read().is_empty());
-        outputs.rescan_at = Some(Instant::now());
-        outputs.advance();
+        wait(&mut outputs, SETTLES_IN);
+        assert_eq!(diary.read(), ["4 starts", "3 stops"]);
+        assert_eq!(outputs.next_work(), None);
+    }
+
+    #[test]
+    fn an_output_windows_refuses_is_tried_again_while_the_others_are_watched() {
+        let diary = Diary::default();
+        diary.refuses_one.set(true);
+        let mut outputs = outputs(&diary);
+        assert_eq!(diary.read(), ["1 starts"]);
+        wait(&mut outputs, RETRY_AFTER);
+        assert_eq!(diary.read(), ["2 starts", "1 stops"]);
+        diary.refuses_one.set(false);
+        wait(&mut outputs, RETRY_AFTER);
         assert_eq!(diary.read(), ["3 starts", "2 stops"]);
         assert_eq!(outputs.next_work(), None);
     }
@@ -197,6 +273,9 @@ mod tests {
         outputs.rescan();
         assert!(diary.read().is_empty());
         assert!(outputs.next_work().is_some_and(|wait| wait <= RETRY_AFTER));
+        // A change does not have to wait for that.
+        outputs.on_change();
+        assert!(outputs.next_work().is_some_and(|wait| wait <= SETTLES_IN));
     }
 
     #[test]
@@ -206,8 +285,7 @@ mod tests {
         let mut outputs = outputs(&diary);
         assert!(outputs.next_work().is_some());
         diary.refuses.set(false);
-        outputs.rescan_at = Some(Instant::now());
-        outputs.advance();
+        wait(&mut outputs, RETRY_AFTER);
         assert_eq!(diary.read(), ["1 starts"]);
     }
 }
