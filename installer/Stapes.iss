@@ -12,6 +12,9 @@
 #define Engine "stapes-engine.exe"
 #define Interface "stapes-ui.exe"
 #define Version GetStringFileInfo(AddBackslash(Programs) + Engine, PRODUCT_VERSION)
+#if Version == ""
+  #error Falta o motor compilado, ou ele não diz a versão. Rode installer\build.ps1.
+#endif
 #define WebViewSetup "MicrosoftEdgeWebview2Setup.exe"
 #define Repository "https://github.com/GabrielAngelimm/stapes"
 
@@ -87,8 +90,12 @@ FinishedLabel=Ele fica ao lado do relógio e já cuida do próximo jogo que voc�
 FinishedLabelNoIcons=Ele fica ao lado do relógio e já cuida do próximo jogo que você abrir.
 ClickNext=
 ClickFinish=
+UninstallAppTitle=Desinstalar o Stapes
+UninstallAppFullTitle=Desinstalar o %1
 ConfirmUninstall=Remover o %1 deste computador? Os jogos abertos voltam ao volume de antes.
+WizardUninstalling=Desinstalando
 UninstallStatusLabel=Isso leva poucos segundos.
+StatusUninstalling=Apagando os arquivos...
 UninstalledAll=O %1 foi removido.%n%nO Windows guarda o último volume de cada jogo. Se algum abrir baixo demais, aumente-o no mixer de volume do Windows enquanto ele toca.
 
 [CustomMessages]
