@@ -1,24 +1,26 @@
-# 0005. Usar SQLite local e um diário de volumes
+# 0005. Guardar tudo num SQLite local, com um diário de volumes
 
-- Status: Aceito. O [0010](0010-devolver-o-volume-ao-fechar.md) revisa quando o volume é devolvido e qual volume vale como o do jogador
+- Situação: Aceita. A [0010](0010-devolver-o-volume-ao-fechar.md) revisa quando o volume volta e qual deles vale como o do jogador
 - Data: 2026-11-29
 
 ## Contexto
 
-O Windows guarda o volume de cada app no mixer. Se o Stapes baixar um jogo para 5% e travar, o jogo fica em 5% para sempre. Também é preciso guardar perfis medidos, ajustes finos, apps ignorados e a cópia local dos perfis da comunidade.
+O Windows guarda o volume de cada programa no mixer. Se o Stapes baixar um jogo para 5% e travar, o jogo fica em 5% para sempre. Também é preciso lembrar o volume medido de cada jogo e as escolhas do jogador.
 
 ## Decisão
 
-Um arquivo SQLite em `%LOCALAPPDATA%\Stapes\stapes.db`, com migrações versionadas e modo WAL. Antes de mudar o volume de uma sessão, o motor grava o volume original no diário (`volume_journal`). Ao fechar normalmente, restaura e limpa o diário. Ao iniciar, se o diário tem entradas, restaura essas sessões primeiro.
+Um arquivo SQLite em `%LOCALAPPDATA%\Stapes\stapes.db`, com migrações numeradas e modo WAL.
 
-O volume original também é o teto do jogo (revisto em 2026-12-01). O ganho do Stapes vale em cima do volume que o jogador escolheu no mixer: um jogo deixado em 50% e cortado em 6 dB toca a 25%, e um jogo em 0 dB fica nos 50% do jogador, nunca em 100%. Como o Windows guarda o volume que o Stapes aplicou mesmo depois de o jogo fechar, vale o primeiro volume registrado no diário, não o que o mixer mostra na abertura seguinte. O motor mantém uma cópia do diário em memória para o caminho rápido, que não lê o banco.
+Um **diário de volumes** guarda o volume que cada jogo tinha antes do Stapes. Se o motor parar no meio de uma partida, é por ele que o volume volta ao lugar.
 
-## Alternativas consideradas
+O volume do jogador também é o teto. O ganho do Stapes vale em cima dele: um jogo deixado em 50% no mixer e baixado em 6 dB toca a 25%, e um jogo que não precisa de nada fica nos 50%, nunca em 100%. O motor mantém uma cópia do diário na memória, porque o caminho rápido não lê o banco.
 
-- **Arquivos JSON**: sem transações; um travamento no meio de uma escrita corrompe o arquivo.
-- **Registro do Windows**: difícil de migrar e de inspecionar.
+## Alternativas
+
+- **Arquivos JSON.** Sem transações, um travamento no meio da escrita corrompe o arquivo.
+- **Registro do Windows.** É difícil de migrar e de inspecionar.
 
 ## Consequências
 
-- Recuperação garantida após travamento ou desligamento forçado.
-- O cache da comunidade permite proteger jogos já na primeira abertura, mesmo sem internet.
+- Depois de um travamento ou de um desligamento forçado, o volume de cada jogo volta ao lugar.
+- Um banco de uma versão antiga é atualizado ao abrir. Um danificado é guardado à parte, e o Stapes recomeça com um novo.

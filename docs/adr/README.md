@@ -1,20 +1,22 @@
-# Registros de decisão (ADR)
+# Registros de decisão
 
-Cada decisão de arquitetura que é cara de desfazer ganha um registro curto: o contexto, a decisão, as alternativas e o que ela custa. Um ADR aceito não é editado; se a decisão mudar, um novo ADR a substitui ou revisa, e o status do antigo aponta para ele.
+Cada decisão de arquitetura que é cara de desfazer tem um registro curto: o contexto, o que foi decidido, as alternativas e o que ela custa. Quando uma decisão muda, um registro novo a revisa, e o antigo aponta para ele.
 
-| # | Decisão | Status |
+| # | Decisão | Situação |
 | --- | --- | --- |
-| [0001](0001-dois-processos.md) | Motor e interface em processos separados | Aceito |
-| [0002](0002-motor-em-rust.md) | Motor em Rust com `windows-rs` | Aceito |
-| [0003](0003-interface-tauri-svelte.md) | Interface em Tauri 2 + Svelte 5 | Aceito |
-| [0004](0004-nucleo-funcional.md) | Núcleo funcional, casca imperativa | Aceito, revisto pelo 0011 |
-| [0005](0005-banco-local-e-diario.md) | SQLite local e diário de volumes | Aceito, revisto pelo 0010 |
-| [0006](0006-ipc-pipe-json.md) | IPC por named pipe com JSON por linha | Aceito |
-| [0007](0007-banco-da-comunidade.md) | Banco da comunidade em Cloudflare Workers + D1 | Aceito |
-| [0008](0008-sem-injecao.md) | Nenhuma injeção, só APIs públicas de áudio | Aceito |
-| [0009](0009-decisao-na-thread-do-windows.md) | Decidir o primeiro volume na thread de notificação do Windows | Aceito |
-| [0010](0010-devolver-o-volume-ao-fechar.md) | Devolver o volume quando o jogo fecha | Aceito, revisto pelo 0011 |
-| [0011](0011-quem-mexeu-no-volume.md) | Saber quem mexeu no volume | Aceito |
-| [0012](0012-uma-regra-e-um-numero.md) | Uma regra e um número de 0 a 100 | Aceito |
+| [0001](0001-dois-processos.md) | Separar motor e interface em dois processos | Aceita |
+| [0002](0002-motor-em-rust.md) | Escrever o motor em Rust | Aceita |
+| [0003](0003-interface-tauri-svelte.md) | Construir a interface com Tauri 2 e Svelte 5 | Aceita |
+| [0004](0004-nucleo-funcional.md) | Manter as regras longe do Windows | Aceita, revista pela 0011 |
+| [0005](0005-banco-local-e-diario.md) | Guardar tudo num SQLite local, com um diário de volumes | Aceita, revista pela 0010 |
+| [0006](0006-ipc-pipe-json.md) | Ligar motor e interface por named pipes, com JSON por linha | Aceita |
+| [0007](0007-banco-da-comunidade.md) | Receber volumes medidos por outros jogadores | Adiada |
+| [0008](0008-sem-injecao.md) | Usar só as APIs públicas de áudio do Windows | Aceita |
+| [0009](0009-decisao-na-thread-do-windows.md) | Decidir o primeiro volume na thread de notificação do Windows | Aceita |
+| [0010](0010-devolver-o-volume-ao-fechar.md) | Devolver o volume quando o jogo fecha | Aceita, revista pela 0011 |
+| [0011](0011-quem-mexeu-no-volume.md) | Saber quem mexeu no volume | Aceita, revista pela 0013 |
+| [0012](0012-uma-regra-e-um-numero.md) | Ter uma regra e um número de 0 a 100 | Aceita |
+| [0013](0013-mixers-que-nao-assinam.md) | Reconhecer os mixers que não assinam | Aceita |
+| [0014](0014-ler-a-captura-a-cada-pedaco.md) | Ler a captura a cada pedaço que o Windows entrega | Aceita |
 
-Modelo para um novo registro: [`template.md`](template.md).
+Para um registro novo, copie o [modelo](template.md).

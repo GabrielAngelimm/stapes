@@ -1,24 +1,23 @@
-# 0007. Hospedar o banco da comunidade em Cloudflare Workers + D1
+# 0007. Receber volumes medidos por outros jogadores
 
-- Status: Aceito
+- Situação: Adiada. Nada disso existe no Stapes hoje, que não usa a internet
 - Data: 2026-11-29
 
 ## Contexto
 
-A promessa do produto é proteger a primeira abertura de um jogo novo. Isso só é possível se alguém já tiver medido o jogo. O serviço recebe medições anônimas e devolve um perfil por jogo. O tráfego é pequeno, a leitura é muito mais frequente que a escrita e os usuários estão no mundo todo.
+Um jogo que o Stapes nunca ouviu abre mais baixo até ser medido. Se alguém já tivesse medido aquele jogo, ele abriria no volume certo desde a primeira vez. Um serviço para isso receberia medições anônimas e devolveria um volume por jogo. O tráfego é pequeno, e quase tudo é leitura.
 
 ## Decisão
 
-API em Cloudflare Workers (TypeScript) com banco D1. Perfis lidos pelo ID do jogo na Steam, com cache na borda. Cada envio carrega só o ID do jogo, o loudness do menu e do jogo, a versão do app e um ID de instalação aleatório. O perfil publicado é a mediana das medições, sem os valores fora da curva, e só vale como "da comunidade" a partir de 5 medições.
+Quando for feito, será uma API em Cloudflare Workers com banco D1, e participar será escolha do jogador. Cada envio leva só o número do jogo na Steam, o volume medido, a versão do app e um identificador aleatório da instalação. O volume publicado é a mediana das medições, sem as que fogem da curva, a partir de cinco.
 
-## Alternativas consideradas
+## Alternativas
 
-- **Servidor próprio (VPS)**: exige manutenção, atualizações de segurança e escala manual.
-- **Supabase / Firebase**: funcionam, mas custam mais por leitura e não têm cache na borda por padrão.
+- **Servidor próprio.** Pede manutenção, atualizações de segurança e escala à mão.
+- **Supabase ou Firebase.** Funcionam, mas cada leitura custa mais, sem cache perto de quem lê.
 
 ## Consequências
 
-- Custo perto de zero no começo e latência baixa no mundo todo.
-- O envio é opt-in. Nenhum dado pessoal é guardado, nem o IP.
-- Anti-abuso: limite por ID de instalação, valores fora da faixa física descartados e peso menor para instalações novas.
-- Antes do lançamento, o banco é populado com os 200 jogos mais jogados da Steam.
+- A primeira versão sai sem isso: abrir mais baixo e medir já resolve o susto, e um app sem internet é mais simples de confiar.
+- Nenhum dado pessoal seria guardado, nem o IP.
+- Seria preciso se proteger de abuso: limite por instalação e descarte de valores impossíveis.

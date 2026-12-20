@@ -1,20 +1,20 @@
-# NNNN. Título no imperativo
+# NNNN. Título no infinitivo
 
-- Status: Proposto | Aceito | Substituído por NNNN
+- Situação: Proposta, aceita, adiada ou substituída pela NNNN
 - Data: AAAA-MM-DD
 
 ## Contexto
 
-O problema e as forças em jogo, em poucas frases.
+O problema e o que pesa nele, em poucas frases.
 
 ## Decisão
 
 O que foi decidido, de forma direta.
 
-## Alternativas consideradas
+## Alternativas
 
-- **Alternativa**: por que não.
+- **Alternativa.** Por que não.
 
 ## Consequências
 
-O que fica mais fácil, o que fica mais difícil, e o que precisa ser vigiado.
+O que fica mais fácil, o que fica mais difícil e o que precisa de atenção.

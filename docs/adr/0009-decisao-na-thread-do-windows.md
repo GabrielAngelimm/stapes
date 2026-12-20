@@ -1,30 +1,30 @@
-# 0009. Decidir o primeiro volume na própria thread de notificação do Windows
+# 0009. Decidir o primeiro volume na thread de notificação do Windows
 
-- Status: Aceito
+- Situação: Aceita
 - Data: 2026-11-29
 
 ## Contexto
 
-A promessa do produto depende de aplicar o volume antes do primeiro som. O Windows avisa que uma sessão abriu (`OnSessionCreated`) numa thread própria. Passar esse aviso para outra thread por um canal e só então decidir acrescenta tempo de agendamento que não controlamos. Na fase 0, um app sintético tocou o primeiro som 8 ms depois de abrir a sessão ([relatório](../research/fase-0.md)).
+O volume precisa estar aplicado antes do primeiro som. O Windows avisa que uma sessão de áudio abriu (`OnSessionCreated`) numa thread dele. Passar o aviso para outra thread e só então decidir soma um tempo que não controlamos. No pior caso medido, um programa tocou 8 ms depois de abrir a sessão ([teste](../pesquisa/primeiro-som.md)).
 
 ## Decisão
 
-O caminho rápido (`stapes-engine/src/fast_path.rs`) roda dentro da notificação do Windows e:
+O caminho rápido (`crates/stapes-engine/src/fast_path.rs`) roda dentro do aviso do Windows:
 
-1. descobre o executável da sessão (`PROCESS_QUERY_LIMITED_INFORMATION`);
-2. reconhece o jogo e lê o perfil numa cópia **em memória** (`Knowledge`), sem banco e sem rede;
-3. chama o núcleo puro (`Session::start`) e aplica na hora o primeiro `SetGain`;
-4. entrega a sessão e os efeitos restantes ao orquestrador, que grava o volume original no diário e cuida do resto.
+1. Descobre o executável da sessão.
+2. Reconhece o jogo e lê o que se sabe dele numa cópia em memória (`Knowledge`), sem banco e sem rede.
+3. Pergunta o ganho às regras e o aplica.
+4. Entrega a sessão ao orquestrador, que grava no diário e cuida do resto.
 
-O orquestrador mantém a cópia em memória sincronizada com o banco.
+O orquestrador mantém a cópia em memória igual ao banco.
 
-## Alternativas consideradas
+## Alternativas
 
-- **Mandar tudo para o orquestrador decidir**: mais simples, mas soma a latência de troca de thread exatamente no ponto que define o produto.
-- **Consultar o SQLite dentro da notificação**: funciona, mas uma leitura de disco ou um lock do banco poderia segurar a thread do Windows.
+- **Mandar tudo para o orquestrador decidir.** É mais simples, mas soma a troca de thread no ponto que define o produto.
+- **Ler o SQLite dentro do aviso.** Uma leitura de disco ou uma trava do banco seguraria a thread do Windows.
 
 ## Consequências
 
-- O volume é aplicado em cerca de 0,3 ms depois do aviso do Windows (fase 0 e teste de ponta a ponta da fase 1).
-- O volume original vai para o diário alguns milissegundos depois de o primeiro ganho ser aplicado. Se o motor travar exatamente nesse intervalo, o original daquela sessão se perde. A janela é aceita: o diário mantém o primeiro original registrado, e um travamento nesse instante é raríssimo.
-- `Knowledge` fica atrás de um `Mutex` usado só por essa thread e pelo orquestrador, sem disputa na prática.
+- O volume fica pronto cerca de 0,3 ms depois do aviso.
+- O volume do jogador vai para o diário alguns milissegundos depois do primeiro ganho. Se o motor parar exatamente nesse intervalo, aquele volume se perde. Gravar antes custaria mais do que a decisão inteira.
+- `Knowledge` tem uma trava, dividida só com o orquestrador, que a segura por instantes.

@@ -1,30 +1,30 @@
 # 0001. Separar motor e interface em dois processos
 
-- Status: Aceito
+- Situação: Aceita
 - Data: 2026-11-29
 
 ## Contexto
 
-O Stapes fica ligado o dia inteiro. Quem joga desinstala qualquer programa que pese em segundo plano. Ao mesmo tempo, a interface precisa ser muito bonita e fluida, o que pede uma pilha de interface rica (WebView). Um WebView ocupa de 60 a 120 MB enquanto existe.
+O Stapes fica ligado o dia inteiro, e quem joga desinstala o que pesa em segundo plano. Ao mesmo tempo, a interface precisa ser muito bonita e fluida, o que pede uma tecnologia rica como a da web. Uma WebView ocupa de 60 a 120 MB enquanto existe.
 
 ## Decisão
 
-Dois executáveis:
+Dois programas:
 
-- `stapes-engine.exe`: ícone da bandeja, atalhos, áudio, Steam, banco local e comunidade. Sempre ligado, sem interface gráfica além do ícone.
-- `stapes-ui.exe`: Tauri. Iniciado pelo motor quando o jogador clica no ícone, aquecido por 10 minutos e encerrado depois disso.
+- `stapes-engine.exe`, sempre ligado: áudio, Steam, banco local e o ícone ao lado do relógio.
+- `stapes-ui.exe`, a interface: o motor a inicia quando o jogador clica no ícone, e ela fecha depois de 10 minutos sem uso.
 
-Os dois conversam por named pipe ([ADR 0006](0006-ipc-pipe-json.md)).
+Os dois conversam por named pipes ([0006](0006-ipc-pipe-json.md)).
 
-## Alternativas consideradas
+## Alternativas
 
-- **Um processo Tauri só, escondendo a janela**: o WebView continuaria vivo, de 60 a 120 MB o tempo todo.
-- **Um processo Tauri destruindo a janela**: reduz a memória, mas um travamento da interface derruba a proteção de áudio.
-- **Interface nativa (Slint, WinUI 3) no mesmo processo**: mais leve, mas o visual do design system teria de ser refeito à mão e iterar no design ficaria lento.
+- **Um programa só, escondendo a janela.** A WebView continuaria viva, e os 60 a 120 MB também.
+- **Um programa só, destruindo a janela.** Gasta menos memória, mas um travamento da interface derrubaria a proteção.
+- **Interface nativa (Slint, WinUI 3) no mesmo programa.** É mais leve, mas o design teria de ser refeito à mão, e mudá-lo ficaria lento.
 
 ## Consequências
 
-- Motor fechado em cerca de 10 a 15 MB; a interface só custa memória quando está na tela.
-- Um travamento na interface não afeta o áudio.
-- A primeira abertura do painel leva cerca de 400 ms (o WebView nasce); as seguintes, menos de 100 ms.
-- Existe um contrato entre processos para manter versionado.
+- O motor ocupa poucos megabytes, e a interface só custa memória quando está na tela.
+- Um travamento da interface não afeta o áudio.
+- A primeira abertura do painel leva cerca de meio segundo, porque a WebView nasce ali.
+- Existe um contrato entre os dois, que precisa de versão.

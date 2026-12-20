@@ -1,27 +1,28 @@
-# 0006. Comunicar motor e interface por named pipe com JSON por linha
+# 0006. Ligar motor e interface por named pipes, com JSON por linha
 
-- Status: Aceito
+- Situação: Aceita
 - Data: 2026-11-29
 
 ## Contexto
 
-Os dois processos ([ADR 0001](0001-dois-processos.md)) trocam poucas mensagens: um retrato do estado, mudanças de sessão, comandos do jogador e quadros do medidor a 15 por segundo enquanto o painel está aberto.
+Os dois programas ([0001](0001-dois-processos.md)) trocam poucas mensagens: o estado inteiro, os pedidos do jogador e, só enquanto uma janela o mostra, o som do jogo 15 vezes por segundo.
 
 ## Decisão
 
-Dois named pipes locais de mão única, restritos à sessão do usuário: `\\.\pipe\stapes-engine-events` (motor → interface) e `\\.\pipe\stapes-engine-commands` (interface → motor). Uma mensagem JSON por linha, com os tipos de `stapes-ipc`.
+Dois named pipes locais, um em cada direção, com o número da sessão do Windows no nome: `\\.\pipe\stapes-<sessão>-events` e `\\.\pipe\stapes-<sessão>-commands`. Cada pessoa conectada ao computador tem os seus. Cada mensagem é uma linha de JSON, com os tipos de `stapes-ipc`.
 
-A conversa começa pela interface: cada janela manda `Hello` com `PROTOCOL_VERSION` quando já está ouvindo, e o motor responde com o próprio `Hello`, o retrato completo do estado e, se houver, o aviso de abertura que estava esperando.
+O motor cumprimenta assim que a interface conecta, com `Hello` e a versão do protocolo. Cada janela manda o dela quando já está ouvindo, e só então recebe o estado inteiro. Mandar o estado junto com a conexão parecia mais simples, mas a página ainda estava carregando, e o retrato se perdia.
 
-_Revisado em 2026-11-30._ A primeira versão mandava o estado no instante em que o pipe conectava. A página da janela ainda estava carregando nesse instante, então o retrato se perdia e o painel abria sem os jogos recentes. Responder ao `Hello` elimina essa corrida.
+Só programas do próprio usuário, fora de uma sandbox, conseguem abrir os pipes. E a interface confere se quem os serve é o motor instalado ao lado dela, porque o nome de um pipe é de quem o criar primeiro.
 
-## Alternativas consideradas
+## Alternativas
 
-- **HTTP local ou WebSocket**: abre uma porta de rede, pede regra de firewall e é mais fácil de ser abusado por outro programa.
-- **Formato binário (bincode, protobuf)**: mais rápido, mas o volume de mensagens é pequeno e o JSON deixa o tráfego legível nos logs.
+- **HTTP local ou WebSocket.** Abre uma porta de rede, pede uma regra de firewall e é mais fácil de outro programa usar.
+- **Um pipe só, nos dois sentidos.** O Windows põe em fila a leitura e a escrita do mesmo pipe, então uma leitura à espera seguraria toda escrita.
+- **Um formato binário.** É mais rápido, mas são poucas mensagens, e o JSON se lê no log.
 
 ## Consequências
 
 - Nenhuma porta de rede aberta.
-- Mensagens legíveis para depurar.
-- Uma mudança incompatível exige subir `PROTOCOL_VERSION`; o lado desatualizado pede atualização em vez de falhar em silêncio.
+- Uma mudança que a versão anterior não entende sobe `PROTOCOL_VERSION`. No meio de uma atualização, uma janela de outra versão diz isso em vez de mostrar números errados.
+- O motor nunca espera pela interface: as mensagens passam por uma fila com limite, e uma interface que não lê é desconectada.

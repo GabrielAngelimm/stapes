@@ -1,23 +1,23 @@
-# 0002. Escrever o motor em Rust com `windows-rs`
+# 0002. Escrever o motor em Rust
 
-- Status: Aceito
+- Situação: Aceita
 - Data: 2026-11-29
 
 ## Contexto
 
-O motor chama APIs COM do Windows (WASAPI, MMDevice), roda o dia todo e processa áudio em tempo real para medir loudness. Precisa de pouca memória, nenhuma pausa de coletor de lixo e nenhum runtime para instalar.
+O motor chama APIs COM do Windows, roda o dia todo e processa áudio em tempo real para medir um jogo. Precisa de pouca memória, de nenhuma pausa e de nada para o jogador instalar antes.
 
 ## Decisão
 
-Rust estável, com o crate oficial da Microsoft `windows` para as APIs do sistema. Runtime de C++ embutido (`crt-static`), binário com LTO e `panic = "abort"`.
+Rust estável, com o crate `windows`, o oficial da Microsoft, para as APIs do sistema. O runtime de C++ vai embutido (`crt-static`), e a versão final usa LTO.
 
-## Alternativas consideradas
+## Alternativas
 
-- **C# / .NET 9 com NativeAOT**: ótimo acesso ao Windows, mas a memória base fica em 30 a 60 MB e o coletor de lixo introduz pausas na thread de medição.
-- **C++**: mesmo desempenho, mas sem as garantias de memória e de concorrência que o compilador do Rust dá, num processo que lida com callbacks de várias threads do sistema.
+- **C# com NativeAOT.** Acessa bem o Windows, mas começa em 30 a 60 MB, e o coletor de lixo pausa a thread que ouve o jogo.
+- **C++.** Tem o mesmo desempenho, sem as garantias de memória e de concorrência do compilador, num programa que recebe chamadas de várias threads do sistema.
 
 ## Consequências
 
-- Executável único, sem dependências, de cerca de 3 a 6 MB.
-- `unsafe` fica isolado no `stapes-audio-win`; todos os outros crates proíbem `unsafe` (`unsafe_code = "forbid"`).
-- A interface (Tauri) também é Rust por baixo, então os tipos compartilhados (`stapes-ipc`) servem aos dois lados.
+- Um executável pequeno, sem dependências.
+- `unsafe` só existe em `stapes-audio-win` e `stapes-win`, que escondem as chamadas do Windows. Nos outros crates o compilador não deixa.
+- A parte nativa da interface também é Rust, então os tipos das mensagens servem aos dois lados.
