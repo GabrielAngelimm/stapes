@@ -45,8 +45,10 @@ fn the_first_volume_takes_a_moment() -> TestResult {
         engine.lets_the_game_go()?;
     }
     let log = fs::read_to_string(setup.data().join("logs").join("engine.log"))?;
+    // A slow one is also in a warning, with the same number.
     let mut took = log
         .lines()
+        .filter(|line| line.contains("game opened audio"))
         .filter_map(|line| line.split_once("latency_ms=")?.1.split(' ').next())
         .map(str::parse)
         .collect::<Result<Vec<f64>, _>>()?;
