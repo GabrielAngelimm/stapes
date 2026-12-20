@@ -1,53 +1,112 @@
-# Padrões de engenharia
+# Desenvolvimento
 
-## Linguagem
+## O que instalar
 
-- Código, nomes, comentários de código e mensagens de log em inglês.
-- Documentação do projeto (`docs/`, ADRs, README) em português.
-- Textos da interface em português do Brasil primeiro, com inglês para a Steam. Seguem a voz do design system: frases curtas, estados em vez de primeira pessoa, números com vírgula decimal e sinal tipográfico de menos.
+- Windows 10 (versão 2004) ou 11
+- Rust, pelo [rustup](https://rustup.rs). A versão certa vem de `rust-toolchain.toml`
+- Visual Studio 2022 Build Tools, com "Desenvolvimento para desktop com C++"
+- Node 22 ou mais novo
+- Só para gerar o instalador: [Inno Setup 6.7](https://jrsoftware.org/isdl.php)
 
-## Rust
+## Rodar
 
-- Formatação: `cargo fmt`. Sem discussão de estilo em revisão.
-- Lints: `clippy` em modo `pedantic`, com avisos tratados como erro no CI (`-D warnings`). Configuração em `Cargo.toml` (`[workspace.lints]`).
-- `unsafe` proibido em todo o workspace (`unsafe_code = "forbid"`), menos nos dois crates que falam com o Windows: `stapes-audio-win` (COM) e `stapes-win` (Win32). Ali, cada bloco `unsafe` leva um comentário `// SAFETY:` explicando por que ele é correto.
-- Nada de `unwrap()`, `expect()` ou `panic!` fora de testes. Erros têm tipo próprio por crate (`thiserror`), com mensagens que dizem o que houve.
-- Todo item público é documentado (`missing_docs`). A primeira frase diz o que ele é.
-- Tipos para unidades (`Lufs`, `Decibels`) e para valores com faixa (`Reference`, `Adjustment`). Nunca um `f32` solto atravessando uma fronteira de módulo.
-- Dependências novas entram em `[workspace.dependencies]`, com versão, e são aprovadas por `cargo deny` (licenças e vulnerabilidades).
+A interface vai embutida no `stapes-ui.exe`, então ela é gerada primeiro:
 
-## Arquitetura no código
+```powershell
+npm ci
+npm run ui:build
+cargo build --release -p stapes-engine -p stapes-ui
+.\target\release\stapes-engine.exe
+```
 
-- `stapes-core` não depende de nenhum outro crate do projeto nem de sistema operacional.
-- Adaptadores dependem do núcleo, nunca o contrário.
-- Uma regra de produto mora em um lugar só. Na interface, os limites e as regras de volume ficam em `apps/ui/src/lib`, espelhando o núcleo, nunca repetidos em cada tela.
-- O motor nunca espera pela interface: uma janela travada não pode atrasar a proteção de um jogo.
-- Um crate tem uma responsabilidade. Se o nome precisa de "e", são dois crates.
-- Nada de pasta vazia, código morto ou `TODO` sem issue. Uma peça entra no repositório quando a fase dela começa.
+O motor fica ao lado do relógio e abre a interface quando é preciso. "Sair e devolver os volumes", no menu do ícone, fecha os dois.
 
-## Testes
+Para experimentar sem tocar nos seus jogos nem na sua configuração, aponte o motor para outro programa e outra pasta:
 
-| Camada | O que testa | Ferramenta |
-| --- | --- | --- |
-| Unidade | Regras do núcleo, parsers, conversões, migrações do banco, textos e regras da interface | `cargo test` e Vitest |
-| Invariante | O ganho nunca passa de 0 dB nem deixa um jogo mudo, em toda a faixa de ajustes | `cargo test` no `stapes-core`, varrendo todas as combinações |
-| Ponta a ponta, mudo | O motor de verdade contra um programa tocando silêncio: escudo, devolução do volume, motor morto no meio | À mão antes de cada versão; vira ferramenta do repositório na [etapa 4 do roteiro](roadmap.md#próximos-passos) |
-| App real | Janelas nativas, reconexão, janela que fecha sem avisar, consumo | À mão, pela depuração remota da WebView2 |
+```powershell
+cargo run -p stapes-engine -- --no-steam --manage <programa.exe> --data-dir <pasta> --verbose
+```
 
-Testes nunca tocam som sem o OK explícito de quem está no PC.
+| Opção | O que faz |
+| --- | --- |
+| `--manage <programa.exe>` | Trata esse programa como um jogo. Pode repetir |
+| `--no-steam` | Não lê a biblioteca da Steam |
+| `--data-dir <pasta>` | Guarda o banco e o log em outro lugar |
+| `--measure-seconds <n>` | Quanto som de verdade uma medição pede (o normal é 20) |
+| `--run-for <n>` | Sai sozinho depois de tantos segundos |
+| `--no-tray` | Não mostra o ícone |
+| `--list-games` | Escreve no log os jogos da Steam que reconhece, e sai |
+| `--verbose` | Escreve mais no log |
 
-Cada correção de bug começa com um teste que falha.
+## Ver as telas sem o motor
 
-## Git
+```powershell
+npm run ui:dev
+```
 
-- `main` sempre compila e passa no CI.
-- Commits no formato Conventional Commits, um assunto por commit: `feat(core): add blind shield ramp`.
-- Até o beta, com uma pessoa só no projeto, os commits vão direto para a `main`, depois de formatação, lints e testes passarem no PC.
-- A partir do beta, trabalho novo vai em branch (`feat/…`, `fix/…`, `docs/…`, `chore/…`) e entra por PR pequeno, com o porquê e como foi testado.
-- Versões por tag `vX.Y.Z` (SemVer). Na fase 5, a tag passa a disparar o build de release.
+As telas abrem no navegador, em `http://localhost:1420`, com uma biblioteca de exemplo: `#main` é a janela principal, `#notice` é o aviso, e sem nada é o painel. `?cena=` escolhe a situação, como `medindo`, `novo` ou `sem-steam`. A lista está em `apps/ui/src/dev/library.ts`.
 
-## Segurança e privacidade
+## Verificar
 
-- Nenhum segredo no repositório. Chaves de assinatura e de API ficam nos secrets do GitHub.
-- Nenhuma telemetria por padrão. Relatório de erro e envio para a comunidade são opt-in, com texto claro na primeira execução.
-- Nenhum dado pessoal sai do PC: nem nome de usuário, nem caminho de pasta, nem lista de jogos.
+O GitHub roda isto a cada mudança na `main` e a cada pull request:
+
+```powershell
+npm run ui:check
+npm run ui:build
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+```
+
+| O que é testado | Onde |
+| --- | --- |
+| As regras de ganho, em toda a faixa de ajustes: nunca aumenta, nunca deixa um jogo mudo | `crates/stapes-core` |
+| O motor inteiro, com jogos de mentira: abrir, medir, mexer no volume, fechar, sair | `crates/stapes-engine/src/orchestrator/tests.rs` |
+| A leitura dos arquivos da Steam e as migrações do banco | `crates/stapes-steam`, `crates/stapes-store` |
+| A medição, contra sinais de volume conhecido | `crates/stapes-loudness` |
+| As regras e os textos das telas | `apps/ui/src/**/*.test.ts` |
+| O motor no mixer do Windows, com um programa que toca de verdade, e os [limites](desempenho.md) dele | `crates/stapes-engine/tests/sound` |
+| O instalador: instalar, atualizar com o Stapes aberto e desinstalar | `installer/check.ps1`, só no GitHub |
+
+Os testes com o mixer de verdade precisam de uma saída de áudio e do Stapes fechado, e só rodam quando pedidos. No GitHub, rodam com uma placa de som virtual. Ninguém os ouve: o programa toca silêncio, ou um tom de 60 Hz mais de 60 dB abaixo do máximo.
+
+```powershell
+cargo build --release -p stapes-audio-win --example fake_game
+cargo test --release -p stapes-engine --test sound -- --ignored
+```
+
+## Como o código é escrito
+
+- Código, comentários do Rust e logs em inglês. Documentação, textos da interface e comentários das telas em português.
+- `unsafe` só em `stapes-audio-win` e `stapes-win`, e cada bloco diz por que é seguro. Nos outros crates o compilador não deixa.
+- Nada de `unwrap`, `expect` ou `panic` fora dos testes. Cada crate tem os próprios erros, que dizem o que houve.
+- Todo item público é documentado. Um comentário diz por que, e não o que o código já mostra.
+- Uma regra do produto mora num lugar só.
+- Uma dependência nova se justifica no commit e passa pelo `cargo deny` (licenças e vulnerabilidades).
+- Cada correção vem com um teste que falhava antes dela.
+- Commits no formato [Conventional Commits](https://www.conventionalcommits.org/pt-br/), em inglês, um assunto em cada.
+- Nenhum segredo e nenhum dado pessoal no repositório.
+
+## Publicar uma versão
+
+1. Mude a versão em `Cargo.toml` e escreva a parte dela no `CHANGELOG.md`.
+2. Com isso na `main`, rode **Actions > Release > Run workflow**. Ele gera o instalador, testa e o deixa para baixar, sem publicar.
+3. Crie a tag, que faz o mesmo e publica a release com o instalador e as notas:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+No seu computador, `.\installer\build.ps1` gera o mesmo instalador em `target\installer`.
+
+## O que é feito à parte
+
+Estes arquivos já estão no repositório. Só é preciso refazê-los quando a fonte deles muda:
+
+| Arquivo | Como refazer |
+| --- | --- |
+| A cena de "Seu volume" | `python tools/scene/scene.py` (numpy, scipy e ffmpeg) |
+| Os desenhos do instalador | `python installer/art.py` (Pillow) |
+| A fonte dos desenhos do instalador | A Archivo em peso 640 e largura 112, só com o alfabeto latino, pelo `fontTools` |
+| Os ícones | [`design/brand`](../design/brand) |
