@@ -1,0 +1,80 @@
+﻿<#
+.SYNOPSIS
+Instala, atualiza e desinstala o Stapes de verdade, e confere cada passo.
+
+.DESCRIPTION
+Mexe nos programas do usuário atual do Windows, então só roda no GitHub Actions.
+
+.PARAMETER Setup
+O instalador, como sai de installer\build.ps1.
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory)] [string] $Setup)
+
+$ErrorActionPreference = 'Stop'
+if (-not $env:GITHUB_ACTIONS) { throw 'Este teste instala e desinstala o Stapes: ele só roda no GitHub Actions.' }
+
+$app = "$env:LOCALAPPDATA\Programs\Stapes"
+$data = "$env:LOCALAPPDATA\Stapes"
+$shortcut = "$([Environment]::GetFolderPath('Programs'))\Stapes.lnk"
+$silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+
+# Confere uma condição, esperando até $Seconds por ela.
+function Assert([string] $What, [scriptblock] $Condition, [int] $Seconds = 20) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while (-not (& $Condition)) {
+        if ((Get-Date) -ge $until) {
+            Get-Content "$data\logs\engine.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
+            throw "Não passou: $What"
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    Write-Host "Certo: $What"
+}
+
+# Espera só o programa, e não o que ele deixa aberto.
+function Invoke-Setup([string] $Program) {
+    $process = Start-Process $Program $silent -PassThru
+    $null = $process.Handle
+    if (-not $process.WaitForExit(120000)) { throw "$Program não terminou em dois minutos." }
+    if ($process.ExitCode -ne 0) { throw "$Program terminou com o código $($process.ExitCode)." }
+}
+
+function Get-Engine { Get-Process stapes-engine -ErrorAction SilentlyContinue }
+
+function Get-Startup {
+    (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PSObject.Properties['Stapes'].Value
+}
+
+function Get-Uninstaller {
+    Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'Stapes*' }
+}
+
+Write-Host '::group::Instalar'
+Invoke-Setup $Setup
+foreach ($file in 'stapes-engine.exe', 'stapes-ui.exe', 'LICENSE.txt', 'THIRD-PARTY-LICENSES.txt') {
+    Assert "$file foi instalado" { Test-Path "$app\$file" } 0
+}
+Assert 'o atalho está no menu Iniciar' { Test-Path $shortcut } 0
+Assert 'o Windows sabe desinstalar' { (Get-Uninstaller).DisplayVersion -eq (Get-Item "$app\stapes-engine.exe").VersionInfo.ProductVersion } 0
+Assert 'uma instalação silenciosa não abre o Stapes' { -not (Get-Engine) } 0
+Write-Host '::endgroup::'
+
+Write-Host '::group::Atualizar com o Stapes aberto'
+Start-Process "$app\stapes-engine.exe" '--background'
+Assert 'o Stapes abriu e vai abrir com o Windows' { (Get-Startup) -eq "`"$app\stapes-engine.exe`" --background" }
+$before = (Get-Engine).Id
+Invoke-Setup $Setup
+Assert 'o Stapes foi trocado e voltou' { (Get-Engine) -and (Get-Engine).Id -ne $before }
+Write-Host '::endgroup::'
+
+Write-Host '::group::Desinstalar com o Stapes aberto'
+Invoke-Setup "$app\unins000.exe"
+Assert 'o Stapes fechou' { -not (Get-Engine) }
+Assert 'a pasta do programa sumiu' { -not (Test-Path $app) }
+Assert 'o atalho sumiu' { -not (Test-Path $shortcut) }
+Assert 'ele não abre mais com o Windows' { -not (Get-Startup) }
+Assert 'o Windows não lista mais o Stapes' { -not (Get-Uninstaller) }
+Assert 'os volumes medidos e os ajustes ficaram' { Test-Path "$data\stapes.db" }
+Write-Host '::endgroup::'
