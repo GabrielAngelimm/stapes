@@ -271,10 +271,18 @@
       opacity: 0;
     }
   }
+  /* Cabe um título de duas linhas, e o de uma fica embaixo: de um jogo para outro, o cartão e as
+     teclas não saem do lugar. */
   .who {
     display: flex;
     gap: 14px;
-    align-items: center;
+    align-items: end;
+    min-height: 66px;
+  }
+  @media (height < 640px) {
+    .who {
+      min-height: 0;
+    }
   }
   .names {
     display: grid;

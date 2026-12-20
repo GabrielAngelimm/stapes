@@ -81,8 +81,8 @@ export function measuredGames(games: LibraryGame[]): (LibraryGame & { loudnessLu
 
 /** Até onde o ajuste de um jogo vai, em dB. */
 export const ADJUSTMENT = { min: -24, max: 24 } as const;
-/** De quanto em quanto o volume de um jogo anda. */
-const GAME_STEP = 5;
+/** De quanto em quanto o volume de um jogo anda: um passo largo nas teclas, e o fino ao arrastar. */
+export const GAME_STEP = { wide: 5, fine: 1 } as const;
 
 export interface GameStop {
   level: number;
@@ -91,14 +91,14 @@ export interface GameStop {
 }
 
 /**
- * Os números em que o volume de um jogo pode parar, do mais baixo ao mais alto: os múltiplos de 5,
+ * Os números em que o volume de um jogo pode parar, do mais baixo ao mais alto: os múltiplos do passo,
  * o volume que ele teria sem ajuste (sempre ajuste zero) e o original dele, de onde nunca passa.
  */
-export function gameStops(loudnessLufs: number, referenceLufs: number): GameStop[] {
+export function gameStops(loudnessLufs: number, referenceLufs: number, step: number): GameStop[] {
   const natural = loudnessLufs + gainFor(loudnessLufs, 0, referenceLufs);
   const round = (lufs: number) => Math.round(toLevel(lufs));
   const stops = new Map<number, number>();
-  for (let level = GAME_STEP; level < round(loudnessLufs); level += GAME_STEP) {
+  for (let level = step; level < round(loudnessLufs); level += step) {
     stops.set(level, toLufs(level) - natural);
   }
   stops.set(round(loudnessLufs), loudnessLufs - natural);
@@ -107,6 +107,14 @@ export function gameStops(loudnessLufs: number, referenceLufs: number): GameStop
     .map(([level, adjustmentDb]) => ({ level, adjustmentDb }))
     .filter(({ adjustmentDb }) => adjustmentDb >= ADJUSTMENT.min && adjustmentDb <= ADJUSTMENT.max)
     .sort((a, b) => a.level - b.level);
+}
+
+/** A parada antes ou depois de um ajuste, mesmo que ele esteja entre duas. */
+export function neighborStop(stops: GameStop[], adjustmentDb: number, way: "lower" | "higher"): GameStop | undefined {
+  const beyond = (stop: GameStop) => !isSameAdjustment(stop.adjustmentDb, adjustmentDb);
+  return way === "lower"
+    ? stops.findLast((stop) => beyond(stop) && stop.adjustmentDb < adjustmentDb)
+    : stops.find((stop) => beyond(stop) && stop.adjustmentDb > adjustmentDb);
 }
 
 /** A parada mais próxima de um ponto da escala, para quem arrasta. */

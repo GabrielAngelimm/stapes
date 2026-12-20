@@ -1,17 +1,20 @@
 <!--
   O volume de um jogo e o controle dele, numa peça só: o medidor é o trilho, e a capa de fader fica
-  onde o jogo toca. Dá para arrastar, usar as teclas − e + ou o teclado. Ele anda de 5 em 5, para
-  também no volume que o jogo teria sozinho, e nunca passa do original. Durante a medição, o
-  progresso ocupa o lugar do número que ela vai dar: nada em volta se mexe.
+  onde o jogo toca. As teclas − e + andam de 5 em 5, para chegar logo, e arrastar ou usar as setas do
+  teclado anda de 1 em 1, para acertar. Os dois param no volume que o jogo teria sozinho e nunca
+  passam do original. Durante a medição, o progresso ocupa o lugar do número que ela vai dar: nada em
+  volta se mexe.
 -->
 <script lang="ts">
   import {
+    GAME_STEP,
     LEVEL_MAX,
     gainFor,
     gameStops,
     gameVolume,
     isSameAdjustment,
     nearestStop,
+    neighborStop,
     toLevel,
     type GameStop,
   } from "../levels";
@@ -56,14 +59,15 @@
     outputLufs: loudnessLufs === null ? null : loudnessLufs + gain,
   });
 
-  const stops = $derived(ignored || loudnessLufs === null ? [] : gameStops(loudnessLufs, referenceLufs));
-  /** Onde a capa está: a parada do ajuste escolhido. */
-  const at = $derived(stops.findIndex((stop) => isSameAdjustment(stop.adjustmentDb, adjustment)));
+  const stopsOf = (step: number) =>
+    ignored || loudnessLufs === null ? [] : gameStops(loudnessLufs, referenceLufs, step);
+  const wide = $derived(stopsOf(GAME_STEP.wide));
+  const fine = $derived(stopsOf(GAME_STEP.fine));
   const level = $derived(
     loudnessLufs === null ? 0 : toLevel(loudnessLufs + gainFor(loudnessLufs, adjustment, referenceLufs)),
   );
-  const lower = $derived(at >= 0 ? stops[at - 1] : stops.findLast((stop) => stop.level < level));
-  const higher = $derived(at >= 0 ? stops[at + 1] : stops.find((stop) => stop.level > level));
+  const lower = $derived(neighborStop(wide, adjustment, "lower"));
+  const higher = $derived(neighborStop(wide, adjustment, "higher"));
 
   function pick(stop: GameStop | undefined) {
     if (!stop) return;
@@ -77,7 +81,7 @@
 
   function under(event: PointerEvent): GameStop | undefined {
     const rail = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    return nearestStop(stops, ((event.clientX - rail.left) / rail.width) * LEVEL_MAX);
+    return nearestStop(fine, ((event.clientX - rail.left) / rail.width) * LEVEL_MAX);
   }
   function down(event: PointerEvent) {
     dragging = true;
@@ -92,17 +96,29 @@
     dragging = false;
     pick(under(event));
   }
+  /** Como em qualquer controle deslizante: as setas dão o passo fino, e Page Up e Page Down, o largo. */
+  function reached(key: string): GameStop | undefined | null {
+    switch (key) {
+      case "ArrowRight":
+      case "ArrowUp":
+        return neighborStop(fine, adjustment, "higher");
+      case "ArrowLeft":
+      case "ArrowDown":
+        return neighborStop(fine, adjustment, "lower");
+      case "PageUp":
+        return higher;
+      case "PageDown":
+        return lower;
+      case "Home":
+        return fine[0];
+      case "End":
+        return fine.at(-1);
+      default:
+        return null;
+    }
+  }
   function onkeydown(event: KeyboardEvent) {
-    const next =
-      event.key === "ArrowRight" || event.key === "ArrowUp"
-        ? higher
-        : event.key === "ArrowLeft" || event.key === "ArrowDown"
-          ? lower
-          : event.key === "Home"
-            ? stops[0]
-            : event.key === "End"
-              ? stops.at(-1)
-              : null;
+    const next = reached(event.key);
     if (next === null) return;
     event.preventDefault();
     pick(next);
@@ -120,7 +136,7 @@
         <span class="heading muted">Ainda sem medição</span>
       {/if}
     </div>
-    {#if stops.length > 0}
+    {#if fine.length > 0}
       <div class="keys" role="group" aria-label={`Volume de ${title}`}>
         <button class="st-btn st-btn--icon" type="button" aria-label="Mais baixo" disabled={!lower} onclick={() => pick(lower)}>
           <Icon name="minus" />
@@ -133,7 +149,7 @@
   </div>
   <div class="scale" class:dragging>
     <LevelMeter {...live ?? known} {referenceLufs} large labelled />
-    {#if stops.length > 0}
+    {#if fine.length > 0}
       <div
         class="rail"
         role="presentation"

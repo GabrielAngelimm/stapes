@@ -7,6 +7,7 @@ import {
   firstOpening,
   firstOpeningExample,
   gainFor,
+  GAME_STEP,
   gameStops,
   gameVolume,
   isAdjusted,
@@ -15,6 +16,7 @@ import {
   measuredGames,
   meterSegments,
   nearestStop,
+  neighborStop,
   sessionLevels,
   toLevel,
   toLufs,
@@ -82,20 +84,27 @@ describe("gainFor", () => {
 });
 
 describe("gameStops", () => {
-  const levels = (loudness: number, reference: number) => gameStops(loudness, reference).map((stop) => stop.level);
+  const { wide, fine } = GAME_STEP;
+  const levels = (loudness: number, reference: number, step: number = wide) =>
+    gameStops(loudness, reference, step).map((stop) => stop.level);
 
   it("anda de 5 em 5 até o original, e para no volume automático", () => {
     expect(levels(-12, toLufs(47))).toEqual([10, 15, 20, 25, 30, 35, 40, 45, 47, 50, 55, 60, 65, 70, 75, 80, 85, 87]);
   });
   it("leva de volta ao automático com ajuste zero", () => {
-    const automatic = gameStops(-12, toLufs(47)).find((stop) => stop.level === 47);
-    expect(automatic?.adjustmentDb).toBe(0);
+    for (const step of [wide, fine]) {
+      const automatic = gameStops(-12, toLufs(47), step).find((stop) => stop.level === 47);
+      expect(automatic?.adjustmentDb).toBe(0);
+    }
+  });
+  it("passa por todos os números ao arrastar, e nunca do original", () => {
+    expect(levels(-32, -20, fine)).toEqual(Array.from({ length: 18 }, (_, index) => index + 5));
   });
   it("não sobe um jogo que já é mais baixo que o volume do jogador", () => {
     expect(levels(-32, -20)).toEqual([5, 10, 15, 20, 22]);
   });
   it("põe o jogo no número escolhido", () => {
-    for (const { level, adjustmentDb } of gameStops(-12, toLufs(47))) {
+    for (const { level, adjustmentDb } of gameStops(-12, toLufs(47), fine)) {
       const gainDb = gainFor(-12, adjustmentDb, toLufs(47));
       expect(gameVolume({ loudnessLufs: -12, gainDb })?.playing).toBe(level);
     }
@@ -133,6 +142,21 @@ describe("meterSegments", () => {
   it("limita a escala nas pontas", () => {
     expect(meterSegments(-80)).toBe(0);
     expect(meterSegments(10)).toBe(METER_SEGMENTS);
+  });
+});
+
+describe("as teclas do volume de um jogo", () => {
+  const stops = gameStops(-12, toLufs(47), GAME_STEP.wide);
+  const next = (level: number, way: "lower" | "higher") =>
+    neighborStop(stops, toLufs(level) - toLufs(47), way)?.level;
+
+  it("vão para o múltiplo de 5 ao lado, mesmo saindo de um número no meio", () => {
+    expect([next(43, "lower"), next(43, "higher")]).toEqual([40, 45]);
+    expect([next(45, "lower"), next(45, "higher")]).toEqual([40, 47]);
+  });
+  it("param nas pontas", () => {
+    expect(next(10, "lower")).toBeUndefined();
+    expect(neighborStop(stops, stops.at(-1)?.adjustmentDb ?? 0, "higher")).toBeUndefined();
   });
 });
 
