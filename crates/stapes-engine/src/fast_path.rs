@@ -58,11 +58,13 @@ impl FastPath {
                 return;
             }
         };
-        if audio.process_id() == 0 || audio.is_system_sounds() {
+        let program = audio.process_id();
+        // Stapes shows up too, when it hears a game.
+        if program == 0 || program == std::process::id() || audio.is_system_sounds() {
             return;
         }
-        let Some(executable) = process::executable_path(audio.process_id()) else {
-            tracing::debug!(process = audio.process_id(), "cannot tell who opened audio");
+        let Some(executable) = process::executable_path(program) else {
+            tracing::debug!(process = program, "cannot tell who opened audio");
             return;
         };
         self.on_program(Arc::new(audio), &executable, created_at, fresh);
