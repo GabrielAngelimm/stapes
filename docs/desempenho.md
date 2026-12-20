@@ -28,9 +28,9 @@ Na versão 1.0.0, no GitHub, numa máquina limpa com o Windows Server 2025, que 
 | Motor | Medido | Limite |
 | --- | --- | --- |
 | Parado, sem jogo aberto | 0,00% de CPU e 2,4 MB | < 0,1% e < 10 MB |
-| Protegendo um jogo | 0,00% de CPU e 5,7 MB | < 0,2% e < 10 MB |
-| Medindo um jogo | 0,23% de CPU e 5,8 MB | < 1% e < 15 MB |
-| Do aviso do Windows ao volume aplicado | 0,35 ms na mediana de 8 aberturas, 1,52 ms na mais lenta | < 5 ms |
+| Protegendo um jogo | 0,00% de CPU e 5,6 MB | < 0,2% e < 10 MB |
+| Medindo um jogo | 0,38% de CPU e 5,8 MB | < 1% e < 15 MB |
+| Do aviso do Windows ao volume aplicado | 0,25 a 0,42 ms em 8 aberturas | < 5 ms |
 
 A interface foi medida no Stapes instalado, com cliques de verdade no ícone.
 

@@ -100,10 +100,10 @@ Medido no GitHub, numa máquina limpa com o áudio do Windows 11 ([detalhes](doc
 
 | | Medido | Limite |
 | --- | --- | --- |
-| Do aviso do Windows ao volume baixado | 0,35 ms | 5 ms |
+| Do aviso do Windows ao volume baixado | 0,25 a 0,42 ms | 5 ms |
 | Motor sem jogo aberto | 0,00% de CPU e 2,4 MB | 0,1% e 10 MB |
-| Motor protegendo um jogo | 0,00% de CPU e 5,7 MB | 0,2% e 10 MB |
-| Motor medindo um jogo | 0,23% de CPU e 5,8 MB | 1% e 15 MB |
+| Motor protegendo um jogo | 0,00% de CPU e 5,6 MB | 0,2% e 10 MB |
+| Motor medindo um jogo | 0,38% de CPU e 5,8 MB | 1% e 15 MB |
 | Interface com o painel aberto | 99 MB | 120 MB |
 | Interface 10 minutos sem uso | 0, porque ela fecha | 0 |
 
