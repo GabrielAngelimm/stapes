@@ -3,7 +3,7 @@
 //! Each window is created the first time it is needed, since every web view
 //! costs startup time and memory: opening the panel does not pay for the notice.
 
-use std::path::Path;
+use std::path::{Component, Path, Prefix};
 use std::sync::Mutex;
 use std::thread;
 
@@ -27,7 +27,7 @@ pub(crate) const MAIN: &str = "main";
 const EDGE_GAP: f64 = 12.0;
 /// Width of the panel and the notice, as in the design system.
 const WINDOW_WIDTH: f64 = 360.0;
-/// What every web view starts with, to stay light (`docs/architecture/performance-budget.md`):
+/// What every web view starts with, to stay light (`docs/desempenho.md`):
 /// no GPU process, and nothing that updates or syncs on its own. The disabled features are the
 /// ones Tauri turns off when nobody passes arguments.
 const BROWSER_ARGS: &str = "--disable-gpu --disable-background-networking --disable-component-update --disable-sync \
@@ -56,13 +56,18 @@ pub(crate) fn place_window(window: WebviewWindow, height: f64) -> Result<(), Str
 }
 
 fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
-    let monitor = match window.current_monitor()? {
-        Some(monitor) => Some(monitor),
-        None => window.primary_monitor()?,
-    };
-    if let Some(monitor) = monitor {
+    // The notification area is on the main screen, which the player may have changed since the
+    // window was created.
+    if let Some(monitor) = window.primary_monitor()? {
         let area = monitor.work_area();
         let scale = monitor.scale_factor();
+        let is_there = window
+            .current_monitor()?
+            .is_some_and(|current| current.position() == monitor.position());
+        if !is_there {
+            // First of all: the size depends on the scale of the screen the window is on.
+            window.set_position(*monitor.position())?;
+        }
         let room = f64::from(area.size.height) / scale - 2.0 * EDGE_GAP;
         window.set_size(LogicalSize::new(WINDOW_WIDTH, height.min(room)))?;
         let size = window.outer_size()?;
@@ -134,7 +139,7 @@ pub(crate) fn open_later(app: &AppHandle, label: &'static str) {
     let app = app.clone();
     thread::spawn(move || {
         if let Err(error) = open(&app, label) {
-            eprintln!("Stapes interface could not open the {label} window: {error}");
+            eprintln!("interface: could not open the {label} window: {error}");
         }
     });
 }
@@ -188,9 +193,15 @@ fn art_in(message: &ToUi) -> Vec<&GameArt> {
     }
 }
 
+/// Whether a path is an image in a drive of this computer.
 fn is_art(path: &Path) -> bool {
+    let is_in_a_drive = path.is_absolute()
+        && matches!(
+            path.components().next(),
+            Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_))
+        );
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    path.is_absolute()
+    is_in_a_drive
         && ART_EXTENSIONS
             .iter()
             .any(|allowed| extension.eq_ignore_ascii_case(allowed))
@@ -213,9 +224,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_absolute_image_files_are_art() {
+    fn only_images_in_a_drive_of_this_computer_are_art() {
         assert!(is_art(Path::new(r"C:\Steam\appcache\librarycache\730.JPG")));
         assert!(!is_art(Path::new(r"librarycache\730.jpg")));
+        assert!(!is_art(Path::new(r"C:730.jpg")));
+        assert!(!is_art(Path::new(r"\\server\share\730.jpg")));
         assert!(!is_art(Path::new(r"C:\Windows\System32\config\SAM")));
     }
 }

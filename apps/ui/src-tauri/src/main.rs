@@ -90,6 +90,9 @@ fn main() {
             }
         })
         .setup(|app| {
+            if let Err(error) = stapes_win::set_app_id(&app.config().identifier) {
+                eprintln!("interface: a pin to the taskbar will not open Stapes: {error}");
+            }
             windows::open(app.handle(), requested_window(std::env::args()))?;
             link::follow_engine(app.handle().clone());
             exit_when_idle(app.handle().clone());
@@ -97,7 +100,7 @@ fn main() {
         })
         .run(tauri::generate_context!());
     if let Err(error) = result {
-        eprintln!("Stapes interface failed to start: {error}");
+        eprintln!("interface: could not start: {error}");
         std::process::exit(1);
     }
 }
