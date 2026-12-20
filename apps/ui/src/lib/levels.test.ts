@@ -192,11 +192,14 @@ describe("sessionLevels", () => {
 });
 
 describe("a primeira abertura", () => {
-  it("um jogo alto demais abre bem mais baixo", () => {
-    expect(firstOpeningExample(-12)).toEqual({ original: 87, playing: 38, lowered: true });
+  it("um jogo alto demais abre bem mais baixo, e depois vai para o volume do jogador", () => {
+    expect(firstOpeningExample(-12, -20.893)).toEqual({ original: 87, opening: 38, measured: 47 });
   });
   it("a proteção leve ainda passa do volume padrão, e a forte fica bem abaixo", () => {
-    expect(firstOpeningExample(-6).playing).toBe(57);
-    expect(firstOpeningExample(-20).playing).toBe(22);
+    expect(firstOpeningExample(-6, -20).opening).toBe(57);
+    expect(firstOpeningExample(-20, -20).opening).toBe(22);
+  });
+  it("quem ouve ainda mais alto que o exemplo acaba no volume dele", () => {
+    expect(firstOpeningExample(-12, toLufs(90)).measured).toBe(87);
   });
 });

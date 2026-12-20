@@ -10,10 +10,11 @@
 
   interface Props {
     settings: Settings;
+    referenceLufs: number;
     engineVersion: string | null;
     send: (message: ToEngine) => void;
   }
-  let { settings, engineVersion, send }: Props = $props();
+  let { settings, referenceLufs, engineVersion, send }: Props = $props();
 </script>
 
 <main class="st-page st-scroll">
@@ -24,7 +25,11 @@
 
   <div class="groups">
     <section class="st-panel wide" aria-labelledby="g-first">
-      <FirstOpening blindShieldDb={settings.blindShieldDb} onchange={(db) => send({ type: "setBlindShield", db })} />
+      <FirstOpening
+        blindShieldDb={settings.blindShieldDb}
+        {referenceLufs}
+        onchange={(db) => send({ type: "setBlindShield", db })}
+      />
     </section>
 
     <section class="st-panel" aria-labelledby="g-system">

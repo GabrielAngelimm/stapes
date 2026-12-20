@@ -140,10 +140,11 @@ export function isAdjusted(adjustmentDb: number): boolean {
 
 /** Quanto um jogo novo começa mais baixo, até ser medido. */
 export const FIRST_OPENING = [
-  { db: -6, label: "Leve", about: "Tira só o pior do susto" },
-  { db: -12, label: "Médio", about: "Sem susto e fácil de ouvir" },
-  { db: -20, label: "Forte", about: "Bem baixinho, para a noite" },
+  { db: -6, strength: "light", label: "Leve", about: "Tira só o pior do susto" },
+  { db: -12, strength: "medium", label: "Médio", about: "Sem susto e fácil de ouvir" },
+  { db: -20, strength: "strong", label: "Forte", about: "Baixinho, para a noite" },
 ] as const;
+export type Strength = (typeof FIRST_OPENING)[number]["strength"];
 
 /** A opção mais próxima do que está guardado. */
 export function firstOpening(blindShieldDb: number): (typeof FIRST_OPENING)[number] {
@@ -154,9 +155,17 @@ export function firstOpening(blindShieldDb: number): (typeof FIRST_OPENING)[numb
 /** O jogo do exemplo: alto demais, 87 na escala do jogador. */
 const LOUD_GAME_LUFS = -12;
 
-/** Um jogo alto demais na primeira vez que abre com esta proteção: `87 → 38`. */
-export function firstOpeningExample(blindShieldDb: number): GameVolume {
-  return volumeAt(LOUD_GAME_LUFS, blindShieldDb);
+/**
+ * Um jogo alto demais na primeira vez que abre: o número dele, aquele em que esta proteção o abre, e
+ * aquele em que ele fica depois de medido. `87`, `38` e `47`.
+ */
+export function firstOpeningExample(
+  blindShieldDb: number,
+  referenceLufs: number,
+): { original: number; opening: number; measured: number } {
+  const { original, playing: opening } = volumeAt(LOUD_GAME_LUFS, blindShieldDb);
+  const { playing: measured } = volumeAt(LOUD_GAME_LUFS, gainFor(LOUD_GAME_LUFS, 0, referenceLufs));
+  return { original, opening, measured };
 }
 
 // ----- O medidor ------------------------------------------------------------------------------

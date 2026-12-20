@@ -5,12 +5,14 @@
 -->
 <script lang="ts" module>
   export type Action = "turnOff" | "turnOn" | "remeasure" | "notAGame" | "isAGame";
+
+  /** O escudo da proteção, numa grade de 24. */
+  export const SHIELD = "M12 2.5 4.5 5.4v5.7c0 4.7 3 8.3 7.5 10.4 4.5-2.1 7.5-5.7 7.5-10.4V5.4z";
 </script>
 
 <script lang="ts">
   let { action }: { action: Action } = $props();
 
-  const SHIELD = "M12 2.5 4.5 5.4v5.7c0 4.7 3 8.3 7.5 10.4 4.5-2.1 7.5-5.7 7.5-10.4V5.4z";
   const GAMEPAD = "M7.5 7h9c2.7 0 4 2.4 4.6 6.6.5 3.6-2.6 4.7-4.4 2.3L15.2 14H8.8l-1.5 1.9c-1.8 2.4-4.9 1.3-4.4-2.3C3.5 9.4 4.8 7 7.5 7z";
   const id = $props.id();
 </script>
