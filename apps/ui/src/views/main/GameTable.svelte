@@ -159,7 +159,7 @@
     color: var(--ink);
   }
   .tr :global(.st-cover) {
-    transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 0.16s var(--ease-settle);
   }
   /* Apertada, a capa se recolhe antes de saltar. */
   .tr:active :global(.st-cover) {

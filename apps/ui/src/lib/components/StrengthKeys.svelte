@@ -57,8 +57,8 @@
     box-shadow: inset 0 0 0 2px var(--muff-ink);
     pointer-events: none;
     transition:
-      top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-      left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+      top 0.3s var(--ease-settle),
+      left 0.3s var(--ease-settle);
   }
   .key {
     display: grid;

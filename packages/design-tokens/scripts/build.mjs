@@ -1,4 +1,4 @@
-// Gera dist/tokens.css a partir de src/tokens.json, a única fonte de cores, tipos, espaços e raios.
+// Gera dist/tokens.css a partir de src/tokens.json, a única fonte de cores, tipos, espaços, raios e curvas.
 // Sem dependências: roda com o Node puro.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -19,7 +19,7 @@ const colorAndShadowLines = (theme) =>
     return `  --${name}: ${value[theme]};`;
   });
 
-const scaleLines = ["spacing", "radius"].flatMap((family) =>
+const scaleLines = ["spacing", "radius", "ease"].flatMap((family) =>
   tokens[family].tokens.map((token) => `  --${token.name}: ${token.value};`),
 );
 

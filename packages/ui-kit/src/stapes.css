@@ -38,7 +38,7 @@ button:disabled { cursor: default; }
   --face: var(--control); --lip: var(--control-lip); --front: 3px;
   border: 0; border-radius: var(--radius-sm); background: var(--face); color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 calc(-1 * var(--front)) 0 var(--lip), inset 0 1px 0 rgba(255,255,255,.05);
-  transition: background-color .14s, color .14s, box-shadow .12s cubic-bezier(.2, .8, .2, 1);
+  transition: background-color .14s, color .14s, box-shadow .12s var(--ease-settle);
 }
 .st-btn:not(:disabled, [aria-disabled="true"]):hover, .st-pad:not(:disabled):hover, .st-key:hover { --face: var(--control-hover); }
 .st-btn:not(:disabled, [aria-disabled="true"]):active, .st-pad:not(:disabled):active, .st-key:active {
@@ -104,7 +104,7 @@ button:disabled { cursor: default; }
   top: anchor(top); left: anchor(left); width: anchor-size(width); height: anchor-size(height);
   border-radius: 3px; background: var(--control-on);
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 -2px 0 var(--control-lip);
-  transition: left .3s cubic-bezier(.2, .8, .2, 1), width .3s cubic-bezier(.2, .8, .2, 1);
+  transition: left .3s var(--ease-settle), width .3s var(--ease-settle);
 }
 .st-seg button {
   position: relative; height: 28px; padding: 0 10px 1px; border: 0; border-radius: 3px; background: transparent;
@@ -158,7 +158,7 @@ button:disabled { cursor: default; }
 }
 .st-cap::after {
   content: ""; position: absolute; inset: 5px auto 8px 50%; width: 2px; margin-left: -1px; background: var(--muff);
-  transition: transform .16s cubic-bezier(.2, .8, .2, 1);
+  transition: transform .16s var(--ease-settle);
 }
 .st-cap:hover::after, :active > .st-cap::after { transform: scaleY(1.3); }
 :active > .st-cap { cursor: grabbing; }
@@ -171,7 +171,7 @@ button:disabled { cursor: default; }
   box-shadow: inset 0 0 0 1px var(--line-strong);
   transition: background-color .2s, box-shadow .2s;
 }
-.st-toggle::before, .st-toggle::after { content: ""; position: absolute; transition: transform .28s cubic-bezier(.2, .8, .2, 1), background-color .2s; }
+.st-toggle::before, .st-toggle::after { content: ""; position: absolute; transition: transform .28s var(--ease-settle), background-color .2s; }
 .st-toggle::before { inset: 3px auto 3px 3px; width: 16px; border-radius: 2px; background: var(--ink-muted); }
 .st-toggle::after { inset: 8px auto 8px 10px; width: 2px; background: var(--control-track); }
 .st-toggle:hover { box-shadow: inset 0 0 0 1px var(--ink-muted); }
@@ -327,8 +327,8 @@ button:disabled { cursor: default; }
 @keyframes st-slide { from { opacity: 0; transform: translateX(12px); } }
 @keyframes st-appear { from { opacity: 0; } }
 @keyframes st-leave { to { opacity: 0; transform: translateX(12px); } }
-.st-rise { animation: st-rise .22s cubic-bezier(.2, .8, .2, 1); }
-.st-slide { animation: st-slide .22s cubic-bezier(.2, .8, .2, 1); }
+.st-rise { animation: st-rise .22s var(--ease-settle); }
+.st-slide { animation: st-slide .22s var(--ease-settle); }
 .st-fade { animation: st-appear .16s ease-out; }
 
 /* Uma imagem só aparece inteira: carregada, ela surge, em vez de se desenhar aos pedaços. */
@@ -339,13 +339,13 @@ button:disabled { cursor: default; }
 :root { interpolate-size: allow-keywords; }
 details::details-content {
   block-size: 0; overflow-y: clip;
-  transition: block-size .24s cubic-bezier(.2, .8, .2, 1), content-visibility .24s allow-discrete;
+  transition: block-size .24s var(--ease-settle), content-visibility .24s allow-discrete;
 }
 details[open]::details-content { block-size: auto; }
 
 /* Transições de vista (motion.ts). Só a página, a gaveta do detalhe e a capa viajam: a barra de
    título e o menu ficam vivos, e um clique no meio do caminho já vale. */
-:root { --travel: cubic-bezier(.34, .08, .1, 1); --glide: .46s; --flight: .52s; }
+:root { --glide: .46s; --flight: .52s; }
 :root:active-view-transition-type(close) { --glide: .38s; --flight: .42s; }
 @keyframes st-from-below { from { opacity: 0; transform: translateY(32px); } }
 @keyframes st-from-above { from { opacity: 0; transform: translateY(-32px); } }
@@ -371,18 +371,18 @@ details[open]::details-content { block-size: auto; }
 
 /* A página e a gaveta nunca esticam: cada uma já tem o tamanho certo. Só o nome da animação sai: a
    duração e o preenchimento passam daqui para as imagens, e sem eles a página antiga voltaria. */
-::view-transition-group(*) { animation-duration: .46s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-group(*) { animation-duration: .46s; animation-timing-function: var(--ease-settle); }
 ::view-transition-group(page), ::view-transition-group(detail) { animation-name: none; }
 ::view-transition-old(page), ::view-transition-old(detail) { inline-size: auto; }
 
 /* No menu, as seções ficam uma embaixo da outra: descer traz a de baixo, subir traz a de cima. */
 :root:active-view-transition-type(down) {
   &::view-transition-old(page) { animation: st-to-above .11s ease-in both; }
-  &::view-transition-new(page) { animation: st-from-below .34s cubic-bezier(.2, .8, .2, 1) .07s both; }
+  &::view-transition-new(page) { animation: st-from-below .34s var(--ease-settle) .07s both; }
 }
 :root:active-view-transition-type(up) {
   &::view-transition-old(page) { animation: st-to-below .11s ease-in both; }
-  &::view-transition-new(page) { animation: st-from-above .34s cubic-bezier(.2, .8, .2, 1) .07s both; }
+  &::view-transition-new(page) { animation: st-from-above .34s var(--ease-settle) .07s both; }
 }
 
 /* Abrir ou fechar a gaveta: a página nova já está embaixo, com cada coluna saindo de onde estava
@@ -391,14 +391,14 @@ details[open]::details-content { block-size: auto; }
   &::view-transition-old(page), &::view-transition-old(now) { z-index: 1; animation: st-vanish .1s ease-out both; mix-blend-mode: normal; }
   &::view-transition-new(page), &::view-transition-new(now) { animation: none; mix-blend-mode: normal; }
 }
-::view-transition-group(now) { animation-duration: var(--glide); animation-timing-function: var(--travel); }
+::view-transition-group(now) { animation-duration: var(--glide); animation-timing-function: var(--ease-travel); }
 ::view-transition-image-pair(now) { overflow: clip; border-radius: var(--radius-md); background: var(--surface-raised); }
 ::view-transition-old(now), ::view-transition-new(now) { inline-size: 100%; block-size: 100%; object-fit: none; object-position: 0 0; }
 
 /* O detalhe é uma gaveta: entra inteira pela direita e volta por onde veio. */
 ::view-transition-group(detail) { z-index: 1; }
-::view-transition-new(detail) { animation: st-drawer-in var(--glide) var(--travel) both; }
-::view-transition-old(detail) { animation: st-drawer-out var(--glide) var(--travel) both; }
+::view-transition-new(detail) { animation: st-drawer-in var(--glide) var(--ease-travel) both; }
+::view-transition-old(detail) { animation: st-drawer-out var(--glide) var(--ease-travel) both; }
 
 /* Outro jogo com a gaveta já aberta: o antigo se dissolve por cima do novo, da arte para baixo. O que
    é igual nos dois nem se mexe. */
@@ -417,7 +417,7 @@ details[open]::details-content { block-size: auto; }
 @keyframes st-lift { 35%, 60% { box-shadow: 0 14px 36px rgba(0,0,0,.5); } }
 @keyframes st-land { 0%, 60% { border-radius: var(--radius-md); } }
 @keyframes st-take-off { 40%, to { border-radius: var(--radius-md); } }
-::view-transition-group(art) { z-index: 2; animation-duration: var(--flight); animation-timing-function: var(--travel); }
+::view-transition-group(art) { z-index: 2; animation-duration: var(--flight); animation-timing-function: var(--ease-travel); }
 ::view-transition-image-pair(art) {
   overflow: clip;
   animation: st-arc var(--flight) ease-in-out, st-lift var(--flight) ease-in-out, st-land var(--flight) ease-in both;
@@ -442,7 +442,7 @@ details[open]::details-content { block-size: auto; }
 ::view-transition-group(words) { animation-name: none; }
 ::view-transition-old(words), ::view-transition-new(words) { inline-size: auto; block-size: auto; }
 ::view-transition-old(words) { animation: st-to-left .14s ease-in both; }
-::view-transition-new(words) { animation: st-from-right .42s cubic-bezier(.2, .8, .2, 1) .1s both; }
+::view-transition-new(words) { animation: st-from-right .42s var(--ease-settle) .1s both; }
 :root:active-view-transition-type(back) {
   &::view-transition-old(words) { animation-name: st-to-right; }
   &::view-transition-new(words) { animation-name: st-from-left; }

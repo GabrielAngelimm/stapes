@@ -2,7 +2,7 @@
   "name": "@stapes/design-tokens",
   "version": "0.0.0",
   "private": true,
-  "description": "As cores, os tipos, os espaços e os raios do Stapes, de um JSON para CSS.",
+  "description": "As cores, os tipos, os espaços, os raios e as curvas do Stapes, de um JSON para CSS.",
   "type": "module",
   "exports": {
     "./tokens.css": "./dist/tokens.css"

@@ -64,7 +64,7 @@
   .any {
     position: absolute;
     inset: 0;
-    animation: launch 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s backwards;
+    animation: launch 0.6s var(--ease-settle) 0.2s backwards;
   }
   img {
     width: 100%;
@@ -100,7 +100,7 @@
     position: absolute;
     right: 12px;
     bottom: 60px;
-    animation: rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.24s backwards;
+    animation: rise 0.42s var(--ease-settle) 0.24s backwards;
   }
   @keyframes rise {
     from {

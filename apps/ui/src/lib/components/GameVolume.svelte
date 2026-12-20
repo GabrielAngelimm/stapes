@@ -233,7 +233,7 @@
     height: 28px;
   }
   .rail .st-cap {
-    transition: left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: left 0.24s var(--ease-settle);
   }
   .dragging .st-cap {
     transition-duration: 0.06s;
@@ -253,7 +253,7 @@
   .limit {
     position: relative;
     isolation: isolate;
-    animation: arrive 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: arrive 0.26s var(--ease-settle);
   }
   .limit::before {
     content: "";

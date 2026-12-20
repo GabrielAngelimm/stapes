@@ -145,8 +145,8 @@
     margin-left: calc(var(--level) * 100% - 1px);
     background: var(--muff-ink);
     transform-origin: top;
-    animation: drop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s backwards;
-    transition: margin-left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: drop 0.7s var(--ease-settle) 0.08s backwards;
+    transition: margin-left 0.24s var(--ease-settle);
   }
   @keyframes drop {
     from {
@@ -156,8 +156,8 @@
   /* Cada jogo cresce até o volume dele logo depois que a linha passa. */
   .game :global(.st-bar i) {
     transform-origin: left;
-    animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) calc(0.16s + var(--i) * 0.05s) backwards;
-    transition: width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: grow 0.6s var(--ease-settle) calc(0.16s + var(--i) * 0.05s) backwards;
+    transition: width 0.24s var(--ease-settle);
   }
   @keyframes grow {
     from {

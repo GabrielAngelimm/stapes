@@ -190,7 +190,7 @@
     border-radius: var(--radius-sm);
     background: var(--surface-raised);
     transform: translateY(calc(var(--at) * var(--step)));
-    transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 0.34s var(--ease-settle);
   }
   .item {
     position: relative;

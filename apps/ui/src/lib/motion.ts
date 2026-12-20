@@ -2,8 +2,8 @@
 // como no menu: descer nele traz a página de baixo. O detalhe de um jogo é uma gaveta à direita, e
 // a capa do jogo voa da lista até ela. Com a gaveta já aberta, só o conteúdo dela se dissolve no do
 // outro jogo. Cada tipo de mudança tem o próprio CSS no kit
-// (`:active-view-transition-type`). Com o movimento reduzido no Windows, ou sem suporte, a
-// mudança acontece de uma vez.
+// (`:active-view-transition-type`). Com o movimento reduzido no Windows, a mudança acontece de
+// uma vez.
 
 import { flushSync } from "svelte";
 import { cubicOut } from "svelte/easing";
@@ -25,8 +25,6 @@ export interface ArrivingArt {
   to: () => HTMLElement | null;
 }
 
-/** O ritmo da gaveta, igual a `--glide` e `--travel` no kit: a página sai do caminho junto com ela. */
-const GLIDE = { open: 460, close: 380, easing: "cubic-bezier(.34, .08, .1, 1)" } as const;
 /** Quanto o voo da capa se curva, em relação à altura que ela sobe ou desce, e até onde. */
 const ARC = { share: 0.16, most: 64 } as const;
 /** Uma arte que demora mais que isso para abrir não segura o movimento. */
@@ -71,8 +69,7 @@ export async function moveTo(changes: Change[], update: () => void, art?: Arrivi
     types: changes,
   });
   latest = transition;
-  const duration = changes.includes("close") ? GLIDE.close : GLIDE.open;
-  void transition.ready.then(() => glide(before, duration), () => {});
+  void transition.ready.then(() => glide(before), () => {});
   void transition.finished.finally(() => {
     if (latest === transition) fly(null);
   });
@@ -89,13 +86,15 @@ function gliders(): Map<HTMLElement, number> {
   return places;
 }
 
-/** Cada uma parte de onde estava e desliza até o lugar novo, sem sumir no caminho. */
-function glide(before: Map<HTMLElement, number>, duration: number): void {
+/** Cada uma parte de onde estava e desliza até o lugar novo, sem sumir no caminho e no ritmo da gaveta. */
+function glide(before: Map<HTMLElement, number>): void {
+  const pace = getComputedStyle(document.documentElement);
+  const duration = parseFloat(pace.getPropertyValue("--glide")) * 1000;
+  const easing = pace.getPropertyValue("--ease-travel");
   for (const [element, left] of before) {
     const now = element.getBoundingClientRect();
     const moved = left - now.left;
     if (now.width === 0 || Math.abs(moved) < 1) continue;
-    const { easing } = GLIDE;
     element.animate([{ transform: `translateX(${moved}px)` }, { transform: "none" }], { duration, easing });
   }
 }

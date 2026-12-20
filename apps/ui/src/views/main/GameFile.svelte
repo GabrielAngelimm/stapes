@@ -126,7 +126,7 @@
     --wait: 0.12s;
   }
   .scroll.settling > * {
-    animation: settle 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) var(--wait) backwards;
+    animation: settle 0.4s var(--ease-settle) var(--wait) backwards;
   }
   .scroll.settling > :nth-child(2) {
     animation-delay: calc(var(--wait) + 0.05s);
@@ -136,7 +136,7 @@
   }
   /* Encostado na borda de baixo, este só aparece. */
   .foot.settling {
-    animation: st-appear 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--wait) + 0.1s) backwards;
+    animation: st-appear 0.4s var(--ease-settle) calc(var(--wait) + 0.1s) backwards;
   }
   @keyframes settle {
     from {
@@ -214,7 +214,7 @@
   }
   .foot :global(.st-ico) {
     transform: rotate(-90deg);
-    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 0.28s var(--ease-settle);
   }
   summary:hover :global(.st-ico) {
     transform: translateY(-2px) rotate(-90deg);
@@ -230,7 +230,7 @@
     stroke: var(--muff-ink);
   }
   details[open] dl > div {
-    animation: settle 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: settle 0.3s var(--ease-settle) backwards;
   }
   details[open] dl > div:nth-child(2) {
     animation-delay: 0.03s;
