@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { waveOf } from "./wave";
+import { HALF, drawWave, waveOf } from "./wave";
 
 describe("waveOf", () => {
   it("draws nothing before the card knows its width", () => {
@@ -19,5 +19,22 @@ describe("waveOf", () => {
       expect(bar).toBeGreaterThan(0);
       expect(bar).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe("drawWave", () => {
+  it("draws only what is heard when nothing is taken away", () => {
+    expect(drawWave([1], () => 1)).toEqual({ heard: `M2.5 -${HALF}.0V${HALF}.0`, cut: "" });
+  });
+
+  it("puts what is taken away at both ends of the bar", () => {
+    const { heard, cut } = drawWave([1], () => 0.5);
+    expect(heard).toBe(`M2.5 -${HALF / 2}.0V${HALF / 2}.0`);
+    expect(cut.match(/M/g)).toHaveLength(2);
+    expect(cut).toContain(`-${HALF}.0`);
+  });
+
+  it("leaves a bar whole when the ends would not fit", () => {
+    expect(drawWave([0.02], () => 0.5).cut).toBe("");
   });
 });

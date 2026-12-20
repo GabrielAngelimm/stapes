@@ -1,16 +1,16 @@
 <!--
-  "Proteção na primeira vez": o som de um jogo alto abrindo, com o que o Stapes tira dele. A onda
-  inteira é o jogo, as pontas amarelas são o que some, e o miolo osso é o que o jogador ouve.
-  Embaixo, as três opções são botões lado a lado, e o anel amarelo corre até a escolhida. Escolher
-  uma faz a onda encolher do começo ao fim, como o som passando pela proteção.
+  "Proteção na primeira vez": o som de um jogo alto abrindo, com o que o Stapes tira dele. As pontas
+  amarelas são o que some, o miolo osso é o que o jogador ouve, e cada um tem o nome e o número na
+  altura dele, ao lado da onda. Escolher uma opção faz a platina do Stapes passar pelo som: antes
+  dela o jogo está como era, depois dela ele já está protegido.
 -->
 <script lang="ts">
-  import { cubicOut } from "svelte/easing";
+  import { untrack } from "svelte";
+  import { cubicOut, linear } from "svelte/easing";
   import { Tween, prefersReducedMotion } from "svelte/motion";
 
   import { FIRST_OPENING, firstOpening, firstOpeningExample } from "../levels";
-  import { waveOf } from "../wave";
-  import VolumeReadout from "./VolumeReadout.svelte";
+  import { HALF, PITCH, STROKE, drawWave, waveOf } from "../wave";
 
   interface Props {
     blindShieldDb: number;
@@ -18,43 +18,101 @@
   }
   let { blindShieldDb, onchange }: Props = $props();
 
+  /** Sobra em cima e embaixo para os nomes ao lado das barras mais altas. */
+  const MARGIN = 10;
+  const HEIGHT = 2 * (HALF + MARGIN);
+  /** Que parte da onda muda ao mesmo tempo, enquanto a platina passa. */
+  const SPREAD = 0.28;
+  const RISE_MS = 620;
+  const SWEEP_MS = 820;
+  /** Dois nomes mais perto que isso ficariam um em cima do outro. */
+  const ROOM = 14;
+
   const chosen = $derived(firstOpening(blindShieldDb));
   const example = $derived(firstOpeningExample(chosen.db));
 
-  /** O número acompanha a onda: ao abrir, desce do volume do jogo até onde ele abre. */
-  const playing = new Tween(firstOpeningExample(0).original, { easing: cubicOut });
-  $effect(() => {
-    void playing.set(example.playing, { duration: prefersReducedMotion.current ? 0 : 700 });
-  });
-
-  /** Largura de uma barra mais o vão. Uma janela mais larga mostra mais som, e não barras mais gordas. */
-  const PITCH = 8;
+  /** Uma janela mais larga mostra mais som, e não barras mais gordas. */
   let width = $state(0);
   const wave = $derived(waveOf(Math.floor(width / PITCH)));
+  const loudest = $derived(wave.lastIndexOf(1));
+
+  // Duas passadas da esquerda para a direita, de 0 a 1: o som chegando, uma vez, e a platina.
+  const rise = new Tween(0, { easing: linear });
+  const sweep = new Tween(0, { easing: linear });
+  /** Quanto de uma passada já aconteceu nesta barra. */
+  const passed = (progress: number, bar: number) =>
+    cubicOut(Math.min(1, Math.max(0, (progress * (1 + SPREAD) - bar / wave.length) / SPREAD)));
+
+  /** A parte do som que sobrava em cada barra antes da escolha, e a que sobra depois. */
+  let before = $state.raw<number[]>([]);
+  let after = $state.raw(1);
+  const keep = (bar: number) => {
+    const from = before[bar] ?? 1;
+    return from + (after - from) * passed(sweep.current, bar);
+  };
+
+  $effect(() => {
+    void rise.set(1, { duration: prefersReducedMotion.current ? 0 : RISE_MS });
+  });
+  $effect(() => {
+    const next = example.playing / example.original;
+    untrack(() => {
+      const still = prefersReducedMotion.current;
+      const arriving = rise.current < 1;
+      before = wave.map((_, bar) => keep(bar));
+      void sweep.set(0, { duration: 0 });
+      after = next;
+      void sweep.set(1, { duration: still ? 0 : SWEEP_MS, delay: arriving && !still ? RISE_MS * 0.45 : 0 });
+    });
+  });
+
+  const paths = $derived(drawWave(wave.map((height, bar) => height * passed(rise.current, bar)), keep));
+  /** A platina do símbolo do Stapes, no ponto da onda em que ela está passando. */
+  const plate = $derived(sweep.current * (1 + SPREAD) * width);
+  const kept = $derived(loudest < 0 ? after : keep(loudest));
+  const peak = $derived((loudest + 1) * PITCH + 4);
+  /** Cada nome surge com o que ele nomeia: o do jogo quando a barra mais alta chega, e o do Stapes
+      quando já há espaço entre os dois. */
+  const named = $derived(loudest < 0 ? 0 : passed(rise.current, loudest));
+  const apart = $derived(Math.min(1, Math.max(0, (HALF * (1 - kept) - ROOM) / 6)));
 </script>
 
 <div class="first">
-  <div class="top">
-    <div class="intro">
-      <h2 class="heading" id="g-first">Proteção na primeira vez</h2>
-      <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele.</p>
-    </div>
-    <div class="example">
-      <VolumeReadout volume={{ ...example, playing: Math.round(playing.current) }} large />
-      <span class="caption muted">Exemplo de um jogo alto</span>
-    </div>
+  <div class="intro">
+    <h2 class="heading" id="g-first">Proteção na primeira vez</h2>
+    <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele.</p>
   </div>
 
-  <div class="wave" style:--keep={example.playing / example.original} bind:clientWidth={width} aria-hidden="true">
-    {#each wave as height, index (index)}
-      <i style:--i={index} style:height="{height * 100}%"></i>
-    {/each}
+  <div class="chart">
+    <div class="wave" bind:clientWidth={width} style:height="{HEIGHT}px">
+      <svg {width} height={HEIGHT} viewBox="0 {-HEIGHT / 2} {width} {HEIGHT}" stroke-width={STROKE} aria-hidden="true">
+        <path class="level cut" style:--shown={named} d="M{peak} {-HALF}H{width}" />
+        <path class="level heard" style:--shown={apart} d="M{peak} {-HALF * kept}H{width}" />
+        <path class="cut" d={paths.cut} />
+        <path class="heard" d={paths.heard} />
+        <rect
+          class="plate"
+          class:passing={plate > 0 && plate < width}
+          x={plate}
+          y={-HEIGHT / 2}
+          width="4"
+          height={HEIGHT}
+          rx="2"
+        />
+      </svg>
+    </div>
+    <p class="names">
+      <span class="name-of cut" style:--shown={named} style:top="{MARGIN}px"><b>{example.original}</b> sem o Stapes</span>
+      <span class="name-of heard" style:--shown={apart} style:top="{MARGIN + HALF * (1 - kept)}px">
+        <b>{Math.round(example.original * kept)}</b> com o Stapes
+      </span>
+    </p>
   </div>
 
   <div class="options" role="radiogroup" aria-labelledby="g-first" style:--at={FIRST_OPENING.findIndex(({ db }) => db === chosen.db)}>
     <span class="ring" aria-hidden="true"></span>
     {#each FIRST_OPENING as option (option.db)}
-      <label class="option">
+      <label class="option st-key">
         <input
           class="st-radio"
           type="radio"
@@ -72,60 +130,68 @@
 <style>
   .first {
     display: grid;
-    gap: var(--space-4);
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-6);
+    gap: var(--space-3);
   }
   .intro {
     display: grid;
-    align-content: start;
-    gap: 2px;
-  }
-  .example {
-    flex: none;
-    display: grid;
-    justify-items: end;
     gap: 2px;
   }
 
+  .chart {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 98px;
+    gap: var(--space-2);
+  }
   .wave {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 96px;
+    min-width: 0;
     overflow: hidden;
   }
-  /* Cada barra é o som do jogo num instante. O miolo é o que sobra dele: a mesma onda, menor. */
-  .wave i {
+  svg {
+    display: block;
+    fill: none;
+    stroke-linecap: round;
+  }
+  svg .cut {
+    stroke: var(--muff);
+  }
+  svg .heard {
+    stroke: var(--ink);
+  }
+  /* Da barra mais alta até o nome dela. */
+  svg .level {
+    stroke-width: 1;
+    stroke-linecap: butt;
+    stroke-dasharray: 2 3;
+    opacity: calc(0.6 * var(--shown));
+  }
+  .plate {
+    fill: var(--muff-ink);
+    opacity: 0;
+    transition: opacity 0.16s;
+  }
+  .plate.passing {
+    opacity: 1;
+  }
+  .names {
     position: relative;
-    flex: none;
-    width: 4px;
-    border-radius: 2px;
-    background: var(--muff);
-    animation: arrive 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 3ms) backwards;
   }
-  .wave i::after {
-    content: "";
+  .name-of {
     position: absolute;
-    inset: 0;
-    border-radius: 2px;
-    background: var(--ink);
-    transform: scaleY(var(--keep));
-    transition: transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 4ms);
-    animation: protect 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(0.2s + var(--i) * 4ms) backwards;
+    left: 0;
+    opacity: var(--shown);
+    transform: translateY(-50%);
+    font: 400 12px/18px var(--font-sans);
+    white-space: nowrap;
   }
-  @keyframes arrive {
-    from {
-      transform: scaleY(0);
-    }
+  .name-of b {
+    display: inline-block;
+    min-width: 2ch;
+    margin-right: 2px;
+    font: 500 15px/18px var(--font-mono);
+    font-variant-numeric: tabular-nums;
   }
-  @keyframes protect {
-    from {
-      transform: scaleY(1);
-    }
+  .name-of.cut {
+    color: var(--muff-ink);
   }
 
   .options {
@@ -136,43 +202,27 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--gap);
     padding: var(--gap);
-    border-radius: var(--radius-md);
+    border-radius: calc(var(--radius-sm) + var(--gap));
     background: var(--control-track);
   }
-  /* Três camadas: o fundo de cada botão, o anel, e os textos. Assim o anel corre por cima dos
-     botões sem esconder o que está escrito. */
+  /* O anel corre por cima das teclas, sem esconder o que está escrito nelas. */
   .ring {
     z-index: 1;
     position: absolute;
     inset: var(--gap) auto var(--gap) var(--gap);
     width: calc((100% - 4 * var(--gap)) / 3);
     border-radius: var(--radius-sm);
-    background: var(--control-on);
     box-shadow: inset 0 0 0 2px var(--muff-ink);
+    pointer-events: none;
     transform: translateX(calc(var(--at) * (100% + var(--gap))));
     transition: transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .option {
-    position: relative;
     display: grid;
-    padding: 10px 14px;
-    border-radius: var(--radius-sm);
+    padding: 10px 14px 13px;
   }
-  .option::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--control);
-    box-shadow: inset 0 0 0 1px var(--control-edge);
-    transition: background-color 0.14s;
-  }
-  .option:hover::before {
-    background: var(--control-hover);
-  }
-  .option span {
-    position: relative;
-    z-index: 2;
+  .option:has(input:checked) {
+    --face: var(--control-on);
   }
   .option:has(input:focus-visible) {
     outline: 2px solid var(--focus);
