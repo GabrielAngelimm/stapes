@@ -36,8 +36,8 @@ PrivilegesRequired=lowest
 DefaultDirName={autopf}\Stapes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; O Windows só deixa ouvir um programa separado dos outros a partir do 10, versão 2004.
-MinVersion=10.0.19041
+; O Windows só ouve um programa separado dos outros de um jeito confiável a partir do 11 (ADR 0016).
+MinVersion=10.0.22000
 
 ; Uma tela, um botão. Quem quiser outra pasta usa /DIR= na linha de comando.
 DisableWelcomePage=no
@@ -73,7 +73,7 @@ Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 SetupWindowTitle=Instalar o %1
 WelcomeLabel1=Instalar o Stapes
 WelcomeLabel2=Ele baixa os jogos altos demais antes do primeiro som, só com o mixer de volume do Windows.%n%nFica ao lado do relógio e abre com o Windows. Dá para mudar isso nos Ajustes.
-WinVersionTooLowError=O Stapes precisa do Windows 10, versão 2004, ou de um mais novo.
+WinVersionTooLowError=O Stapes precisa do Windows 11.
 ExitSetupTitle=Sair do instalador
 ExitSetupMessage=O Stapes ainda não foi instalado. Sair mesmo assim?
 WizardPreparing=Falta fechar o Stapes
@@ -212,7 +212,7 @@ begin
   Result := RegQueryStringValue(Root, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
 end;
 
-{ O Windows 11 já vem com ele, e quase todo Windows 10 também. }
+{ O Windows 11 já vem com ele. Falta só se alguém o tirou. }
 function HasWebView2: Boolean;
 begin
   Result := HasWebView2In(HKLM32, 'SOFTWARE\' + WebViewClient) or HasWebView2In(HKCU, 'Software\' + WebViewClient);

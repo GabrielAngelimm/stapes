@@ -1,8 +1,8 @@
 //! Hearing games, each on a thread of its own.
 //!
-//! Windows 10 lets a program hear another only once at a time: while one capture of a game is
-//! open, a second one fails. So everyone who listens to a game shares one capture of it, and the
-//! capture lets go of the game before anyone can hear it again.
+//! Everyone who listens to a game shares one capture of it, which lets go of the game before
+//! anyone can hear it again: a second capture would cost as much again, and some versions of
+//! Windows refuse it.
 //!
 //! Windows keeps only the last 30 ms of what a game plays, in packets of 10 ms. So while someone
 //! wants to hear the game, its capture is read at each packet.

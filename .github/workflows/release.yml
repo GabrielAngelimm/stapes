@@ -16,7 +16,8 @@ permissions:
 jobs:
   installer:
     name: Instalador (gerar e testar)
-    runs-on: windows-latest
+    # O instalador só aceita o Windows 11 (ADR 0016).
+    runs-on: windows-2025
     timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}

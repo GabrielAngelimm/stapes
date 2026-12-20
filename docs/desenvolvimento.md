@@ -2,7 +2,7 @@
 
 ## O que instalar
 
-- Windows 10 (versão 2004) ou 11
+- Windows 11
 - Rust, pelo [rustup](https://rustup.rs). A versão certa vem de `rust-toolchain.toml`
 - Visual Studio 2022 Build Tools, com "Desenvolvimento para desktop com C++"
 - Node 22 ou mais novo

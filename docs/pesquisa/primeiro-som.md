@@ -41,7 +41,7 @@ Aplicar o volume inclui descobrir qual executável abriu a sessão. Mesmo aqui, 
 
 Para medir, o motor captura só o som do processo do jogo. A documentação do Windows não diz se esse som vem antes ou depois do volume do jogo no mixer. Faz diferença: enquanto mede, o jogo está 12 dB mais baixo.
 
-**Depois.** Um programa tocou um tom com pico de 0,001, e outro o capturou. Deu o mesmo no Windows Server 2022 e no 2025, que têm o áudio do Windows 10 e o do 11:
+**Depois.** Um programa tocou um tom com pico de 0,001, e outro o capturou. Deu o mesmo no Windows Server 2022 e no 2025:
 
 | Volume no mixer | Pico capturado |
 | --- | --- |
@@ -71,4 +71,4 @@ Um programa tocou por 3 s, e outro o capturou de cada jeito. Deu o mesmo num PC 
 
 Agora o Windows avisa o motor a cada pedaço pronto, e o motor o busca na hora, enquanto alguém quer ouvir o jogo. Um jogo em silêncio continua sendo conferido só duas vezes por segundo.
 
-Os testes em `crates/stapes-engine/tests/sound` repetem essas três coisas a cada mudança na `main`, no áudio do Windows 10 e do 11.
+Os testes em `crates/stapes-engine/tests/sound` repetem essas três coisas a cada mudança na `main`, no áudio do Windows 11.

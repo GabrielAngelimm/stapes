@@ -538,7 +538,7 @@ fn a_game_measured_while_a_window_meters_it_is_heard_once() {
             .any(|message| matches!(message, ToUi::Meter(_)));
         metered && engine.loudness(&game()).is_some()
     });
-    // Windows 10 refuses a second capture of the same game.
+    // Some versions of Windows refuse a second capture of the same game.
     assert_eq!(audio.most_ears_at_once(), 1);
 
     engine.command(ToEngine::WatchMeters { enabled: false });

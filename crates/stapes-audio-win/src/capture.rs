@@ -57,8 +57,8 @@ pub enum Packet<'a> {
 /// Uses the same mechanism as recording apps that capture a single game. The
 /// game itself is not touched.
 ///
-/// It hears the game after its volume in the mixer. On Windows 10, a process can have only one
-/// capture of a game open: a second one fails with `E_UNEXPECTED` until the first is dropped.
+/// It hears the game after its volume in the mixer. Windows Server 2022 lets a process have only
+/// one capture of a game open: a second one fails with `E_UNEXPECTED` until the first is dropped.
 pub struct ProcessCapture {
     client: IAudioClient,
     capture: IAudioCaptureClient,
@@ -71,8 +71,8 @@ impl ProcessCapture {
     ///
     /// # Errors
     ///
-    /// Fails on Windows versions without process loopback (before Windows 10
-    /// version 2004), or if the activation does not finish in time.
+    /// Fails on Windows versions without process loopback, or if the activation does not finish
+    /// in time.
     pub fn start(process_id: u32) -> Result<Self, AudioError> {
         prepare_own_session()?;
         let client = activate(process_id)?;

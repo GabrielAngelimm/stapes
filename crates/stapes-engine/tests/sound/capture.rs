@@ -61,7 +61,7 @@ fn turning_stapes_down_in_the_mixer_does_not_change_what_it_hears() -> TestResul
     let first = ProcessCapture::start(game.session.process_id())?;
     let whole = peak_heard(&first)?;
     assert!(whole > 0.0, "nothing was heard");
-    // Windows 10 allows one capture of the game at a time.
+    // Some versions of Windows allow one capture of the game at a time.
     drop(first);
     for session in SessionWatcher::start(|_, _| {})?.existing_sessions() {
         let session = session?;

@@ -188,8 +188,8 @@ pub(crate) mod fake {
             self.mixer.lock().unwrap().ears
         }
 
-        /// The most captures of the game that were ever open at once. Windows 10 refuses a
-        /// second one.
+        /// The most captures of the game that were ever open at once. Some versions of Windows
+        /// refuse a second one.
         pub(crate) fn most_ears_at_once(&self) -> usize {
             self.mixer.lock().unwrap().most_ears
         }
