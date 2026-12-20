@@ -93,14 +93,16 @@
     moveTo(["close"], () => (selected = null), art ? { from: art, to: () => coverOf(game) } : undefined);
   }
 
-  /** Algo que não é jogo sai da biblioteca, e a gaveta dele fecha junto. */
+  /**
+   * Algo que não é jogo sai da biblioteca, e a gaveta dele fecha junto. A lista muda no clique, dentro
+   * da mesma animação: a que o motor manda em seguida só confirma.
+   */
   function setIsGame(game: GameKey, isGame: boolean) {
-    if (isGame) engine.send({ type: "isAGame", game });
-    else
-      moveTo(["close"], () => {
-        selected = null;
-        engine.send({ type: "notAGame", game });
-      });
+    moveTo([isGame ? "swap" : "close"], () => {
+      games = games.map((each) => (each.game === game ? { ...each, isGame } : each));
+      if (!isGame) selected = null;
+      engine.send({ type: isGame ? "isAGame" : "notAGame", game });
+    });
   }
 
   const status = $derived.by(() => {
