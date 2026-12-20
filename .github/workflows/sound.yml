@@ -1,0 +1,43 @@
+name: Som
+
+# O que só aparece com som de verdade: o mixer do Windows, um programa tocando nele e o motor
+# entre os dois. As máquinas do GitHub não têm placa de som, então ganham uma virtual.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: sound-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sound:
+    name: Som de verdade (${{ matrix.windows }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # O áudio do Windows 10 e o do 11.
+        windows: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.windows }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Instalar a toolchain de rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.windows }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LABSN/sound-ci-helpers
+          ref: 8d23f568d34e481a2ce2bc94445795476d29b53a
+          path: target/sound-ci-helpers
+      - name: Instalar uma placa de som virtual
+        shell: powershell
+        run: target/sound-ci-helpers/windows/setup_sound.ps1
+      - name: Testes
+        run: cargo test -p stapes-audio-win -p stapes-engine -- --ignored

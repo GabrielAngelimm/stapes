@@ -20,11 +20,6 @@ pub(crate) const FORMAT: Format = Format {
 /// How often what the game played has to be collected: Windows holds no more than 200 ms of it.
 pub(crate) const COLLECT_EVERY: Duration = Duration::from_millis(50);
 
-/// Whether Windows hands over the game as the mixer lets it play, under the volume Stapes set.
-///
-/// `tests/capture_volume.rs`, in `stapes-audio-win`, confirms it on a PC with an output.
-const HEARD_AFTER_THE_MIXER: bool = true;
-
 /// How long to wait before listening again when Windows takes the sound away: an output that is
 /// gone takes it along.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
@@ -99,10 +94,10 @@ fn listen(
     }
 }
 
-/// Adds a packet to `samples`, as loud as the game played it.
+/// Adds a packet to `samples`, as loud as the game played it: Windows hands over what is left
+/// after its slider in the mixer.
 fn undo_mixer(packet: Packet<'_>, slider: Volume, samples: &mut Vec<f32>) {
     match packet {
-        Packet::Samples(heard) if !HEARD_AFTER_THE_MIXER => samples.extend_from_slice(heard),
         Packet::Samples(heard) if slider.get() > 0.0 => {
             samples.extend(heard.iter().map(|sample| sample / slider.get()));
         }
