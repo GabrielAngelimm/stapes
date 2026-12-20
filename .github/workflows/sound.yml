@@ -37,4 +37,7 @@ jobs:
       - name: Testes
         run: |
           cargo build --release -p stapes-audio-win --example fake_game
-          cargo test --release -p stapes-engine --test sound -- --ignored
+          cargo test --release -p stapes-engine --test sound -- --ignored --skip limits
+      # Os limites de docs/desempenho.md, com o que o motor gastou de fato.
+      - name: Limites, com as medidas
+        run: cargo test --release -p stapes-engine --test sound limits -- --ignored --nocapture
