@@ -1,15 +1,19 @@
 //! Strongly typed audio units.
 //!
-//! A loudness reading ([`Lufs`]) and a gain ([`Decibels`]) are both plain
-//! numbers on the wire, but mixing them up is a real bug. Newtypes make the
-//! compiler catch it: the only way to get a gain from two loudness values is
-//! to subtract them.
+//! A loudness reading ([`Lufs`]), a gain ([`Decibels`]) and a position of a
+//! slider in the Windows mixer ([`Volume`]) are all plain numbers on the wire,
+//! but mixing them up is a real bug. Newtypes make the compiler catch it: the
+//! only way to get a gain from two loudness values is to subtract them.
 
 use core::fmt;
 use core::ops::{Add, Neg, Sub};
 
 /// Smallest amplitude considered audible when converting to decibels (−120 dB).
 const AMPLITUDE_FLOOR: f32 = 1e-6;
+
+/// Mixer volumes closer than this are the same volume. Windows keeps exactly the value that
+/// was set, so this only absorbs rounding.
+const SAME_VOLUME: f32 = 1e-3;
 
 /// A relative level or gain, in decibels.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
@@ -31,15 +35,13 @@ impl Decibels {
         self.0
     }
 
-    /// Converts to the linear amplitude scalar used by the Windows volume mixer.
-    ///
-    /// Gains at or below 0 dB map to `0.0..=1.0`.
+    /// What to multiply a sample by to apply this gain.
     #[must_use]
     pub fn to_amplitude(self) -> f32 {
         10_f32.powf(self.0 / 20.0)
     }
 
-    /// Converts a linear amplitude scalar back to decibels.
+    /// The gain that multiplying a sample by `amplitude` gives.
     ///
     /// Silence is floored at −120 dB so the result is always finite.
     #[must_use]
@@ -135,6 +137,60 @@ impl fmt::Display for Lufs {
     }
 }
 
+/// Where an app's slider is in the Windows mixer, from 0.0 (silent) to 1.0 (as loud as the
+/// app plays).
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct Volume(f32);
+
+impl Volume {
+    /// An app nobody turned down.
+    pub const FULL: Self = Self(1.0);
+
+    /// Wraps a mixer volume, kept within `0.0..=1.0`.
+    #[must_use]
+    pub const fn new(value: f32) -> Self {
+        Self(value.clamp(0.0, 1.0))
+    }
+
+    /// Returns the raw mixer volume.
+    #[must_use]
+    pub const fn get(self) -> f32 {
+        self.0
+    }
+
+    /// Whether both are the same volume, give or take rounding.
+    #[must_use]
+    pub fn is_same_as(self, other: Self) -> bool {
+        (self.0 - other.0).abs() < SAME_VOLUME
+    }
+
+    /// This volume with `gain` applied under it. A positive gain counts as none: the mixer
+    /// only attenuates.
+    #[must_use]
+    pub fn with_gain(self, gain: Decibels) -> Self {
+        Self(self.0 * gain.to_amplitude().min(1.0))
+    }
+
+    /// The volume that shows as this one once `gain` is applied: undoes
+    /// [`with_gain`](Self::with_gain), as far as the mixer goes.
+    #[must_use]
+    pub fn without_gain(self, gain: Decibels) -> Self {
+        Self::new(self.0 / gain.to_amplitude().min(1.0))
+    }
+
+    /// The gain this volume gives to what the app plays.
+    #[must_use]
+    pub fn to_gain(self) -> Decibels {
+        Decibels::from_amplitude(self.0)
+    }
+}
+
+impl fmt::Display for Volume {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:.1}%", self.0 * 100.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,6 +242,30 @@ mod tests {
         assert!(close(from.lerp(to, 0.5).get(), -8.0));
         assert!(close(from.lerp(to, 2.0).get(), -4.0));
         assert!(close(from.lerp(to, -1.0).get(), -12.0));
+    }
+
+    #[test]
+    fn a_volume_stays_within_the_mixer() {
+        assert_eq!(Volume::new(1.4), Volume::FULL);
+        assert_eq!(Volume::new(-0.2), Volume::new(0.0));
+    }
+
+    #[test]
+    fn a_gain_applies_under_the_volume_and_never_raises_it() {
+        let half = Volume::new(0.5);
+        let minus_six = Decibels::new(-6.0206);
+        assert!(half.with_gain(minus_six).is_same_as(Volume::new(0.25)));
+        assert!(half.with_gain(Decibels::ZERO).is_same_as(half));
+        assert!(half.with_gain(Decibels::new(6.0)).is_same_as(half));
+    }
+
+    #[test]
+    fn a_gain_can_be_taken_back_out_of_a_volume() {
+        let minus_six = Decibels::new(-6.0206);
+        let shown = Volume::new(0.2);
+        assert!(shown.without_gain(minus_six).is_same_as(Volume::new(0.4)));
+        // More than the gain allows: the mixer ends at its full volume.
+        assert_eq!(Volume::FULL.without_gain(minus_six), Volume::FULL);
     }
 
     #[test]

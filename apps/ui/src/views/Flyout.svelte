@@ -48,7 +48,7 @@
   const ignored = $derived(now?.state.kind === "ignored");
   const referenceLufs = $derived(snapshot?.referenceLufs ?? DEFAULT_REFERENCE);
   const status = $derived(now ? describeState(now.state) : { text: "Em espera", tone: "idle" as const });
-  const plate = $derived(status.tone === "on" ? "muff" : status.tone === "idle" && snapshot?.pausedUntilMs ? "dim" : "ink");
+  const plate = $derived(status.tone === "on" ? "muff" : "ink");
   // O painel se esconde sozinho quando a janela principal recebe o foco.
   const openMain = () => isTauri() && void invoke("open_main");
 </script>

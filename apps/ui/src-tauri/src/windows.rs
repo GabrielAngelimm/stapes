@@ -8,10 +8,13 @@ use std::sync::Mutex;
 use std::thread;
 
 use stapes_ipc::{GameArt, ToUi};
+use tauri::utils::config::WindowConfig;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
     WebviewWindowBuilder,
 };
+
+use crate::link;
 
 /// The tray panel, as labeled in `tauri.conf.json`.
 pub(crate) const FLYOUT: &str = "flyout";
@@ -37,25 +40,28 @@ pub(crate) fn open_main(app: AppHandle) {
     show_main(&app);
 }
 
-/// Sizes a window to its content and places it above the notification area.
+/// Sizes a window to its content, as far as the screen goes, and shows it above the
+/// notification area.
 ///
-/// The panel is also focused (it hides when it loses focus); the notice is
-/// shown without ever taking focus, so a game that is starting keeps it.
+/// The panel is also focused, because it hides when it loses focus. The notice never is, so a
+/// game that is starting keeps it.
 #[tauri::command]
 pub(crate) fn place_window(window: WebviewWindow, height: f64) -> Result<(), String> {
     place(&window, height).map_err(|e| e.to_string())
 }
 
 fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
-    window.set_size(LogicalSize::new(WINDOW_WIDTH, height))?;
     let monitor = match window.current_monitor()? {
         Some(monitor) => Some(monitor),
         None => window.primary_monitor()?,
     };
     if let Some(monitor) = monitor {
         let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let room = f64::from(area.size.height) / scale - 2.0 * EDGE_GAP;
+        window.set_size(LogicalSize::new(WINDOW_WIDTH, height.min(room)))?;
         let size = window.outer_size()?;
-        let gap = physical(EDGE_GAP * monitor.scale_factor());
+        let gap = physical(EDGE_GAP * scale);
         window.set_position(PhysicalPosition::new(
             area.position.x + signed(area.size.width) - signed(size.width) - gap,
             area.position.y + signed(area.size.height) - signed(size.height) - gap,
@@ -71,7 +77,7 @@ fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
 /// Shows the panel: tells its page to, or creates its window, which shows itself when ready.
 pub(crate) fn show_panel(app: &AppHandle) {
     if app.get_webview_window(FLYOUT).is_some() {
-        let _ = app.emit_to(FLYOUT, "engine", r#"{"type":"showPanel"}"#);
+        link::tell(app, FLYOUT, &ToUi::ShowPanel);
     } else {
         open_later(app, FLYOUT);
     }
@@ -112,7 +118,7 @@ pub(crate) fn open(app: &AppHandle, label: &str) -> Result<(), String> {
         .and_then(WebviewWindowBuilder::build)
         .map_err(|e| e.to_string())?;
     if label == MAIN {
-        fit_to_screen(&window);
+        fit_to_screen(&window, config);
     }
     Ok(())
 }
@@ -128,35 +134,38 @@ pub(crate) fn open_later(app: &AppHandle, label: &'static str) {
     });
 }
 
-/// Shrinks a window that is larger than the screen's work area (a small laptop screen, a
-/// remote desktop session) so its title bar and edges stay reachable, and centers it.
-fn fit_to_screen(window: &WebviewWindow) {
+/// Shrinks a window that does not fit the screen (a small laptop, a remote session), so its
+/// title bar and edges stay within reach. The screen wins even over its minimum size.
+fn fit_to_screen(window: &WebviewWindow, config: &WindowConfig) {
     let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.outer_size()) else {
         return;
     };
     let area = monitor.work_area().size;
-    let fitted = PhysicalSize::new(
-        size.width.min(area.width * 96 / 100),
-        size.height.min(area.height * 96 / 100),
-    );
-    if fitted != size {
-        let _ = window.set_size(fitted);
-        let _ = window.center();
+    let fitted = |size: PhysicalSize<u32>| {
+        PhysicalSize::new(
+            size.width.min(area.width * 96 / 100),
+            size.height.min(area.height * 96 / 100),
+        )
+    };
+    if fitted(size) == size {
+        return;
     }
+    let smallest = LogicalSize::new(
+        config.min_width.unwrap_or_default(),
+        config.min_height.unwrap_or_default(),
+    );
+    let _ = window.set_min_size(Some(fitted(smallest.to_physical(monitor.scale_factor()))));
+    let _ = window.set_size(fitted(size));
+    let _ = window.center();
 }
 
 /// Lets the windows load the images a message brings from Steam's cache: only the files the
 /// engine listed, never their folders.
 pub(crate) fn allow_art(app: &AppHandle, message: &ToUi) {
     let scope = app.asset_protocol_scope();
-    for path in art_in(message)
-        .into_iter()
-        .flat_map(|art| [&art.cover, &art.banner])
-        .flatten()
-        .map(Path::new)
-        .filter(|path| is_art(path))
-    {
-        let _ = scope.allow_file(path);
+    let images = art_in(message).into_iter().flat_map(GameArt::paths);
+    for image in images.map(Path::new).filter(|path| is_art(path)) {
+        let _ = scope.allow_file(image);
     }
 }
 

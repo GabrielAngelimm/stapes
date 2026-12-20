@@ -1,27 +1,28 @@
 //! The link to the engine, over its two named pipes (ADR 0006).
 //!
-//! Each line the engine writes on the events pipe goes to the web views as an
-//! `engine` event; commands from the web views go to the commands pipe. This
-//! side also remembers what each window watches, so a window that closes
-//! without saying anything (Alt+F4) never leaves the engine metering for nobody.
+//! What the engine says goes on to the windows it is for, as `engine` events, and what they ask
+//! goes to the commands pipe. This side also remembers what each window watches, so a window
+//! that closes without saying anything (Alt+F4) never leaves the engine metering for nobody.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
-use std::sync::Mutex;
+use std::io::{self, BufRead, BufReader, Write};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use stapes_ipc::{COMMANDS_PIPE, EVENTS_PIPE, PROTOCOL_VERSION, ToEngine, ToUi};
+use stapes_ipc::{PROTOCOL_VERSION, SessionView, ToEngine, ToUi, commands_pipe, events_pipe};
+use stapes_win::session_id;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::windows::{self, MAIN, NOTICE};
+use crate::windows::{self, NOTICE};
 
+/// The event the windows listen to.
+const EVENT: &str = "engine";
 /// How long to wait before trying the engine's pipe again.
 const RECONNECT_AFTER: Duration = Duration::from_millis(500);
-/// Without an engine for this long, the interface has nothing to show and exits. An engine
-/// that is only restarting (an update) is back well before.
+/// Without an engine for this long, the interface has nothing to show and exits.
 const GIVE_UP_AFTER: Duration = Duration::from_secs(5);
 
 /// Something the engine only sends while a window wants it, because it costs work.
@@ -35,6 +36,8 @@ pub(crate) enum Subject {
 }
 
 impl Subject {
+    const ALL: [Self; 2] = [Self::Meters, Self::Library];
+
     const fn command(self, enabled: bool) -> ToEngine {
         match self {
             Self::Meters => ToEngine::WatchMeters { enabled },
@@ -48,25 +51,23 @@ impl Subject {
 struct Watchers(BTreeMap<Subject, BTreeSet<String>>);
 
 impl Watchers {
-    /// Records what `window` wants. Returns whether that changes what the engine must send.
+    /// Takes note of what `window` wants. Returns whether the engine has to know.
+    ///
+    /// It does each time a window starts, even with another one watching: what it answers is
+    /// the only way a page that just loaded gets the current state.
     fn set(&mut self, window: &str, subject: Subject, enabled: bool) -> bool {
         let windows = self.0.entry(subject).or_default();
-        let was_watched = !windows.is_empty();
         if enabled {
             windows.insert(window.to_owned());
-        } else {
-            windows.remove(window);
+            return true;
         }
-        was_watched == windows.is_empty()
+        windows.remove(window) && windows.is_empty()
     }
 
-    /// Everything at least one window watches.
-    fn watched(&self) -> Vec<Subject> {
-        self.0
-            .iter()
-            .filter(|(_, windows)| !windows.is_empty())
-            .map(|(subject, _)| *subject)
-            .collect()
+    /// The windows that watch something.
+    fn of(&self, subject: Subject) -> Vec<String> {
+        let windows = self.0.get(&subject);
+        windows.into_iter().flatten().cloned().collect()
     }
 }
 
@@ -75,73 +76,73 @@ impl Watchers {
 pub(crate) struct EngineLink {
     commands: Mutex<Option<File>>,
     watchers: Mutex<Watchers>,
-    /// The latest launch notice, kept for a notice window whose page was still loading when
-    /// it arrived (an event emitted before the page listens is lost).
-    latest_notice: Mutex<Option<String>>,
+    /// The latest launch notice, for a notice window whose page was still loading when it
+    /// arrived: an event sent before the page listens is lost.
+    latest_notice: Mutex<Option<SessionView>>,
 }
 
 impl EngineLink {
-    /// Writes one JSON command line to the engine, connecting first if needed.
-    fn send_line(&self, line: &str) -> Result<(), String> {
-        let mut pipe = self.commands.lock().map_err(|e| e.to_string())?;
-        for _ in 0..2 {
-            if pipe.is_none() {
-                *pipe = OpenOptions::new().write(true).open(COMMANDS_PIPE).ok();
-            }
-            let Some(file) = pipe.as_mut() else {
-                return Err("the Stapes engine is not running".to_owned());
-            };
-            if file.write_all(line.as_bytes()).is_ok() {
-                return Ok(());
-            }
-            // The engine restarted: reconnect once and retry.
-            *pipe = None;
+    /// Writes one command to the engine, connecting first if needed.
+    fn send(&self, command: &ToEngine) -> io::Result<()> {
+        let line = stapes_ipc::encode(command)?;
+        let mut pipe = lock(&self.commands);
+        if let Some(mut open) = pipe.take()
+            && open.write_all(line.as_bytes()).is_ok()
+        {
+            *pipe = Some(open);
+            return Ok(());
         }
-        Err("lost the connection to the Stapes engine".to_owned())
+        // The first command, or the first one after the engine restarted.
+        let mut open = OpenOptions::new()
+            .write(true)
+            .open(commands_pipe(session_id()))?;
+        open.write_all(line.as_bytes())?;
+        *pipe = Some(open);
+        Ok(())
     }
 
-    /// Sends a command of this side's own. One that does not arrive is not lost: `greet`
-    /// says everything again on the next connection.
-    fn send(&self, command: &ToEngine) {
-        if let Ok(line) = stapes_ipc::encode(command) {
-            let _ = self.send_line(&line);
-        }
-    }
-
-    /// Asks a newly connected engine for what the windows need: the full state, and
-    /// everything they watch.
+    /// Asks an engine that just connected for what the windows need: the full state, and
+    /// everything they watch. With no engine there, it is asked again on the next connection.
     fn greet(&self) {
-        self.send(&ToEngine::Hello {
+        let _ = self.send(&ToEngine::Hello {
             protocol: PROTOCOL_VERSION,
         });
-        let watched = self.watchers.lock().map(|w| w.watched());
-        for subject in watched.unwrap_or_default() {
-            self.send(&subject.command(true));
+        for subject in Subject::ALL {
+            if !self.watchers_of(subject).is_empty() {
+                let _ = self.send(&subject.command(true));
+            }
         }
     }
 
     fn set_watching(&self, window: &str, subject: Subject, enabled: bool) {
-        let changed = self
-            .watchers
-            .lock()
-            .is_ok_and(|mut watchers| watchers.set(window, subject, enabled));
-        if changed {
-            self.send(&subject.command(enabled));
+        let engine_must_know = lock(&self.watchers).set(window, subject, enabled);
+        if engine_must_know {
+            // If it does not arrive, `greet` says it on the next connection.
+            let _ = self.send(&subject.command(enabled));
         }
+    }
+
+    fn watchers_of(&self, subject: Subject) -> Vec<String> {
+        lock(&self.watchers).of(subject)
     }
 
     /// A window closed: it watches nothing any more.
     pub(crate) fn forget(&self, window: &str) {
-        for subject in [Subject::Meters, Subject::Library] {
+        for subject in Subject::ALL {
             self.set_watching(window, subject, false);
         }
     }
 }
 
-/// Sends one JSON command to the engine.
+/// What these locks guard is never left half changed, so it is still good after a panic.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Sends one command to the engine.
 #[tauri::command]
-pub(crate) fn send_to_engine(link: State<'_, EngineLink>, message: String) -> Result<(), String> {
-    link.send_line(&format!("{message}\n"))
+pub(crate) fn send_to_engine(link: State<'_, EngineLink>, command: ToEngine) -> Result<(), String> {
+    link.send(&command).map_err(|error| error.to_string())
 }
 
 /// Starts or stops what the engine sends only while someone is looking.
@@ -155,64 +156,73 @@ pub(crate) fn watch(
     link.set_watching(window.label(), subject, enabled);
 }
 
-/// The latest launch notice, for the notice window to show once its page is ready.
+/// The notice that arrived while the page of this window was loading: it is what created it.
 #[tauri::command]
-pub(crate) fn take_latest_notice(link: State<'_, EngineLink>) -> Option<String> {
-    link.latest_notice.lock().ok()?.take()
+pub(crate) fn take_latest_notice(link: State<'_, EngineLink>) -> Option<SessionView> {
+    lock(&link.latest_notice).take()
 }
 
-/// Forwards every line the engine writes to the web views, following it if it restarts and
-/// exiting if it is gone.
+/// Delivers everything the engine says, following it if it restarts and exiting if it is gone.
 pub(crate) fn follow_engine(app: AppHandle) {
+    let pipe = events_pipe(session_id());
     thread::spawn(move || {
         let mut last_seen = Instant::now();
         while last_seen.elapsed() < GIVE_UP_AFTER {
-            if let Ok(pipe) = File::open(EVENTS_PIPE) {
+            if let Ok(pipe) = File::open(&pipe) {
                 app.state::<EngineLink>().greet();
                 for line in BufReader::new(pipe).lines() {
                     let Ok(line) = line else { break };
-                    route(&app, line);
+                    match stapes_ipc::decode(&line) {
+                        Ok(message) => deliver(&app, message),
+                        Err(error) => eprintln!("Stapes interface: {error}"),
+                    }
                 }
                 last_seen = Instant::now();
             }
-            // Wait after a lost connection too, not only after a failed one: reconnecting
-            // instantly in a loop would spin the CPU if the engine keeps closing the pipe.
+            // After a connection that was lost too, and not only after one that failed: with an
+            // engine that keeps closing the pipe, this would never stop to breathe.
             thread::sleep(RECONNECT_AFTER);
         }
         app.exit(0);
     });
 }
 
-/// Delivers one line from the engine, creating the window it is for if needed.
-fn route(app: &AppHandle, line: String) {
-    let message = stapes_ipc::decode::<ToUi>(&line);
-    if let Ok(message) = &message {
-        windows::allow_art(app, message);
-    }
-    // An event only fails to go out while the app is closing.
-    let _ = match message {
-        Ok(ToUi::ShowPanel) => {
-            windows::show_panel(app);
-            Ok(())
-        }
-        Ok(ToUi::ShowMain) => {
-            windows::show_main(app);
-            Ok(())
-        }
-        Ok(ToUi::Library(_)) => app.emit_to(MAIN, "engine", line),
-        Ok(ToUi::GameOpened(_)) => {
-            if let Ok(mut latest) = app.state::<EngineLink>().latest_notice.lock() {
-                *latest = Some(line.clone());
-            }
-            if app.get_webview_window(NOTICE).is_none() {
-                // The new window's page picks the notice up with `take_latest_notice`.
+/// Takes one message to the windows it is for, creating them if needed.
+fn deliver(app: &AppHandle, message: ToUi) {
+    windows::allow_art(app, &message);
+    let link = app.state::<EngineLink>();
+    match message {
+        ToUi::ShowPanel => windows::show_panel(app),
+        ToUi::ShowMain => windows::show_main(app),
+        ToUi::Goodbye => app.exit(0),
+        ToUi::GameOpened(ref session) => {
+            // A page that is still loading picks it up with `take_latest_notice`.
+            *lock(&link.latest_notice) = Some(session.clone());
+            if app.get_webview_window(NOTICE).is_some() {
+                tell(app, NOTICE, &message);
+            } else {
                 windows::open_later(app, NOTICE);
-                return;
             }
-            app.emit_to(NOTICE, "engine", line)
         }
-        _ => app.emit("engine", line),
-    };
+        ToUi::Meter(_) => {
+            for window in link.watchers_of(Subject::Meters) {
+                tell(app, &window, &message);
+            }
+        }
+        ToUi::Library(_) => {
+            for window in link.watchers_of(Subject::Library) {
+                tell(app, &window, &message);
+            }
+        }
+        ToUi::Hello { .. } | ToUi::Snapshot(_) => {
+            let _ = app.emit(EVENT, &message);
+        }
+    }
+}
+
+/// Sends a message to the page of one window. It only fails while the interface is closing.
+pub(crate) fn tell(app: &AppHandle, window: &str, message: &ToUi) {
+    let _ = app.emit_to(window, EVENT, message);
 }
 
 #[cfg(test)]
@@ -220,18 +230,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_engine_hears_only_about_the_first_and_the_last_window() {
+    fn the_engine_hears_every_window_start_and_only_the_last_one_stop() {
         let mut watchers = Watchers::default();
         assert!(watchers.set("flyout", Subject::Meters, true));
-        assert!(!watchers.set("main", Subject::Meters, true));
+        assert!(watchers.set("main", Subject::Meters, true));
         assert!(!watchers.set("flyout", Subject::Meters, false));
-        assert_eq!(watchers.watched(), [Subject::Meters]);
+        assert_eq!(watchers.of(Subject::Meters), ["main"]);
         assert!(watchers.set("main", Subject::Meters, false));
-        assert!(watchers.watched().is_empty());
+        assert!(watchers.of(Subject::Meters).is_empty());
     }
 
     #[test]
-    fn stopping_twice_changes_nothing() {
+    fn a_page_that_loads_again_gets_everything_again() {
+        let mut watchers = Watchers::default();
+        assert!(watchers.set("main", Subject::Library, true));
+        assert!(watchers.set("main", Subject::Library, true));
+        assert_eq!(watchers.of(Subject::Library), ["main"]);
+    }
+
+    #[test]
+    fn stopping_what_was_never_watched_changes_nothing() {
         let mut watchers = Watchers::default();
         assert!(!watchers.set("main", Subject::Library, false));
         assert!(watchers.set("main", Subject::Library, true));

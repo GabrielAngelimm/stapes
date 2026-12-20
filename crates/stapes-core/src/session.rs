@@ -4,10 +4,13 @@
 //! gain it answers with, and measures the game while it is [`Phase::Measuring`]:
 //!
 //! ```text
-//! start ──► Holding                       (profile known: gain applied at once)
+//! start ──► Holding                       (loudness known: gain applied at once)
 //!       └─► Measuring ──► Ramping ──► Holding
 //!            (blind shield)  (3 s glide to the computed gain)
 //! ```
+//!
+//! A [`Reading`] that is not final takes effect too, and the engine goes on listening: if the
+//! game then plays louder than that, it is turned down at once.
 //!
 //! The player can tell Stapes never to turn a game down, and change their mind, at any
 //! point: [`Session::ignore`] and [`Session::protect`] glide between the two.
@@ -19,7 +22,8 @@ use core::time::Duration;
 
 use crate::game::GameId;
 use crate::policy::{Adjustment, GainPolicy};
-use crate::units::{Decibels, Lufs};
+use crate::reading::Reading;
+use crate::units::Decibels;
 
 /// Smallest gain change worth sending to the mixer while ramping.
 const RAMP_STEP: Decibels = Decibels::new(0.25);
@@ -85,7 +89,7 @@ pub struct Session {
     game: GameId,
     phase: Phase,
     gain: Decibels,
-    loudness: Option<Lufs>,
+    reading: Option<Reading>,
     adjustment: Adjustment,
     policy: GainPolicy,
     timing: Timing,
@@ -96,19 +100,19 @@ impl Session {
     /// Starts tracking a session the moment the game opens it.
     ///
     /// Its [`gain`](Self::gain) must be set at once, before the game plays its
-    /// first sound: the computed one if the game's loudness is known, the blind
-    /// shield if it has to be measured.
+    /// first sound: the computed one if there is a reading of the game, the blind
+    /// shield if not.
     #[must_use]
     pub fn start(
         id: SessionId,
         game: GameId,
-        loudness: Option<Lufs>,
+        reading: Option<Reading>,
         adjustment: Adjustment,
         policy: GainPolicy,
         timing: Timing,
     ) -> Self {
-        let (phase, gain) = match loudness {
-            Some(loudness) => (Phase::Holding, policy.gain_for(loudness, adjustment)),
+        let (phase, gain) = match reading {
+            Some(known) => (Phase::Holding, policy.gain_for(known.loudness, adjustment)),
             None => (Phase::Measuring, policy.blind_shield()),
         };
         Self {
@@ -116,7 +120,7 @@ impl Session {
             game,
             phase,
             gain,
-            loudness,
+            reading,
             adjustment,
             policy,
             timing,
@@ -148,10 +152,17 @@ impl Session {
         self.gain
     }
 
-    /// The game's loudness, once known.
+    /// How loud the game is, once measured.
     #[must_use]
-    pub const fn loudness(&self) -> Option<Lufs> {
-        self.loudness
+    pub const fn reading(&self) -> Option<Reading> {
+        self.reading
+    }
+
+    /// Whether there is still something to learn by listening to the game. An ignored one
+    /// plays at its own volume, however loud it is.
+    #[must_use]
+    pub fn needs_measuring(&self) -> bool {
+        !self.ignored && self.reading.is_none_or(|reading| !reading.is_final)
     }
 
     /// Whether the player wants this game never turned down.
@@ -166,14 +177,34 @@ impl Session {
         self.timing
     }
 
-    /// The game was measured: the gain starts gliding to the computed one. Ignored unless the
-    /// session is waiting for it.
-    pub fn on_measured(&mut self, loudness: Lufs, now: Duration) {
-        if self.phase != Phase::Measuring {
-            return;
+    /// Whether the gain is on its way to another one, so [`tick`](Self::tick) has work to do.
+    #[must_use]
+    pub const fn is_gliding(&self) -> bool {
+        matches!(self.phase, Phase::Ramping { .. })
+    }
+
+    /// The game was measured, for the first time or better than before. The gain glides to the
+    /// computed one, except when the game turns out louder than it was taken for: with no
+    /// shield up, that is too loud right now. Nothing moves a game the player wants left alone.
+    #[must_use]
+    pub fn on_measured(&mut self, reading: Reading, now: Duration) -> Option<Decibels> {
+        if self.ignored {
+            return None;
         }
-        self.loudness = Some(loudness);
-        self.glide_to(self.policy.gain_for(loudness, self.adjustment), now);
+        self.reading = Some(reading);
+        let gain = self.policy.gain_for(reading.loudness, self.adjustment);
+        if self.phase != Phase::Measuring && gain < self.gain {
+            self.phase = Phase::Holding;
+            return self.move_to(gain, Decibels::ZERO);
+        }
+        self.glide_to(gain, now);
+        None
+    }
+
+    /// The player moved the game's slider beyond what the gain allows, so it plays at `gain`
+    /// until something else changes it. A glide starts from where the game really is.
+    pub fn moved_to(&mut self, gain: Decibels) {
+        self.gain = gain;
     }
 
     /// The player wants this game never turned down: it glides back to its own volume, so it
@@ -188,8 +219,8 @@ impl Session {
     #[must_use]
     pub fn protect(&mut self, now: Duration) -> Option<Decibels> {
         self.ignored = false;
-        if let Some(loudness) = self.loudness {
-            self.glide_to(self.policy.gain_for(loudness, self.adjustment), now);
+        if let Some(known) = self.reading {
+            self.glide_to(self.policy.gain_for(known.loudness, self.adjustment), now);
             return None;
         }
         self.phase = Phase::Measuring;
@@ -219,7 +250,8 @@ impl Session {
         self.reapply()
     }
 
-    /// The player changed the reference loudness.
+    /// The player changed the gain rules: how loud any game may play, or what one gets until it
+    /// is measured. Applied at once too.
     #[must_use]
     pub fn set_policy(&mut self, policy: GainPolicy) -> Option<Decibels> {
         self.policy = policy;
@@ -230,29 +262,43 @@ impl Session {
         if self.ignored {
             return None;
         }
-        let target = self.policy.gain_for(self.loudness?, self.adjustment);
-        self.phase = Phase::Holding;
+        let target = match self.reading {
+            Some(reading) => {
+                self.phase = Phase::Holding;
+                self.policy.gain_for(reading.loudness, self.adjustment)
+            }
+            None => self.policy.blind_shield(),
+        };
         self.move_to(target, Decibels::ZERO)
     }
 
-    /// Starts gliding from the current gain. [`tick`](Self::tick) does the moving.
+    /// Starts gliding from the current gain, unless it is there already.
+    /// [`tick`](Self::tick) does the moving.
     fn glide_to(&mut self, to: Decibels, now: Duration) {
-        self.phase = Phase::Ramping {
-            from: self.gain,
-            to,
-            since: now,
+        self.phase = if is_same(to, self.gain) {
+            Phase::Holding
+        } else {
+            Phase::Ramping {
+                from: self.gain,
+                to,
+                since: now,
+            }
         };
     }
 
     /// Moves the gain, unless it would move by less than `min_change` or not at all.
     fn move_to(&mut self, gain: Decibels, min_change: Decibels) -> Option<Decibels> {
         let change = (gain - self.gain).get().abs();
-        if change <= f32::EPSILON || change < min_change.get() {
+        if is_same(gain, self.gain) || change < min_change.get() {
             return None;
         }
         self.gain = gain;
         Some(gain)
     }
+}
+
+fn is_same(a: Decibels, b: Decibels) -> bool {
+    (a - b).get().abs() <= f32::EPSILON
 }
 
 fn ramp_progress(elapsed: Duration, length: Duration) -> f32 {
@@ -267,18 +313,27 @@ mod tests {
     use super::*;
     use crate::game::SteamAppId;
     use crate::policy::Reference;
+    use crate::units::Lufs;
 
-    const ARC_RAIDERS: Lufs = Lufs::new(-12.4);
+    const ARC_RAIDERS: Reading = Reading {
+        loudness: Lufs::new(-12.4),
+        is_final: true,
+    };
+    /// For Honor, heard only in its menu.
+    const FAINT_MENU: Reading = Reading {
+        loudness: Lufs::new(-42.5),
+        is_final: false,
+    };
 
     fn secs(s: f32) -> Duration {
         Duration::from_secs_f32(s)
     }
 
-    fn start(loudness: Option<Lufs>) -> Session {
+    fn start(reading: Option<Reading>) -> Session {
         Session::start(
             SessionId::new(1),
             GameId::Steam(SteamAppId::new(730)),
-            loudness,
+            reading,
             Adjustment::NONE,
             GainPolicy::default(),
             Timing::default(),
@@ -306,8 +361,10 @@ mod tests {
     #[test]
     fn a_measured_game_glides_to_its_gain() {
         let mut session = start(None);
-        session.on_measured(ARC_RAIDERS, secs(20.0));
-        assert_eq!(session.loudness(), Some(ARC_RAIDERS));
+        assert!(session.needs_measuring());
+        assert_eq!(session.on_measured(ARC_RAIDERS, secs(20.0)), None);
+        assert_eq!(session.reading(), Some(ARC_RAIDERS));
+        assert!(!session.needs_measuring());
 
         assert!(close(session.tick(secs(21.5)), -9.8));
         assert!(close(session.tick(secs(23.0)), -7.6));
@@ -316,19 +373,43 @@ mod tests {
     }
 
     #[test]
+    fn a_game_the_player_turned_up_glides_from_where_it_is() {
+        let mut session = start(None);
+        session.moved_to(Decibels::ZERO);
+        assert_eq!(session.on_measured(ARC_RAIDERS, secs(20.0)), None);
+        assert!(close(session.tick(secs(21.5)), -3.8));
+        assert!(close(session.tick(secs(23.0)), -7.6));
+    }
+
+    #[test]
     fn ramp_skips_changes_too_small_to_hear() {
         let mut session = start(None);
-        session.on_measured(ARC_RAIDERS, secs(20.0));
+        let _ = session.on_measured(ARC_RAIDERS, secs(20.0));
         let _ = session.tick(secs(21.0));
         assert_eq!(session.tick(secs(21.01)), None);
     }
 
     #[test]
-    fn late_readings_are_ignored_once_the_gain_is_set() {
-        let mut session = start(Some(ARC_RAIDERS));
-        session.on_measured(Lufs::new(-30.0), secs(5.0));
-        assert_eq!(session.loudness(), Some(ARC_RAIDERS));
+    fn a_game_only_heard_faintly_is_turned_down_at_once_when_it_plays_louder() {
+        let mut session = start(None);
+        assert_eq!(session.on_measured(FAINT_MENU, secs(20.0)), None);
+        assert!(close(session.tick(secs(23.0)), 0.0));
+        assert!(session.needs_measuring());
+
+        assert!(close(session.on_measured(ARC_RAIDERS, secs(60.0)), -7.6));
         assert_eq!(session.phase(), Phase::Holding);
+        assert!(!session.needs_measuring());
+    }
+
+    #[test]
+    fn a_game_that_turns_out_quieter_glides_up() {
+        let mut session = start(Some(ARC_RAIDERS));
+        let quieter = Reading {
+            loudness: Lufs::new(-16.0),
+            ..ARC_RAIDERS
+        };
+        assert_eq!(session.on_measured(quieter, secs(0.0)), None);
+        assert!(close(session.tick(secs(3.0)), -4.0));
     }
 
     #[test]
@@ -336,6 +417,14 @@ mod tests {
         let mut session = start(Some(ARC_RAIDERS));
         let tuned = session.set_adjustment(Adjustment::new(Decibels::new(-1.5)));
         assert!(close(tuned, -9.1));
+    }
+
+    #[test]
+    fn a_new_first_protection_reaches_the_game_being_measured() {
+        let mut session = start(None);
+        let stronger = GainPolicy::default().with_blind_shield(Decibels::new(-18.0));
+        assert!(close(session.set_policy(stronger), -18.0));
+        assert_eq!(session.phase(), Phase::Measuring);
     }
 
     #[test]
@@ -377,8 +466,9 @@ mod tests {
     fn a_game_ignored_before_its_measurement_is_measured_once_protected() {
         let mut session = start(None);
         session.ignore(secs(5.0));
-        session.on_measured(ARC_RAIDERS, secs(6.0));
-        assert_eq!(session.loudness(), None);
+        assert!(!session.needs_measuring());
+        assert_eq!(session.on_measured(ARC_RAIDERS, secs(6.0)), None);
+        assert_eq!(session.reading(), None);
         assert!(close(session.tick(secs(8.0)), 0.0));
 
         assert!(close(session.protect(secs(20.0)), -12.0));

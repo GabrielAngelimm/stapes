@@ -4,11 +4,6 @@
 //! connects late at boot, a new default output: the session watcher only knows
 //! the outputs that existed when it started, so the engine rebuilds it on
 //! every change reported here.
-//!
-//! The glue that `#[implement]` generates trips two pedantic lints
-//! (`ref_as_ptr`, `inline_always`); that code is windows-rs's, so they are
-//! allowed for this module only.
-#![allow(clippy::ref_as_ptr, clippy::inline_always)]
 
 use std::sync::Arc;
 

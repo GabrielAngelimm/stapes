@@ -1,6 +1,5 @@
-use stapes_core::Decibels;
+use stapes_core::Volume;
 use windows::Win32::Foundation::S_OK;
-use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AudioSessionStateExpired, IAudioSessionControl, IAudioSessionControl2, ISimpleAudioVolume,
 };
@@ -12,23 +11,24 @@ use crate::volume::{STAPES, VolumeChange, VolumeWatch};
 
 /// One app's audio session in the Windows mixer: the same thing a slider in
 /// the volume mixer controls.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct AudioSession {
     control: IAudioSessionControl2,
     volume: ISimpleAudioVolume,
-    meter: IAudioMeterInformation,
     process_id: u32,
     instance_id: String,
     volume_id: String,
 }
 
-// SAFETY: every `AudioSession` is created and used only on threads that joined the COM
-// multithreaded apartment (see `Com::init_mta`). Interface pointers obtained in the MTA may be
-// called from any MTA thread without marshaling.
+// SAFETY: these objects live in the multithreaded apartment, where COM requires them to take
+// calls from any thread, several at a time. The thread that drops the last one may have left
+// the apartment by then, which is fine: the engine's main thread keeps it alive until the end.
 unsafe impl Send for AudioSession {}
+// SAFETY: as above.
+unsafe impl Sync for AudioSession {}
 
 impl AudioSession {
-    /// Wraps the session control Windows handed to a session notification.
+    /// Wraps the session control Windows handed over.
     pub(crate) fn from_control(control: &IAudioSessionControl) -> Result<Self, AudioError> {
         let control: IAudioSessionControl2 = control
             .cast()
@@ -36,9 +36,6 @@ impl AudioSession {
         let volume: ISimpleAudioVolume = control
             .cast()
             .context("QueryInterface(ISimpleAudioVolume)")?;
-        let meter: IAudioMeterInformation = control
-            .cast()
-            .context("QueryInterface(IAudioMeterInformation)")?;
         // SAFETY: `control` is a live session control obtained above.
         let process_id =
             unsafe { control.GetProcessId() }.context("IAudioSessionControl2::GetProcessId")?;
@@ -55,7 +52,6 @@ impl AudioSession {
         Ok(Self {
             control,
             volume,
-            meter,
             process_id,
             instance_id,
             volume_id: volume_id.to_lowercase(),
@@ -102,27 +98,29 @@ impl AudioSession {
         }
     }
 
-    /// The session's volume as the mixer shows it, from 0.0 to 1.0.
+    /// The session's volume in the mixer.
     ///
     /// # Errors
     ///
     /// Fails if the session was closed.
-    pub fn amplitude(&self) -> Result<f32, AudioError> {
+    pub fn volume(&self) -> Result<Volume, AudioError> {
         // SAFETY: `volume` is a live ISimpleAudioVolume.
-        unsafe { self.volume.GetMasterVolume() }.context("ISimpleAudioVolume::GetMasterVolume")
+        unsafe { self.volume.GetMasterVolume() }
+            .map(Volume::new)
+            .context("ISimpleAudioVolume::GetMasterVolume")
     }
 
-    /// Sets the session's volume as the mixer shows it, from 0.0 to 1.0.
+    /// Moves the session's slider in the mixer.
     ///
     /// # Errors
     ///
     /// Fails if the session was closed.
-    pub fn set_amplitude(&self, amplitude: f32) -> Result<(), AudioError> {
+    pub fn set_volume(&self, volume: Volume) -> Result<(), AudioError> {
         let signature = STAPES;
         // SAFETY: `volume` is a live ISimpleAudioVolume and the signature outlives the call.
         unsafe {
             self.volume
-                .SetMasterVolume(amplitude.clamp(0.0, 1.0), &raw const signature)
+                .SetMasterVolume(volume.get(), &raw const signature)
         }
         .context("ISimpleAudioVolume::SetMasterVolume")
     }
@@ -138,25 +136,6 @@ impl AudioSession {
         on_change: impl Fn(VolumeChange) + Send + Sync + 'static,
     ) -> Result<VolumeWatch, AudioError> {
         VolumeWatch::start(&self.control, on_change)
-    }
-
-    /// Sets the session's gain. Gains above 0 dB are capped: the mixer cannot boost.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the session was closed.
-    pub fn set_gain(&self, gain: Decibels) -> Result<(), AudioError> {
-        self.set_amplitude(gain.to_amplitude())
-    }
-
-    /// The session's current peak level, from 0.0 (silence) to 1.0 (full scale).
-    ///
-    /// # Errors
-    ///
-    /// Fails if the session was closed.
-    pub fn peak(&self) -> Result<f32, AudioError> {
-        // SAFETY: `meter` is a live IAudioMeterInformation.
-        unsafe { self.meter.GetPeakValue() }.context("IAudioMeterInformation::GetPeakValue")
     }
 }
 

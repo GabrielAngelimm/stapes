@@ -59,8 +59,7 @@ impl fmt::Display for ExecutableName {
     }
 }
 
-/// Stable identity of a game. Profiles, adjustments and the community
-/// database are all keyed by it.
+/// Stable identity of a game. Everything Stapes remembers about one is keyed by it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum GameId {
     /// A game owned through Steam.

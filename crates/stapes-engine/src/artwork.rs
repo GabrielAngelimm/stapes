@@ -1,12 +1,12 @@
 //! The library art Steam keeps of each game, for the interface's windows to show.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use stapes_core::GameId;
-use stapes_ipc::GameArt;
-
-use crate::steam;
+use stapes_ipc::{GameArt, GameKey};
 
 /// The portrait art, by the names older and newer Steam versions give it.
 const COVER_FILES: [&str; 2] = ["library_600x900.jpg", "library_capsule.jpg"];
@@ -17,30 +17,44 @@ const HERO_FILES: [&str; 1] = ["library_hero.jpg"];
 
 /// The images Steam has already downloaded: Stapes shows them and never fetches one.
 pub(crate) struct Artwork {
-    cache: PathBuf,
+    folder: PathBuf,
+    /// What was found so far. A game without images is looked up again: Steam may be
+    /// downloading them right now.
+    found: HashMap<GameKey, GameArt>,
 }
 
 impl Artwork {
-    /// The cache of the Steam install on this PC.
-    pub(crate) fn find() -> Self {
-        Self::at(steam::steam_path().join("appcache").join("librarycache"))
-    }
-
-    fn at(cache: PathBuf) -> Self {
-        Self { cache }
+    /// The images in the folder Steam keeps them in.
+    pub(crate) fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            found: HashMap::new(),
+        }
     }
 
     /// The images of one game. A game that is not from Steam has none.
-    pub(crate) fn of(&self, game: &GameId) -> GameArt {
-        let GameId::Steam(app_id) = game else {
+    pub(crate) fn of(&mut self, game: &GameKey) -> GameArt {
+        if let Some(art) = self.found.get(game) {
+            return art.clone();
+        }
+        let Ok(GameId::Steam(app_id)) = game.0.parse() else {
             return GameArt::default();
         };
-        let folders = folders(self.cache.join(app_id.get().to_string()));
-        GameArt {
+        let folders = folders(self.folder.join(app_id.to_string()));
+        let art = GameArt {
             cover: newest(&folders, &COVER_FILES),
             banner: newest(&folders, &BANNER_FILES),
             hero: newest(&folders, &HERO_FILES),
+        };
+        if art != GameArt::default() {
+            self.found.insert(game.clone(), art.clone());
         }
+        art
+    }
+
+    /// Looks every game up again from now on, because Steam may have changed an image.
+    pub(crate) fn forget(&mut self) {
+        self.found.clear();
     }
 }
 
@@ -71,87 +85,55 @@ fn newest(folders: &[PathBuf], names: &[&str]) -> Option<String> {
     })
 }
 
-fn modified(path: &Path) -> Option<std::time::SystemTime> {
+fn modified(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).ok()?.modified().ok()
 }
 
 #[cfg(test)]
 mod tests {
-    use stapes_core::{ExecutableName, SteamAppId};
-
     use super::*;
+    use crate::temp_dir::TempDir;
 
-    /// A Steam cache with the given files, removed when the test ends.
-    struct Cache(PathBuf);
-
-    impl Cache {
-        fn with(name: &str, files: &[&str]) -> Self {
-            let root =
-                std::env::temp_dir().join(format!("stapes-artwork-{name}-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&root);
-            for file in files {
-                let path = root.join(file);
-                fs::create_dir_all(path.parent().unwrap()).unwrap();
-                fs::write(path, b"x").unwrap();
-            }
-            Self(root)
-        }
-
-        fn art(&self, app_id: u32) -> GameArt {
-            Artwork::at(self.0.clone()).of(&GameId::Steam(SteamAppId::new(app_id)))
-        }
-
-        #[allow(clippy::unnecessary_wraps)]
-        fn path(&self, file: &str) -> Option<String> {
-            Some(self.0.join(file).to_string_lossy().into_owned())
-        }
+    fn image(folder: &TempDir, file: &str) -> String {
+        folder.write(file, "x").to_string_lossy().into_owned()
     }
 
-    impl Drop for Cache {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+    fn key(game: &str) -> GameKey {
+        GameKey(game.into())
     }
 
     #[test]
     fn finds_every_image_in_either_layout() {
-        let cache = Cache::with(
-            "layouts",
-            &[
-                r"21690\library_600x900.jpg",
-                r"21690\header.jpg",
-                r"21690\library_hero.jpg",
-                r"359550\5878a929\library_capsule.jpg",
-                r"359550\cd31c5a1\library_header.jpg",
-                r"359550\6a17af1c\library_hero.jpg",
-            ],
-        );
-        assert_eq!(
-            cache.art(21_690),
-            GameArt {
-                cover: cache.path(r"21690\library_600x900.jpg"),
-                banner: cache.path(r"21690\header.jpg"),
-                hero: cache.path(r"21690\library_hero.jpg"),
-            }
-        );
-        assert_eq!(
-            cache.art(359_550),
-            GameArt {
-                cover: cache.path(r"359550\5878a929\library_capsule.jpg"),
-                banner: cache.path(r"359550\cd31c5a1\library_header.jpg"),
-                hero: cache.path(r"359550\6a17af1c\library_hero.jpg"),
-            }
-        );
+        let folder = TempDir::new("artwork-layouts");
+        let older = GameArt {
+            cover: Some(image(&folder, r"21690\library_600x900.jpg")),
+            banner: Some(image(&folder, r"21690\header.jpg")),
+            hero: Some(image(&folder, r"21690\library_hero.jpg")),
+        };
+        let newer = GameArt {
+            cover: Some(image(&folder, r"359550\5878a929\library_capsule.jpg")),
+            banner: Some(image(&folder, r"359550\cd31c5a1\library_header.jpg")),
+            hero: Some(image(&folder, r"359550\6a17af1c\library_hero.jpg")),
+        };
+        let mut artwork = Artwork::new(folder.path().to_owned());
+        assert_eq!(artwork.of(&key("steam:21690")), older);
+        assert_eq!(artwork.of(&key("steam:359550")), newer);
     }
 
     #[test]
-    fn a_game_without_art_has_none() {
-        let cache = Cache::with("missing", &[r"21690\header.jpg"]);
-        assert_eq!(cache.art(21_690).cover, None);
-        assert_eq!(cache.art(1), GameArt::default());
-        let art = Artwork::at(cache.0.clone()).of(&GameId::Executable(
-            ExecutableName::from_path("game.exe").unwrap(),
-        ));
-        assert_eq!(art, GameArt::default());
+    fn a_game_without_images_is_looked_up_again() {
+        let folder = TempDir::new("artwork-late");
+        let mut artwork = Artwork::new(folder.path().to_owned());
+        assert_eq!(artwork.of(&key("steam:21690")), GameArt::default());
+        assert_eq!(artwork.of(&key("exe:game.exe")), GameArt::default());
+
+        let banner = image(&folder, r"21690\header.jpg");
+        assert_eq!(artwork.of(&key("steam:21690")).banner, Some(banner));
+
+        // From then on it is remembered, until told otherwise.
+        let cover = image(&folder, r"21690\library_600x900.jpg");
+        assert_eq!(artwork.of(&key("steam:21690")).cover, None);
+        artwork.forget();
+        assert_eq!(artwork.of(&key("steam:21690")).cover, Some(cover));
     }
 }

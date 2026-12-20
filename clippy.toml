@@ -1,3 +1,5 @@
+# Um teste que falha já é um pânico: o que é proibido no app pode nos testes.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
-doc-valid-idents = ["SQLite", "WebView2", "EarTrumpet", ".."]
+allow-panic-in-tests = true
+doc-valid-idents = ["SQLite", "WebView2", ".."]

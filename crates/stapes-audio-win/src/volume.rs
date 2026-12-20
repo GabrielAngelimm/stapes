@@ -1,10 +1,6 @@
 //! Knowing when a session's volume changes, and who changed it.
-//!
-//! The glue that `#[implement]` generates trips two pedantic lints
-//! (`ref_as_ptr`, `inline_always`). That code is windows-rs's, not ours, so the
-//! lints are allowed for this module only.
-#![allow(clippy::ref_as_ptr, clippy::inline_always)]
 
+use stapes_core::Volume;
 use windows::Win32::Media::Audio::{
     AudioSessionDisconnectReason, AudioSessionState, IAudioSessionControl2, IAudioSessionEvents,
     IAudioSessionEvents_Impl,
@@ -41,8 +37,8 @@ impl ChangedBy {
 /// A change to a session's volume that Stapes did not make.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VolumeChange {
-    /// The new volume as the mixer shows it, from 0.0 to 1.0.
-    pub amplitude: f32,
+    /// The new volume.
+    pub volume: Volume,
     /// Who made it.
     pub by: ChangedBy,
 }
@@ -53,10 +49,6 @@ pub struct VolumeWatch {
     control: IAudioSessionControl2,
     events: IAudioSessionEvents,
 }
-
-// SAFETY: created and dropped only on threads that joined the COM multithreaded apartment; MTA
-// interface pointers may be called from any MTA thread.
-unsafe impl Send for VolumeWatch {}
 
 impl VolumeWatch {
     pub(crate) fn start(
@@ -97,14 +89,15 @@ struct SessionEvents {
 impl IAudioSessionEvents_Impl for SessionEvents_Impl {
     fn OnSimpleVolumeChanged(
         &self,
-        amplitude: f32,
+        volume: f32,
         _muted: BOOL,
         signature: *const GUID,
     ) -> windows_core::Result<()> {
         // SAFETY: Windows passes either null or a GUID that is valid during the call.
         let signature = unsafe { signature.as_ref() }.copied().unwrap_or_default();
         if let Some(by) = ChangedBy::from_signature(signature) {
-            (self.on_change)(VolumeChange { amplitude, by });
+            let volume = Volume::new(volume);
+            (self.on_change)(VolumeChange { volume, by });
         }
         Ok(())
     }

@@ -3,7 +3,7 @@
 // no navegador, durante o desenvolvimento, `SampleEngine` (`sample.ts`) usa dados de exemplo.
 
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import {
   PROTOCOL_VERSION,
@@ -44,9 +44,9 @@ export interface EngineLink {
 export class PipeEngine implements EngineLink {
   #showCallbacks = new Set<() => void>();
   #openedCallbacks = new Set<(session: SessionView) => void>();
-  // Ouve o motor durante toda a vida da janela (a interface só existe enquanto é usada).
-  #listening = listen<string>("engine", (event) => {
-    const message = JSON.parse(event.payload) as ToUi;
+  // Ouve o motor durante toda a vida da janela (a interface só existe enquanto é usada). Só o que é para
+  // ela: o `listen` geral também receberia o que vai para as outras.
+  #listening = getCurrentWebviewWindow().listen<ToUi>("engine", ({ payload: message }) => {
     if (message.type === "showPanel") this.#showCallbacks.forEach((callback) => callback());
     if (message.type === "gameOpened") this.#openedCallbacks.forEach((callback) => callback(message));
     this.#dispatch?.(message);
@@ -68,7 +68,7 @@ export class PipeEngine implements EngineLink {
   }
 
   send(message: ToEngine): void {
-    this.#ask("send_to_engine", { message: JSON.stringify(message) });
+    this.#ask("send_to_engine", { command: message });
   }
 
   watch(subject: WatchSubject, enabled: boolean): void {
@@ -93,10 +93,9 @@ export class PipeEngine implements EngineLink {
   onGameOpened(callback: (session: SessionView) => void): () => void {
     this.#openedCallbacks.add(callback);
     void this.#listening
-      .then(() => invoke<string | null>("take_latest_notice"))
-      .then((line) => {
-        const message = line ? (JSON.parse(line) as ToUi) : null;
-        if (message?.type === "gameOpened" && this.#openedCallbacks.has(callback)) callback(message);
+      .then(() => invoke<SessionView | null>("take_latest_notice"))
+      .then((session) => {
+        if (session && this.#openedCallbacks.has(callback)) callback(session);
       });
     return () => this.#openedCallbacks.delete(callback);
   }

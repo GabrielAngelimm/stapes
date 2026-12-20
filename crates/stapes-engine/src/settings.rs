@@ -4,13 +4,41 @@ use stapes_core::{Decibels, GainPolicy};
 use stapes_ipc::Settings;
 use stapes_store::{Store, StoreError};
 
-/// Whether Stapes starts with Windows (on unless the player turns it off).
-pub(crate) const START_WITH_WINDOWS: &str = "start_with_windows";
-/// Whether the launch notice shows when a game opens (on unless turned off).
-pub(crate) const LAUNCH_NOTICE: &str = "launch_notice";
 const BLIND_SHIELD: &str = "blind_shield_db";
 
-/// The gain rules the player chose: reference and blind shield.
+/// A preference that is on until the player turns it off.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Switch {
+    /// Show a notice when a game opens.
+    LaunchNotice,
+    /// Start Stapes with Windows.
+    StartWithWindows,
+}
+
+impl Switch {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::LaunchNotice => "launch_notice",
+            Self::StartWithWindows => "start_with_windows",
+        }
+    }
+
+    /// Whether it is on.
+    pub(crate) fn is_on(self, store: &Store) -> bool {
+        store.flag(self.key(), true).unwrap_or(true)
+    }
+
+    /// Turns it on or off.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub(crate) fn turn(self, store: &Store, on: bool) -> Result<(), StoreError> {
+        store.set_flag(self.key(), on)
+    }
+}
+
+/// The gain rules the player chose.
 ///
 /// # Errors
 ///
@@ -18,12 +46,12 @@ const BLIND_SHIELD: &str = "blind_shield_db";
 pub(crate) fn policy(store: &Store) -> Result<GainPolicy, StoreError> {
     let shield = store
         .setting(BLIND_SHIELD)?
-        .and_then(|value| value.parse::<f32>().ok())
+        .and_then(|value| value.parse().ok())
         .map_or(GainPolicy::DEFAULT_BLIND_SHIELD, Decibels::new);
     Ok(GainPolicy::new(store.reference()?.unwrap_or_default()).with_blind_shield(shield))
 }
 
-/// Stores the blind shield.
+/// Stores what a game gets until it is measured.
 ///
 /// # Errors
 ///
@@ -37,8 +65,8 @@ pub(crate) fn view(store: &Store, policy: GainPolicy) -> Settings {
     Settings {
         reference_chosen: store.reference().is_ok_and(|chosen| chosen.is_some()),
         blind_shield_db: policy.blind_shield().get(),
-        launch_notice: store.flag(LAUNCH_NOTICE, true).unwrap_or(true),
-        start_with_windows: store.flag(START_WITH_WINDOWS, true).unwrap_or(true),
+        launch_notice: Switch::LaunchNotice.is_on(store),
+        start_with_windows: Switch::StartWithWindows.is_on(store),
     }
 }
 
@@ -66,9 +94,11 @@ mod tests {
             .set_reference(Reference::new(Lufs::new(-18.0)))
             .unwrap();
         save_blind_shield(&store, Decibels::new(-15.0)).unwrap();
+        Switch::LaunchNotice.turn(&store, false).unwrap();
         let policy = policy(&store).unwrap();
         assert_eq!(policy.blind_shield(), Decibels::new(-15.0));
         assert_eq!(policy.reference().get(), Lufs::new(-18.0));
-        assert!(view(&store, policy).reference_chosen);
+        let settings = view(&store, policy);
+        assert!(settings.reference_chosen && !settings.launch_notice);
     }
 }

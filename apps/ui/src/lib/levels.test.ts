@@ -32,7 +32,6 @@ const session: SessionView = {
   gainDb: -4,
   adjustmentDb: 0,
   loudnessLufs: -17,
-  source: { kind: "measured" },
   art: { cover: null, banner: null, hero: null },
 };
 

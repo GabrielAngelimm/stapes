@@ -1,6 +1,6 @@
 [package]
 name = "stapes-store"
-description = "Banco local do Stapes (SQLite): perfis de loudness, ajustes finos, apps ignorados, referência e o diário de volumes que impede um volume de ficar preso."
+description = "Banco local do Stapes (SQLite): o volume medido de cada jogo, as escolhas de quem joga e o diário de volumes, que devolve cada um ao lugar."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

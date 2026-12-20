@@ -17,6 +17,7 @@ tauri-build.workspace = true
 [dependencies]
 serde.workspace = true
 stapes-ipc.workspace = true
+stapes-win.workspace = true
 tauri = { workspace = true, features = ["protocol-asset"] }
 tauri-plugin-single-instance.workspace = true
 

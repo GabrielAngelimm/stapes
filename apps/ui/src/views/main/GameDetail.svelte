@@ -17,7 +17,6 @@
   import {
     NOT_A_GAME,
     describeLouder,
-    describeSource,
     describeWhen,
     formatAutomatic,
     formatTechnical,
@@ -80,7 +79,6 @@
     if (game.ignored) return "Só com a proteção ligada";
     if (waitsForMeasure) return "Fica para a próxima vez que abrir";
     if (loudness === null) return "Ainda não foi medido";
-    if (game.source.kind === "community") return "Ainda não foi medido neste PC";
     return null;
   });
 
@@ -182,8 +180,8 @@
             <summary class="st-pad st-pad--half">{@render details()}</summary>
             <dl class="caption">
               <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
+              <div><dt>Seu volume</dt><dd class="readout-sm">{formatTechnical(referenceLufs, "LUFS")}</dd></div>
               <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
-              <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
             </dl>
           </details>
         {:else}

@@ -1,37 +1,27 @@
 //! Everything that can happen to the engine, delivered to the orchestrator thread.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use stapes_audio_win::{AudioSession, VolumeChange};
-use stapes_core::{GameId, Lufs, Session, SessionId};
+use stapes_audio_win::VolumeChange;
+use stapes_core::{GameId, Lufs, Reading, Session, SessionId, Volume};
 use stapes_ipc::ToEngine;
+use stapes_steam::Catalog;
 use stapes_win::tray::TrayEvent;
 
-use crate::ceiling::Ceiling;
+use crate::audio::GameAudio;
 use crate::knowledge::GameIdentity;
-
-/// A game opened audio and the fast path already applied its first gain.
-pub(crate) struct Opened {
-    /// The mixer session.
-    pub(crate) audio: AudioSession,
-    /// The domain session, already started.
-    pub(crate) session: Session,
-    /// Which game it is.
-    pub(crate) identity: GameIdentity,
-    /// The player's own mixer volume, which Stapes' gain is relative to.
-    pub(crate) ceiling: Ceiling,
-    /// Time from Windows reporting the session to the gain being applied.
-    pub(crate) latency: Duration,
-    /// Whether the game opened audio just now (not found already open at startup or rescan).
-    pub(crate) fresh: bool,
-}
 
 /// Messages to the orchestrator.
 pub(crate) enum EngineEvent {
-    /// A recognized game opened an audio session.
+    /// A game opened audio, and the fast path already applied its first gain.
     Opened(Box<Opened>),
-    /// A game the player said never to turn down opened a session. Stapes did not touch it.
-    OpenedIgnored(GameIdentity),
+    /// Something the player wants left alone opened audio.
+    LeftAlone(LeftAlone),
+    /// A game that is not in the library opened audio: it was just installed.
+    LibraryChanged,
+    /// The Steam library was read, or could not be.
+    CatalogRead(Option<Catalog>),
     /// Someone other than Stapes changed a session's volume in the mixer.
     VolumeChanged {
         /// The session.
@@ -39,19 +29,19 @@ pub(crate) enum EngineEvent {
         /// Its new volume, and who set it.
         change: VolumeChange,
     },
-    /// A running measurement heard one more second of audible sound.
+    /// A game being measured played one more second of audible sound.
     Heard {
-        /// The game being measured.
+        /// The game.
         game: GameId,
         /// How much was heard so far.
         audible: Duration,
     },
-    /// A measurement finished.
+    /// A measurement got to a reading.
     Measured {
         /// The measured game.
         game: GameId,
-        /// Its loudness, already corrected for the volume it played at.
-        loudness: Lufs,
+        /// How loud it is.
+        reading: Reading,
     },
     /// Live loudness of the session the panel shows.
     Meter {
@@ -59,7 +49,7 @@ pub(crate) enum EngineEvent {
         session: SessionId,
         /// The game's own loudness.
         input: Lufs,
-        /// What reaches the player after Stapes' gain.
+        /// What reaches the player, after the mixer.
         output: Lufs,
     },
     /// The interface that was sending commands closed.
@@ -72,4 +62,30 @@ pub(crate) enum EngineEvent {
     Tray(TrayEvent),
     /// Stop: restore every volume and exit.
     Shutdown,
+}
+
+/// A game's session, already playing at its first gain.
+pub(crate) struct Opened {
+    /// Which game it is.
+    pub(crate) identity: GameIdentity,
+    /// The session in the mixer.
+    pub(crate) audio: Arc<dyn GameAudio>,
+    /// The domain's session, already started.
+    pub(crate) session: Session,
+    /// The player's own mixer volume, which Stapes' gain is relative to.
+    pub(crate) ceiling: Volume,
+    /// Whether the game opened audio just now, and was not found with it already open.
+    pub(crate) fresh: bool,
+    /// Time from Windows reporting the session to the gain being applied.
+    pub(crate) latency: Duration,
+}
+
+/// A session Stapes does not manage.
+pub(crate) struct LeftAlone {
+    /// What opened it.
+    pub(crate) identity: GameIdentity,
+    /// Names the volume Windows keeps for it.
+    pub(crate) volume: String,
+    /// Where its slider was put back, if the mixer still showed a volume Stapes had left.
+    pub(crate) given_back: Option<Volume>,
 }

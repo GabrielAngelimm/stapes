@@ -19,17 +19,13 @@ export const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: "notGames", label: "Não são jogos" },
 ];
 
-export function isMeasured(game: LibraryGame): boolean {
-  return game.loudnessLufs !== null;
-}
-
 export function matchesFilter(game: LibraryGame, filter: LibraryFilter): boolean {
   if (!game.isGame) return filter === "notGames";
   switch (filter) {
     case "all":
       return true;
     case "measured":
-      return isMeasured(game);
+      return game.loudnessLufs !== null;
     case "never":
       return game.lastSeenMs === null && !game.ignored;
     case "ignored":
@@ -90,10 +86,7 @@ export function describeLibraryState(
     case "measuring":
       return { sign: "unmeasured", text: "Medindo agora", about: describeSession(session, referenceLufs) };
     case "protecting":
-    case "adjusting":
       return { ...resting, text: "Protegendo agora", about: resting.text };
-    case "paused":
-      return { sign: "unprotected", text: "Pausado", about: "Toca no volume original" };
     default:
       return resting;
   }

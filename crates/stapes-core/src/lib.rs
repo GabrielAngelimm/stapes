@@ -6,14 +6,14 @@
 //! the engine must set. This "functional core, imperative shell" split keeps
 //! every rule deterministic and testable without a running game.
 
-pub mod game;
-pub mod policy;
-pub mod profile;
-pub mod session;
-pub mod units;
+mod game;
+mod policy;
+mod reading;
+mod session;
+mod units;
 
 pub use game::{ExecutableName, GameId, ParseGameIdError, SteamAppId};
 pub use policy::{Adjustment, GainPolicy, Reference};
-pub use profile::{LoudnessProfile, ProfileSource};
+pub use reading::Reading;
 pub use session::{Phase, Session, SessionId, Timing};
-pub use units::{Decibels, Lufs};
+pub use units::{Decibels, Lufs, Volume};

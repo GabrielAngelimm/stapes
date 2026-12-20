@@ -1,129 +1,139 @@
 //! One game's audio session while the engine manages it.
 
+use std::any::Any;
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use stapes_audio_win::{AudioError, AudioSession, ChangedBy, VolumeChange, VolumeWatch};
-use stapes_core::{Decibels, Phase, Session};
+use stapes_audio_win::{AudioError, ChangedBy, VolumeChange};
+use stapes_core::{Decibels, Session};
 
+use crate::audio::GameAudio;
 use crate::events::{EngineEvent, Opened};
 use crate::knowledge::GameIdentity;
-use crate::measure::Plan;
 use crate::slider::{Moved, Slider};
 
 /// A managed session: the domain's state, the Windows session it drives, and its slider.
 pub(crate) struct Tracked {
-    pub(crate) session: Session,
     pub(crate) identity: GameIdentity,
-    audio: AudioSession,
+    pub(crate) session: Session,
+    audio: Arc<dyn GameAudio>,
     slider: Slider,
     /// Who else moved the slider last, if that was not recorded yet.
     unrecorded: Option<ChangedBy>,
     /// The player said it is not a game, so it is on its way out.
-    leaving: bool,
+    is_leaving: bool,
     /// Reports the changes Stapes did not make. `None` if Windows refused.
-    _watch: Option<VolumeWatch>,
+    _watch: Option<Box<dyn Any>>,
 }
 
 impl Tracked {
     /// Takes over a session the fast path opened, already at its first gain, and starts
     /// reporting its volume changes to `events`.
     pub(crate) fn new(opened: Opened, events: Sender<EngineEvent>) -> Self {
-        let session = opened.session.id();
-        let watch = opened
-            .audio
-            .watch_volume(move |change| {
-                let _ = events.send(EngineEvent::VolumeChanged { session, change });
-            })
-            .inspect_err(|error| {
-                tracing::warn!(game = %opened.identity.title, %error, "cannot follow the game's volume");
-            });
+        let Opened {
+            identity,
+            audio,
+            session,
+            ceiling,
+            ..
+        } = opened;
+        let id = session.id();
+        let watch = audio.watch_volume(Box::new(move |change| {
+            let session = id;
+            let _ = events.send(EngineEvent::VolumeChanged { session, change });
+        }));
+        if let Err(error) = &watch {
+            tracing::warn!(game = %identity.title, %error, "cannot follow the game's volume");
+        }
         let mut tracked = Self {
-            slider: Slider::new(opened.ceiling, opened.session.gain()),
-            session: opened.session,
-            identity: opened.identity,
-            audio: opened.audio,
+            slider: Slider::new(ceiling, session.gain()),
+            identity,
+            session,
+            audio,
             unrecorded: None,
-            leaving: false,
+            is_leaving: false,
             _watch: watch.ok(),
         };
         // A change made before Windows was asked to report them. So soon, it is the game's.
-        if let Ok(amplitude) = tracked.audio.amplitude() {
+        if let Ok(volume) = tracked.audio.volume() {
             let by = ChangedBy::App;
-            tracked.on_volume_changed(VolumeChange { amplitude, by });
+            tracked.on_volume_changed(VolumeChange { volume, by });
         }
         tracked
     }
 
     /// The Windows session.
-    pub(crate) const fn audio(&self) -> &AudioSession {
+    pub(crate) fn audio(&self) -> &Arc<dyn GameAudio> {
         &self.audio
     }
 
     /// Where the session's slider is, and where it would be without Stapes.
-    pub(crate) const fn slider(&self) -> Slider {
-        self.slider
+    pub(crate) const fn slider(&self) -> &Slider {
+        &self.slider
     }
 
     /// It is not a game after all: its volume glides back to the player's own, so it does not
     /// jump up, and then there is nothing left to manage.
     pub(crate) fn leave(&mut self, now: Duration) {
-        self.leaving = true;
+        self.is_leaving = true;
         self.session.ignore(now);
+    }
+
+    /// It is a game after all. If it was on its way out, it turns back from where it is, and
+    /// the gain to set is returned if it is a new one.
+    pub(crate) fn stay(&mut self, now: Duration) -> Option<Decibels> {
+        std::mem::take(&mut self.is_leaving)
+            .then(|| self.session.protect(now))
+            .flatten()
     }
 
     /// Whether it is on its way out, so nothing shows it any more.
     pub(crate) const fn is_leaving(&self) -> bool {
-        self.leaving
+        self.is_leaving
     }
 
     /// Whether there is nothing left to manage: the game closed this session for good, or it was
     /// leaving and its volume is back.
     pub(crate) fn is_done(&self) -> bool {
-        let gliding = matches!(self.session.phase(), Phase::Ramping { .. });
-        self.audio.is_expired() || (self.leaving && !gliding)
+        self.audio.is_expired() || (self.is_leaving && !self.session.is_gliding())
     }
 
     /// Plays `gain` under the player's volume.
     pub(crate) fn set_gain(&mut self, gain: Decibels) -> Result<(), AudioError> {
-        self.audio.set_amplitude(self.slider.play(gain))
-    }
-
-    /// How to measure the game through this session.
-    pub(crate) fn measurement_plan(&self) -> Plan {
-        Plan {
-            process_id: self.audio.process_id(),
-            volume: self.slider.shown(),
-            window: self.session.timing().measure_for,
-        }
+        self.audio.set_volume(self.slider.play(gain))
     }
 
     /// Takes in a change Stapes did not make (ADR 0011).
     pub(crate) fn on_volume_changed(&mut self, change: VolumeChange) {
-        let moved = self.slider.on_change(change);
-        if moved != Moved::No {
-            self.unrecorded = Some(change.by);
-        }
         let game = &self.identity.title;
-        let volume = change.amplitude;
+        let volume = change.volume;
+        let moved = self.slider.on_change(change);
         match moved {
-            Moved::No | Moved::ByPlayer => {}
-            Moved::ByGame { back_to } => match self.audio.set_amplitude(back_to) {
+            Moved::No => return,
+            Moved::ByPlayer | Moved::ByGame { back_to: None } => {}
+            Moved::ByGame {
+                back_to: Some(back_to),
+            } => match self.audio.set_volume(back_to) {
                 Ok(()) => {
-                    tracing::info!(%game, volume, back_to, "the game set its own volume; Stapes' gain is back on it");
+                    tracing::debug!(%game, %volume, %back_to, "the game set its own volume; Stapes' gain is back under it");
                 }
                 Err(error) => {
-                    tracing::warn!(%game, volume, %error, "the game set its own volume, and the gain could not go back on it");
+                    tracing::warn!(%game, %volume, %error, "the game set its own volume, and the gain could not go back under it");
                 }
             },
             Moved::ByGameForGood => {
-                tracing::warn!(%game, volume, "the game keeps setting its own volume; leaving it there");
+                tracing::warn!(%game, %volume, "the game keeps setting its own volume; leaving it there");
             }
         }
+        self.unrecorded = Some(change.by);
+        self.session.moved_to(self.slider.gain());
     }
 
-    /// Who else moved the slider since the last call, if anyone did.
-    pub(crate) const fn take_unrecorded(&mut self) -> Option<ChangedBy> {
+    /// Takes note of where the slider is. Returns who else moved it since the last time, if
+    /// anyone did. Call it now and then: a slider being dragged changes dozens of times a second.
+    pub(crate) fn settle(&mut self) -> Option<ChangedBy> {
+        self.slider.settle();
         self.unrecorded.take()
     }
 
@@ -134,6 +144,6 @@ impl Tracked {
     /// last played the game at: if Windows does not keep the volume given back, that is what
     /// the next opening shows, and it must not be taken for the player's choice.
     pub(crate) fn give_back(&self) -> Result<(), AudioError> {
-        self.audio.set_amplitude(self.slider.ceiling().get())
+        self.audio.set_volume(self.slider.ceiling())
     }
 }

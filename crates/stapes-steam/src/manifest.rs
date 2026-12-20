@@ -1,6 +1,4 @@
-//! Installed game metadata, from `steamapps/appmanifest_<id>.acf`.
-
-use std::path::{Path, PathBuf};
+//! Installed game metadata, from `steamapps\appmanifest_<id>.acf`.
 
 use stapes_core::SteamAppId;
 
@@ -13,7 +11,7 @@ pub struct AppManifest {
     pub app_id: SteamAppId,
     /// The name shown in the Steam library.
     pub name: String,
-    /// The folder under `steamapps/common` where the game lives.
+    /// The folder under `steamapps\common` where the game lives.
     pub install_dir: String,
     /// How much disk the game takes, in bytes. Zero if the manifest does not say.
     pub size_on_disk: u64,
@@ -41,11 +39,17 @@ impl AppManifest {
     /// Fails when the file is not VDF, lacks `AppState`, `appid`, `name` or
     /// `installdir`, or has a non-numeric `appid`.
     pub fn parse(contents: &str) -> Result<Self, ManifestError> {
-        let doc = vdf::parse(contents)?;
-        let state = doc
+        let document = vdf::parse(contents)?;
+        let state = document
             .section("AppState")
             .ok_or(ManifestError::MissingField("AppState"))?;
-        let field = |key: &'static str| state.text(key).ok_or(ManifestError::MissingField(key));
+        let field = |key: &'static str| {
+            state
+                .text(key)
+                // An empty folder would make everything in the library belong to this game.
+                .filter(|value| !value.is_empty())
+                .ok_or(ManifestError::MissingField(key))
+        };
 
         let raw_id = field("appid")?;
         let app_id = raw_id
@@ -63,15 +67,14 @@ impl AppManifest {
                 .unwrap_or(0),
         })
     }
+}
 
-    /// The game's folder inside the given library.
-    #[must_use]
-    pub fn install_path(&self, library: &Path) -> PathBuf {
-        library
-            .join("steamapps")
-            .join("common")
-            .join(&self.install_dir)
-    }
+/// Whether a file name in `steamapps` is a game's manifest.
+#[must_use]
+pub fn is_manifest(name: &str) -> bool {
+    name.strip_prefix("appmanifest_")
+        .and_then(|rest| rest.strip_suffix(".acf"))
+        .is_some_and(|id| id.parse::<u32>().is_ok())
 }
 
 #[cfg(test)]
@@ -100,18 +103,14 @@ mod tests {
     }
 
     #[test]
-    fn builds_the_install_path_inside_the_library() {
-        let manifest = AppManifest::parse(CS2).unwrap();
-        let path = manifest.install_path(Path::new(r"D:\SteamLibrary"));
-        assert!(path.ends_with(Path::new(
-            "steamapps/common/Counter-Strike Global Offensive"
-        )));
-    }
-
-    #[test]
-    fn names_the_missing_field() {
-        let err = AppManifest::parse(r#""AppState" { "appid" "730" "name" "X" }"#).unwrap_err();
-        assert_eq!(err, ManifestError::MissingField("installdir"));
+    fn names_the_field_that_is_missing_or_empty() {
+        for folder in ["", r#""installdir" """#] {
+            let manifest = format!(r#""AppState" {{ "appid" "730" "name" "X" {folder} }}"#);
+            assert_eq!(
+                AppManifest::parse(&manifest),
+                Err(ManifestError::MissingField("installdir"))
+            );
+        }
     }
 
     #[test]
@@ -119,5 +118,13 @@ mod tests {
         let err = AppManifest::parse(r#""AppState" { "appid" "abc" "name" "X" "installdir" "X" }"#)
             .unwrap_err();
         assert_eq!(err, ManifestError::InvalidAppId("abc".into()));
+    }
+
+    #[test]
+    fn manifests_are_told_from_the_other_files_next_to_them() {
+        assert!(is_manifest("appmanifest_730.acf"));
+        assert!(!is_manifest("appmanifest_730.acf.tmp"));
+        assert!(!is_manifest("appworkshop_730.acf"));
+        assert!(!is_manifest("libraryfolders.vdf"));
     }
 }

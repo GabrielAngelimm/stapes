@@ -1,6 +1,6 @@
 [package]
 name = "stapes-win"
-description = "Integração com o shell do Windows: ícone na bandeja e servidor de named pipes. Junto com stapes-audio-win, os únicos crates com `unsafe`."
+description = "Integração com o Windows: ícone na bandeja, named pipes, instância única, memória residente. Com stapes-audio-win, os únicos crates com `unsafe`."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 windows-core.workspace = true
+windows-registry.workspace = true
 
 [dependencies.windows]
 workspace = true
@@ -16,11 +17,15 @@ features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Security",
+  "Win32_Security_Authorization",
   "Win32_Storage_FileSystem",
   "Win32_System_IO",
   "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
   "Win32_System_Pipes",
+  "Win32_System_RemoteDesktop",
   "Win32_System_Threading",
+  "Win32_UI_HiDpi",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ]

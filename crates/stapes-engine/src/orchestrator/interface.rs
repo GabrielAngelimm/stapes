@@ -2,73 +2,45 @@
 
 use std::time::{Duration, Instant};
 
-use stapes_core::{Adjustment, Decibels, GameId, Lufs, Reference, SessionId};
+use stapes_core::{Adjustment, Decibels, GameId, Lufs, SessionId};
 use stapes_ipc::{GameKey, MeterFrame, PROTOCOL_VERSION, SessionView, Snapshot, ToEngine, ToUi};
-use stapes_store::StoreError;
+use stapes_win::notifications;
 use stapes_win::tray::TrayState;
 
-use super::{Orchestrator, Watching};
+use super::Orchestrator;
 use crate::knowledge::Knowledge;
+use crate::settings::{self, Switch};
+use crate::shell::{self, View};
 use crate::tracked::Tracked;
-use crate::{autostart, library, settings, shell, view};
+use crate::{library, view};
 
 /// How many recent games the panel lists.
 const RECENT_GAMES: usize = 3;
+/// How long a notice is still news. The interface takes about a second to start.
+const NOTICE_LASTS: Duration = Duration::from_secs(10);
+
+/// What the interface's windows want to keep receiving.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Watching {
+    pub(super) meters: bool,
+    pub(super) library: bool,
+}
+
+/// A game that opened while the interface was not running.
+pub(super) struct Notice {
+    opened: SessionView,
+    since: Instant,
+}
 
 impl Orchestrator {
-    /// The interface closed: nobody is watching anything.
-    pub(super) fn on_ui_closed(&mut self) {
-        self.watching = Watching::default();
-        self.refresh_listening();
-    }
-
-    /// A window is ready to listen: it gets the full state, and the launch notice that started
-    /// the interface, if any.
-    fn on_ui_hello(&mut self) {
-        self.ui.send(&ToUi::Hello {
-            protocol: PROTOCOL_VERSION,
-            engine_version: env!("CARGO_PKG_VERSION").to_owned(),
-        });
-        self.publish();
-        if let Some(notice) = self.pending_notice.take() {
-            self.ui.send(&ToUi::GameOpened(notice));
-        }
-    }
-
-    pub(super) fn on_tray_open(&self) {
-        if self.ui.connected() {
-            self.ui.send(&ToUi::ShowPanel);
-        } else {
-            shell::launch_interface();
-        }
-    }
-
-    pub(super) fn on_tray_open_window(&self) {
-        if self.ui.connected() {
-            self.ui.send(&ToUi::ShowMain);
-        } else {
-            shell::launch_interface_for_main();
-        }
-    }
-
     pub(super) fn on_command(&mut self, command: ToEngine) {
         match command {
-            ToEngine::Hello { protocol } if protocol != PROTOCOL_VERSION => {
-                tracing::warn!(
-                    interface = protocol,
-                    engine = PROTOCOL_VERSION,
-                    "interface speaks another protocol version"
-                );
-            }
-            ToEngine::Hello { .. } => self.on_ui_hello(),
+            ToEngine::Hello { protocol } => self.on_ui_hello(protocol),
             ToEngine::WatchMeters { enabled } => {
                 self.watching.meters = enabled;
                 self.refresh_listening();
             }
-            ToEngine::WatchLibrary { enabled } => {
-                self.watching.library = enabled;
-                self.publish_library();
-            }
+            ToEngine::WatchLibrary { enabled } => self.watch_library(enabled),
             ToEngine::SetAdjustment { game, db } => {
                 let adjustment = Adjustment::new(Decibels::new(db));
                 with_game(&game, |game| self.set_adjustment(game, adjustment));
@@ -78,63 +50,75 @@ impl Orchestrator {
             ToEngine::NotAGame { game } => with_game(&game, |game| self.set_is_game(game, false)),
             ToEngine::IsAGame { game } => with_game(&game, |game| self.set_is_game(game, true)),
             ToEngine::Remeasure { game } => with_game(&game, |game| self.remeasure(game)),
-            ToEngine::SetReference { lufs } => {
-                let reference = Reference::new(Lufs::new(lufs));
-                tracing::info!(reference = %reference.get(), "the player picked their volume");
-                report("reference", self.store.set_reference(reference));
-                self.change_policy(|policy| policy.with_reference(reference));
-            }
-            ToEngine::SetBlindShield { db } => {
-                let shield = Decibels::new(db);
-                report(
-                    "blind shield",
-                    settings::save_blind_shield(&self.store, shield),
-                );
-                self.change_policy(|policy| policy.with_blind_shield(shield));
-            }
-            ToEngine::SetLaunchNotice { enabled } => {
-                let saved = self.store.set_flag(settings::LAUNCH_NOTICE, enabled);
-                report("launch notice", saved);
-                self.publish();
-            }
+            ToEngine::SetReference { lufs } => self.set_reference(Lufs::new(lufs)),
+            ToEngine::SetBlindShield { db } => self.set_blind_shield(Decibels::new(db)),
+            ToEngine::SetLaunchNotice { enabled } => self.turn(Switch::LaunchNotice, enabled),
             ToEngine::SetStartWithWindows { enabled } => {
-                let saved = self.store.set_flag(settings::START_WITH_WINDOWS, enabled);
-                report("start with Windows", saved);
-                autostart::sync(&self.store);
-                self.publish();
-            }
-            ToEngine::Pause { .. } | ToEngine::Resume => {
-                tracing::info!("pausing is not available yet in this version");
+                self.turn(Switch::StartWithWindows, enabled);
             }
         }
     }
 
-    /// Shows the launch notice of a session, unless the player turned notices off or a
-    /// full-screen game or Focus Assist means "do not disturb".
-    pub(super) fn show_notice(&mut self, id: SessionId) {
-        let wanted = self.store.flag(settings::LAUNCH_NOTICE, true);
-        if !wanted.unwrap_or(true) {
+    /// A window is ready to listen: it gets the full state, and the notice that started the
+    /// interface, if any.
+    fn on_ui_hello(&mut self, protocol: u16) {
+        self.ui.send(&ToUi::Hello {
+            protocol: PROTOCOL_VERSION,
+            engine_version: env!("CARGO_PKG_VERSION").to_owned(),
+        });
+        if protocol != PROTOCOL_VERSION {
+            tracing::warn!(protocol, "the interface is from another version of Stapes");
             return;
         }
-        let Some(notice) = self.view_of(id) else {
+        self.publish();
+        if let Some(notice) = self.notice.take()
+            && notice.since.elapsed() < NOTICE_LASTS
+        {
+            self.ui.send(&ToUi::GameOpened(notice.opened));
+        }
+    }
+
+    /// The interface closed: nobody is watching anything.
+    pub(super) fn on_ui_closed(&mut self) {
+        self.watching = Watching::default();
+        self.refresh_listening();
+    }
+
+    /// Asks the interface for a window, or starts it on that one.
+    pub(super) fn show(&self, request: &ToUi, view: View) {
+        if self.ui.is_connected() {
+            self.ui.send(request);
+        } else {
+            shell::launch_interface(view);
+        }
+    }
+
+    /// Shows the launch notice of a session, unless the player turned notices off or is not to
+    /// be disturbed.
+    pub(super) fn show_notice(&mut self, id: SessionId) {
+        if !Switch::LaunchNotice.is_on(&self.records.store) {
+            return;
+        }
+        if notifications::player_is_busy() {
+            tracing::info!("the player is busy; no launch notice");
+            return;
+        }
+        let Some(open) = self.open.get(&id) else {
             return;
         };
-        if stapes_win::notifications::player_is_busy() {
-            tracing::info!(game = %notice.title, "player is busy (full screen or do not disturb); skipping the launch notice");
-            return;
-        }
-        if self.ui.connected() {
-            self.ui.send(&ToUi::GameOpened(notice));
+        let mut opened = self.view_of(open, &self.records.knowledge.lock());
+        opened.art = self.artwork.of(&opened.game);
+        if self.ui.is_connected() {
+            self.ui.send(&ToUi::GameOpened(opened));
         } else {
-            self.pending_notice = Some(notice);
-            shell::launch_interface_for_notice();
+            let since = Instant::now();
+            self.notice = Some(Notice { opened, since });
+            shell::launch_interface(View::Notice);
         }
     }
 
-    // ----- Live meter ---------------------------------------------------------------------------
-
     pub(super) fn on_meter(&mut self, session: SessionId, input: Lufs, output: Lufs) {
-        if !self.ui.connected() {
+        if !self.ui.is_connected() {
             // It froze and was disconnected, without closing.
             self.on_ui_closed();
         } else if self.watching.meters {
@@ -146,121 +130,110 @@ impl Orchestrator {
         }
     }
 
-    // ----- State --------------------------------------------------------------------------------
-
     /// Sends the full state to the interface and updates the tray icon.
     pub(super) fn publish(&mut self) {
         self.update_tray();
-        if !self.ui.connected() {
-            return;
+        if self.ui.is_connected() {
+            let snapshot = self.snapshot();
+            self.ui.send(&ToUi::Snapshot(snapshot));
         }
-        let Ok(knowledge) = self.knowledge.lock() else {
-            return;
-        };
-        let snapshot = self.snapshot(&knowledge);
-        drop(knowledge);
-        self.ui.send(&ToUi::Snapshot(snapshot));
     }
 
-    fn snapshot(&self, knowledge: &Knowledge) -> Snapshot {
-        let open = self.playing();
-        let is_open = |game: &GameId| open.iter().any(|tracked| tracked.session.game() == game);
-        let is_listed = |game: &GameId| knowledge.is_game(game) && !knowledge.is_ignored(game);
-        let recent = self
-            .store
-            .recent()
-            .unwrap_or_default()
+    /// Like [`publish`](Self::publish), after something the library shows changed too.
+    pub(super) fn publish_all(&mut self) {
+        self.publish();
+        self.publish_library();
+    }
+
+    fn snapshot(&mut self) -> Snapshot {
+        let policy = self.records.knowledge.lock().policy();
+        let settings = settings::view(&self.records.store, policy);
+        let seen = self.records.recent();
+
+        let playing = self.playing();
+        let is_open = |game: &GameId| playing.iter().any(|open| open.session.game() == game);
+        let knowledge = self.records.knowledge.lock();
+        let sessions = playing.iter().map(|open| self.view_of(open, &knowledge));
+        let recent = seen
             .iter()
-            .filter(|seen| !is_open(&seen.game) && is_listed(&seen.game))
+            .filter(|seen| !is_open(&seen.game) && !knowledge.is_left_alone(&seen.game))
             .take(RECENT_GAMES)
-            .map(|seen| view::recent(seen, knowledge, self.artwork.of(&seen.game)))
-            .collect();
-        Snapshot {
-            reference_lufs: knowledge.policy().reference().get().get(),
-            paused_until_ms: None,
-            sessions: open
-                .iter()
-                .map(|tracked| self.session_view(tracked, knowledge))
-                .collect(),
-            recent,
-            steam_games: u32::try_from(knowledge.installed().len()).unwrap_or(u32::MAX),
-            settings: settings::view(&self.store, knowledge.policy()),
+            .map(|seen| view::recent(seen, &knowledge));
+        let mut snapshot = Snapshot {
+            reference_lufs: policy.reference().get().get(),
+            sessions: sessions.collect(),
+            recent: recent.collect(),
+            steam_games: u32::try_from(knowledge.catalog().games().len()).unwrap_or(u32::MAX),
+            settings,
+        };
+        drop(knowledge);
+
+        for open in &mut snapshot.sessions {
+            open.art = self.artwork.of(&open.game);
         }
+        for recent in &mut snapshot.recent {
+            recent.art = self.artwork.of(&recent.game);
+        }
+        snapshot
     }
 
-    fn view_of(&self, id: SessionId) -> Option<SessionView> {
-        let knowledge = self.knowledge.lock().ok()?;
-        Some(self.session_view(self.tracked.get(&id)?, &knowledge))
-    }
-
-    /// An open game as the interface draws it.
-    fn session_view(&self, tracked: &Tracked, knowledge: &Knowledge) -> SessionView {
-        let game = tracked.session.game();
+    /// An open game as the interface draws it, still without images.
+    fn view_of(&self, open: &Tracked, knowledge: &Knowledge) -> SessionView {
+        let game = open.session.game();
+        let heard = self.measurements.get(game).map(|running| running.heard);
         view::session(
-            &tracked.session,
-            &tracked.identity.title,
+            &open.session,
+            &open.identity.title,
             knowledge.adjustment(game),
-            knowledge.profile(game),
-            self.measurements
-                .get(game)
-                .map_or(Duration::ZERO, |running| running.heard),
-            self.artwork.of(game),
+            heard.unwrap_or_default(),
         )
+    }
+
+    /// The main window opened or closed. Whatever Steam changed since the last time is looked
+    /// up again, and meanwhile the window shows what is known.
+    fn watch_library(&mut self, enabled: bool) {
+        self.watching.library = enabled;
+        if enabled {
+            self.artwork.forget();
+            self.read_library();
+            self.publish_library();
+        }
     }
 
     /// Sends the library to the main window, if it is watching.
     pub(super) fn publish_library(&mut self) {
-        if !self.watching.library || !self.ui.connected() {
+        if !self.watching.library || !self.ui.is_connected() {
             return;
         }
-        let seen = self.store.recent().unwrap_or_else(|error| {
-            tracing::warn!(%error, "could not read the games seen; the library lists installed games only");
-            Vec::new()
-        });
-        let Ok(knowledge) = self.knowledge.lock() else {
-            return;
-        };
-        let started = Instant::now();
-        let library = library::build(knowledge.installed(), &seen, &knowledge, |game| {
-            self.artwork.of(game)
-        });
-        drop(knowledge);
-        tracing::debug!(
-            games = library.games.len(),
-            ms = started.elapsed().as_secs_f64() * 1000.0,
-            "library built"
-        );
+        let seen = self.records.recent();
+        let mut library = library::build(&self.records.knowledge.lock(), &seen);
+        for game in &mut library.games {
+            game.art = self.artwork.of(&game.game);
+        }
         self.ui.send(&ToUi::Library(library));
     }
 
-    pub(super) fn update_tray(&mut self) {
-        let protecting = |tracked: &Tracked| !tracked.session.is_ignored();
-        let state = if self.tracked.values().any(protecting) {
+    fn update_tray(&mut self) {
+        let is_protected = |open: &Tracked| !open.session.is_ignored();
+        let state = if self.open.values().any(is_protected) {
             TrayState::Protecting
         } else {
             TrayState::Idle
         };
-        if self.tray_state != Some(state) {
+        if self.tray_state != state {
             if let Some(tray) = &self.tray {
                 tray.set_state(state);
             }
-            self.tray_state = Some(state);
+            self.tray_state = state;
         }
     }
 }
 
 /// Runs a command on the game it names, or logs a key that names none.
 fn with_game(key: &GameKey, run: impl FnOnce(&GameId)) {
-    if let Ok(game) = key.0.parse() {
-        run(&game);
-    } else {
+    let Ok(game) = key.0.parse() else {
         tracing::warn!(key = key.0, "ignoring a command for an unknown game key");
-    }
-}
-
-/// Logs a preference that could not be saved. It still applies until the engine stops.
-fn report(preference: &str, saved: Result<(), StoreError>) {
-    if let Err(error) = saved {
-        tracing::error!(preference, %error, "could not save a preference");
-    }
+        return;
+    };
+    run(&game);
 }

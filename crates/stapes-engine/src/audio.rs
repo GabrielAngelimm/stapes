@@ -1,0 +1,221 @@
+//! A game's audio, as far as the engine needs it.
+//!
+//! The engine reaches the Windows mixer only through these traits, so its tests run it whole
+//! with a game that only pretends to play.
+
+use std::any::Any;
+
+use stapes_audio_win::{
+    AudioError, AudioSession, Packet, ProcessCapture, VolumeChange, executable_path,
+};
+use stapes_core::Volume;
+
+/// Told each time someone other than Stapes moves a session's slider.
+pub(crate) type OnVolumeChange = Box<dyn Fn(VolumeChange) + Send + Sync>;
+
+/// One session in the Windows mixer, and the game behind it.
+pub(crate) trait GameAudio: Send + Sync {
+    /// Identifies the session among all the open ones.
+    fn instance_id(&self) -> &str;
+
+    /// Names the volume Windows keeps for the session between openings.
+    fn volume_id(&self) -> &str;
+
+    /// Where its slider is.
+    fn volume(&self) -> Result<Volume, AudioError>;
+
+    /// Moves its slider.
+    fn set_volume(&self, volume: Volume) -> Result<(), AudioError>;
+
+    /// Reports the changes Stapes does not make, until what it returns is dropped.
+    fn watch_volume(&self, on_change: OnVolumeChange) -> Result<Box<dyn Any>, AudioError>;
+
+    /// Whether the game closed the session for good.
+    fn is_expired(&self) -> bool;
+
+    /// Whether the game is still running.
+    fn is_running(&self) -> bool;
+
+    /// Starts hearing the game: every session it has, as loud as the mixer lets them play.
+    fn listen(&self) -> Result<Box<dyn Ears>, AudioError>;
+}
+
+/// What a game plays.
+pub(crate) trait Ears {
+    /// Hands over, in order, everything the game played since the last call.
+    fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError>;
+}
+
+impl GameAudio for AudioSession {
+    fn instance_id(&self) -> &str {
+        self.instance_id()
+    }
+
+    fn volume_id(&self) -> &str {
+        self.volume_id()
+    }
+
+    fn volume(&self) -> Result<Volume, AudioError> {
+        self.volume()
+    }
+
+    fn set_volume(&self, volume: Volume) -> Result<(), AudioError> {
+        self.set_volume(volume)
+    }
+
+    fn watch_volume(&self, on_change: OnVolumeChange) -> Result<Box<dyn Any>, AudioError> {
+        Ok(Box::new(self.watch_volume(on_change)?))
+    }
+
+    fn is_expired(&self) -> bool {
+        self.is_expired()
+    }
+
+    fn is_running(&self) -> bool {
+        executable_path(self.process_id()).is_some()
+    }
+
+    fn listen(&self) -> Result<Box<dyn Ears>, AudioError> {
+        Ok(Box::new(ProcessCapture::start(self.process_id())?))
+    }
+}
+
+impl Ears for ProcessCapture {
+    fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError> {
+        self.drain(sink)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod fake {
+    //! A game that only pretends to play.
+
+    use std::f32::consts::TAU;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use stapes_audio_win::ChangedBy;
+    use stapes_core::Decibels;
+
+    use super::*;
+
+    /// One session of a pretend game. Its instance is also the name of its volume.
+    pub(crate) struct FakeAudio {
+        id: String,
+        mixer: Arc<Mutex<Mixer>>,
+        is_closed: AtomicBool,
+        has_exited: AtomicBool,
+    }
+
+    struct Mixer {
+        volume: Volume,
+        on_change: Option<OnVolumeChange>,
+        /// How loud the game plays before the mixer.
+        loudness: Option<f32>,
+    }
+
+    impl FakeAudio {
+        /// A session that opened with its slider at `volume`.
+        pub(crate) fn new(id: &str, volume: f32) -> Arc<Self> {
+            let mixer = Mixer {
+                volume: Volume::new(volume),
+                on_change: None,
+                loudness: None,
+            };
+            Arc::new(Self {
+                id: id.to_owned(),
+                mixer: Arc::new(Mutex::new(mixer)),
+                is_closed: AtomicBool::new(false),
+                has_exited: AtomicBool::new(false),
+            })
+        }
+
+        /// Where the slider is.
+        pub(crate) fn slider(&self) -> f32 {
+            self.mixer.lock().unwrap().volume.get()
+        }
+
+        /// Someone other than Stapes moves the slider.
+        pub(crate) fn moved(&self, by: ChangedBy, volume: f32) {
+            let volume = Volume::new(volume);
+            let mut mixer = self.mixer.lock().unwrap();
+            mixer.volume = volume;
+            if let Some(on_change) = &mixer.on_change {
+                on_change(VolumeChange { volume, by });
+            }
+        }
+
+        /// The game plays a steady tone this loud, in LUFS, from now on.
+        pub(crate) fn play(&self, loudness: f32) {
+            self.mixer.lock().unwrap().loudness = Some(loudness);
+        }
+
+        /// The game closes the session, and exits or goes on running.
+        pub(crate) fn close(&self, exits: bool) {
+            self.is_closed.store(true, Ordering::Relaxed);
+            self.has_exited.store(exits, Ordering::Relaxed);
+        }
+    }
+
+    impl GameAudio for FakeAudio {
+        fn instance_id(&self) -> &str {
+            &self.id
+        }
+
+        fn volume_id(&self) -> &str {
+            &self.id
+        }
+
+        fn volume(&self) -> Result<Volume, AudioError> {
+            Ok(self.mixer.lock().unwrap().volume)
+        }
+
+        fn set_volume(&self, volume: Volume) -> Result<(), AudioError> {
+            self.mixer.lock().unwrap().volume = volume;
+            Ok(())
+        }
+
+        fn watch_volume(&self, on_change: OnVolumeChange) -> Result<Box<dyn Any>, AudioError> {
+            self.mixer.lock().unwrap().on_change = Some(on_change);
+            Ok(Box::new(()))
+        }
+
+        fn is_expired(&self) -> bool {
+            self.is_closed.load(Ordering::Relaxed)
+        }
+
+        fn is_running(&self) -> bool {
+            !self.has_exited.load(Ordering::Relaxed)
+        }
+
+        fn listen(&self) -> Result<Box<dyn Ears>, AudioError> {
+            Ok(Box::new(FakeEars(Arc::clone(&self.mixer))))
+        }
+    }
+
+    /// Hears half a second at a time, whenever asked.
+    struct FakeEars(Arc<Mutex<Mixer>>);
+
+    /// In frames, at the capture's 48 kHz.
+    const HALF_A_SECOND: u16 = 24_000;
+    /// One cycle of a 1 kHz tone, likewise.
+    const CYCLE: u16 = 48;
+
+    impl Ears for FakeEars {
+        fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError> {
+            let mixer = self.0.lock().unwrap();
+            let Some(loudness) = mixer.loudness else {
+                sink(Packet::Silence(HALF_A_SECOND.into()));
+                return Ok(());
+            };
+            // At 1 kHz, a stereo tone with a peak of −23 dBFS reads −23 LUFS (EBU Tech 3341).
+            let peak = Decibels::new(loudness).to_amplitude() * mixer.volume.get();
+            let samples: Vec<f32> = (0..HALF_A_SECOND)
+                .map(|frame| peak * (TAU * f32::from(frame % CYCLE) / f32::from(CYCLE)).sin())
+                .flat_map(|sample| [sample; 2])
+                .collect();
+            sink(Packet::Samples(&samples));
+            Ok(())
+        }
+    }
+}

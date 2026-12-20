@@ -9,7 +9,6 @@ import type {
   Library,
   LibraryGame,
   MeterFrame,
-  ProfileSource,
   SessionState,
   SessionView,
   Settings,
@@ -23,8 +22,6 @@ export interface SampleGame {
   title: string;
   art: GameArt;
   loudnessLufs?: number;
-  /** Quantas pessoas o mediram, se o volume veio da comunidade. */
-  measurements?: number;
   adjustmentDb?: number;
   /** Há quantos milissegundos foi aberto. */
   lastSeen?: number;
@@ -45,12 +42,6 @@ export interface Sample {
 const NEEDED_SECONDS = 20;
 /** De quanto em quanto tempo o motor manda um quadro do medidor. */
 const FRAME_MS = 66;
-
-const source = (game: SampleGame): ProfileSource => {
-  if (game.adjustmentDb) return { kind: "adjusted" };
-  if (game.loudnessLufs === undefined) return { kind: "unknown" };
-  return game.measurements ? { kind: "community", measurements: game.measurements } : { kind: "measured" };
-};
 
 /** Um quadro do medidor que oscila como um jogo de verdade. */
 const meterFrame = (session: SessionView, t: number): MeterFrame => {
@@ -173,7 +164,6 @@ export class SampleEngine implements EngineLink {
       gainDb: this.#gain(game) ?? (game.ignored ? 0 : this.#settings.blindShieldDb),
       adjustmentDb: game.adjustmentDb ?? 0,
       loudnessLufs: game.loudnessLufs ?? null,
-      source: source(game),
       art: game.art,
     };
   }
@@ -192,7 +182,6 @@ export class SampleEngine implements EngineLink {
     const session = this.#session();
     return {
       referenceLufs: this.#referenceLufs,
-      pausedUntilMs: null,
       sessions: session ? [session] : [],
       recent: this.#games
         .filter((game) => game.lastSeen !== undefined && game.isGame !== false && !game.ignored)
@@ -221,7 +210,6 @@ export class SampleEngine implements EngineLink {
         loudnessLufs: game.loudnessLufs ?? null,
         gainDb: this.#gain(game),
         adjustmentDb: game.adjustmentDb ?? 0,
-        source: source(game),
         lastSeenMs: this.#lastSeenMs(game),
         art: game.art,
       }),

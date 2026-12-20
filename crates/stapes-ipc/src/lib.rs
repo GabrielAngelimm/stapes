@@ -8,21 +8,30 @@
 //! The interface speaks first: each window says [`Hello`](ToEngine::Hello) once it is
 //! listening, and the engine answers with its own and the full state. The two programs
 //! are installed together, so they speak different versions only halfway through an
-//! update; the engine leaves such a hello unanswered.
+//! update: then the engine's hello comes alone, and the window says so.
 
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a message changes in a way an older peer cannot read.
-pub const PROTOCOL_VERSION: u16 = 7;
+pub const PROTOCOL_VERSION: u16 = 8;
 
-/// Pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
+/// The pipe the engine writes to and the interface reads: one [`ToUi`] message per line.
+///
+/// Each Windows session (each person signed in) has an engine of its own, so the pipes are
+/// named after the session.
 ///
 /// Two one-way pipes instead of one duplex pipe: Windows serializes synchronous
 /// reads and writes on the same handle, so a waiting read would block every write.
-pub const EVENTS_PIPE: &str = r"\\.\pipe\stapes-engine-events";
+#[must_use]
+pub fn events_pipe(session: u32) -> String {
+    format!(r"\\.\pipe\stapes-{session}-events")
+}
 
-/// Pipe the interface writes to and the engine reads: one [`ToEngine`] message per line.
-pub const COMMANDS_PIPE: &str = r"\\.\pipe\stapes-engine-commands";
+/// The pipe the interface writes to and the engine reads: one [`ToEngine`] message per line.
+#[must_use]
+pub fn commands_pipe(session: u32) -> String {
+    format!(r"\\.\pipe\stapes-{session}-commands")
+}
 
 /// A game's stable key on the wire: `steam:<appid>` or `exe:<name>`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -57,6 +66,8 @@ pub enum ToUi {
     /// Every game Stapes knows, for the main window's library. Sent while the
     /// interface watches the library, whenever it changes.
     Library(Library),
+    /// "Sair" in the tray menu: Stapes is closing, and the interface closes with it.
+    Goodbye,
 }
 
 /// Messages from the interface to the engine.
@@ -134,13 +145,6 @@ pub enum ToEngine {
         /// The game.
         game: GameKey,
     },
-    /// Stop protecting for a while.
-    Pause {
-        /// How long, in minutes.
-        minutes: u32,
-    },
-    /// Resume protecting before a pause ends.
-    Resume,
 }
 
 /// The player's preferences, as Settings shows them.
@@ -163,15 +167,12 @@ pub struct Settings {
 pub struct Snapshot {
     /// The reference loudness, in LUFS.
     pub reference_lufs: f32,
-    /// When protection resumes, in Unix milliseconds, if paused.
-    pub paused_until_ms: Option<u64>,
-    /// Sessions open right now, the one in focus first.
+    /// The games open right now, one session each, the one in focus first.
     pub sessions: Vec<SessionView>,
     /// Games seen recently that are not open now, most recent first.
     pub recent: Vec<RecentGame>,
     /// How many installed Steam games the engine recognizes. Zero means Steam was
     /// not found, so the panel explains why no game is being protected.
-    #[serde(default)]
     pub steam_games: u32,
     /// The player's preferences.
     pub settings: Settings,
@@ -185,7 +186,7 @@ pub struct RecentGame {
     pub game: GameKey,
     /// The game's display name.
     pub title: String,
-    /// The game's known loudness, in LUFS, measured or from the community.
+    /// How loud the game is, in LUFS, once measured.
     pub loudness_lufs: Option<f32>,
     /// The gain Stapes plays the game at, in dB, once its loudness is known.
     pub gain_db: Option<f32>,
@@ -205,6 +206,16 @@ pub struct GameArt {
     pub banner: Option<String>,
     /// The full-screen image, without the logo.
     pub hero: Option<String>,
+}
+
+impl GameArt {
+    /// The path of every image the game has.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        [&self.cover, &self.banner, &self.hero]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
 }
 
 /// Every game Stapes knows: the installed Steam games and any other game it managed.
@@ -228,21 +239,19 @@ pub struct LibraryGame {
     pub is_game: bool,
     /// The player told Stapes never to turn this game down.
     pub ignored: bool,
-    /// The game's known loudness, in LUFS, measured or from the community.
+    /// How loud the game is, in LUFS, once measured.
     pub loudness_lufs: Option<f32>,
     /// The gain Stapes plays the game at, in dB, once its loudness is known.
     pub gain_db: Option<f32>,
     /// The player's fine tuning, already included in `gain_db`.
     pub adjustment_db: f32,
-    /// Where the loudness came from.
-    pub source: ProfileSourceView,
     /// When Stapes last saw the game play, in Unix milliseconds. `None`: never opened.
     pub last_seen_ms: Option<u64>,
     /// The game's images.
     pub art: GameArt,
 }
 
-/// One session, ready to display.
+/// An open game, ready to display.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionView {
@@ -258,10 +267,8 @@ pub struct SessionView {
     pub gain_db: f32,
     /// The player's fine tuning, already included in `gain_db`.
     pub adjustment_db: f32,
-    /// The game's measured or known loudness, in LUFS.
+    /// How loud the game is, in LUFS, once measured.
     pub loudness_lufs: Option<f32>,
-    /// Where the profile came from.
-    pub source: ProfileSourceView,
     /// The game's images.
     pub art: GameArt,
 }
@@ -274,7 +281,7 @@ pub struct SessionView {
     rename_all_fields = "camelCase"
 )]
 pub enum SessionState {
-    /// Holding the game at its gain.
+    /// Holding the game at its gain, or on the way to it.
     Protecting,
     /// Measuring an unknown game behind the blind shield.
     Measuring {
@@ -283,33 +290,8 @@ pub enum SessionState {
         /// Audible sound the measurement needs.
         needed_seconds: u32,
     },
-    /// Gliding to the computed gain after a measurement.
-    Adjusting,
     /// Leaving the game at its own volume, because the player said never to turn it down.
     Ignored,
-    /// Protection is paused.
-    Paused,
-}
-
-/// Where a profile came from, as shown under the game's name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum ProfileSourceView {
-    /// The community database.
-    Community {
-        /// Number of measurements behind the profile.
-        measurements: u32,
-    },
-    /// Measured on this computer.
-    Measured,
-    /// The player's fine tuning is applied on top of a profile.
-    Adjusted,
-    /// Nothing known yet.
-    Unknown,
 }
 
 /// Meter values for one instant.
@@ -333,7 +315,8 @@ pub struct DecodeError(#[from] serde_json::Error);
 ///
 /// # Errors
 ///
-/// Fails only if a value cannot be represented in JSON (a non-finite float).
+/// Fails for what JSON has no way to write, such as a map whose keys are not text. No message
+/// here has any.
 pub fn encode<T: Serialize>(message: &T) -> Result<String, serde_json::Error> {
     let mut line = serde_json::to_string(message)?;
     line.push('\n');
@@ -366,7 +349,6 @@ mod tests {
             gain_db: -12.0,
             adjustment_db: 0.0,
             loudness_lufs: None,
-            source: ProfileSourceView::Unknown,
             art: GameArt::default(),
         });
         let line = encode(&message).unwrap();
@@ -398,7 +380,6 @@ mod tests {
                 loudness_lufs: Some(-27.0),
                 gain_db: Some(0.0),
                 adjustment_db: 0.0,
-                source: ProfileSourceView::Measured,
                 last_seen_ms: None,
                 art: GameArt {
                     cover: Some(
@@ -415,7 +396,23 @@ mod tests {
     }
 
     #[test]
+    fn every_image_a_game_has_is_listed() {
+        let art = GameArt {
+            cover: Some("cover.jpg".into()),
+            banner: None,
+            hero: Some("hero.jpg".into()),
+        };
+        assert_eq!(art.paths().collect::<Vec<_>>(), ["cover.jpg", "hero.jpg"]);
+    }
+
+    #[test]
     fn unknown_messages_are_rejected() {
         assert!(decode::<ToEngine>("{\"type\":\"format\",\"drive\":\"C\"}").is_err());
+    }
+
+    #[test]
+    fn each_windows_session_has_pipes_of_its_own() {
+        assert_eq!(events_pipe(1), r"\\.\pipe\stapes-1-events");
+        assert_ne!(commands_pipe(1), commands_pipe(2));
     }
 }

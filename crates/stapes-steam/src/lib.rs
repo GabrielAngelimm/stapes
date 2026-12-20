@@ -4,17 +4,17 @@
 //! and is tested on any machine. Reading files and the registry is the
 //! engine's job.
 //!
-//! Typical flow: parse `steamapps/libraryfolders.vdf` into [`LibraryFolder`]s,
-//! parse each `appmanifest_<id>.acf` into an [`AppManifest`], build a
-//! [`Catalog`], then ask it which game owns the executable that just opened an
-//! audio session.
+//! Typical flow: [`library_folders`] finds the libraries in
+//! `steamapps\libraryfolders.vdf`, each `appmanifest_<id>.acf` in them is an
+//! [`AppManifest`] that gives an [`InstalledGame`], and the [`Catalog`] of those
+//! tells which game owns the executable that just opened an audio session.
 
-pub mod catalog;
-pub mod library;
-pub mod manifest;
-pub mod vdf;
+mod catalog;
+mod library;
+mod manifest;
+mod vdf;
 
-pub use catalog::{Catalog, CatalogEntry, is_executable};
-pub use library::{LibraryError, LibraryFolder};
-pub use manifest::{AppManifest, ManifestError};
-pub use vdf::{ParseError, Section, Value};
+pub use catalog::{Catalog, InstalledGame, is_executable, is_helper};
+pub use library::{LibraryError, library_folders, library_of};
+pub use manifest::{AppManifest, ManifestError, is_manifest};
+pub use vdf::ParseError;

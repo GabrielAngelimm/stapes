@@ -1,108 +1,148 @@
 //! Games opening, being measured, changing and closing.
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use stapes_audio_win::{ChangedBy, VolumeChange};
-use stapes_core::{Adjustment, Decibels, GainPolicy, GameId, Lufs, Session, SessionId};
+use stapes_core::{Decibels, GameId, Phase, Reading, Session, SessionId};
+use stapes_steam::Catalog;
 
 use super::Orchestrator;
-use crate::events::Opened;
-use crate::knowledge::GameIdentity;
+use crate::events::{LeftAlone, Opened};
+use crate::records::Records;
 use crate::tracked::Tracked;
-use crate::view;
+
+/// A first gain that took longer than this may have come after the game's first sound.
+const LATE: Duration = Duration::from_millis(5);
 
 impl Orchestrator {
     pub(super) fn on_opened(&mut self, opened: Opened) {
+        let game = &opened.identity.title;
+        let latency_ms = opened.latency.as_secs_f64() * 1000.0;
         tracing::info!(
-            game = %opened.identity.title,
+            %game,
             gain = %opened.session.gain(),
-            latency_ms = opened.latency.as_secs_f64() * 1000.0,
-            known = opened.session.loudness().is_some(),
+            latency_ms,
+            known = opened.session.reading().is_some(),
             "game opened audio",
         );
         let fresh = opened.fresh;
-        let tracked = Tracked::new(opened, self.events.clone());
-        self.remember_volume(&tracked);
-        self.remember_seen(&tracked.identity);
-        let id = tracked.session.id();
+        if fresh && opened.latency > LATE {
+            tracing::warn!(%game, latency_ms, "the first gain took long");
+        }
         // Its voice chat may open later, and it is still the same game.
-        let game_just_opened = fresh && self.sessions_of(tracked.session.game()).next().is_none();
-        self.tracked.insert(id, tracked);
+        let game_just_opened = fresh && self.sessions_of(opened.session.game()).next().is_none();
+        self.records.seen(&opened.identity);
+        let id = self.track(opened);
         self.refresh_listening();
-        self.publish();
-        self.publish_library();
+        self.publish_all();
         if game_just_opened {
             self.show_notice(id);
         }
     }
 
-    /// A game Stapes leaves alone opened: the library still shows when it was last played.
-    pub(super) fn on_opened_ignored(&mut self, identity: &GameIdentity) {
-        self.remember_seen(identity);
-        self.publish_library();
+    /// Starts managing a session.
+    pub(super) fn track(&mut self, opened: Opened) -> SessionId {
+        let open = Tracked::new(opened, self.events.clone());
+        record_volume(&self.records, &open);
+        let id = open.session.id();
+        self.open.insert(id, open);
+        id
+    }
+
+    /// Something the player wants left alone opened. The library still shows when a game was
+    /// last played.
+    pub(super) fn on_left_alone(&mut self, left: &LeftAlone) {
+        let LeftAlone {
+            identity,
+            volume,
+            given_back,
+        } = left;
+        if let Some(own) = *given_back {
+            tracing::info!(game = %identity.title, volume = %own, "left alone; its own volume is back");
+            self.records.set_volume(volume, own, own);
+        }
+        let is_game = self.records.knowledge.lock().is_game(&identity.game);
+        if is_game {
+            self.records.seen(identity);
+            self.publish_library();
+        }
+    }
+
+    /// Reads the Steam library again: a game may have come or gone.
+    pub(super) fn read_library(&mut self) {
+        let known = self.records.knowledge.lock().catalog().clone();
+        self.catalog_reader.read(known);
+    }
+
+    pub(super) fn on_catalog_read(&mut self, catalog: Option<Catalog>) {
+        if self.catalog_reader.delivered() {
+            self.read_library();
+        }
+        let Some(catalog) = catalog else {
+            return;
+        };
+        let changed = self.records.knowledge.lock().set_catalog(catalog);
+        if changed {
+            self.artwork.forget();
+            // A game that only now can be recognized may be open.
+            self.outputs.rescan();
+            self.publish_all();
+        }
     }
 
     /// Someone other than Stapes changed a session's volume: the player or the game itself.
     pub(super) fn on_volume_changed(&mut self, id: SessionId, change: VolumeChange) {
-        if let Some(tracked) = self.tracked.get_mut(&id) {
-            tracked.on_volume_changed(change);
+        if let Some(open) = self.open.get_mut(&id) {
+            open.on_volume_changed(change);
         }
     }
 
-    /// Records the volumes that changed since the last check, and measures from them. Once per
-    /// check is enough: a slider being dragged changes dozens of times a second.
-    pub(super) fn settle_volumes(&mut self) {
-        let mut open = std::mem::take(&mut self.tracked);
-        for tracked in open.values_mut() {
-            let Some(by) = tracked.take_unrecorded() else {
+    /// Records the volumes someone else changed since the last check. Once per check is enough:
+    /// a slider being dragged changes dozens of times a second.
+    pub(super) fn settle(&mut self) {
+        for open in self.open.values_mut() {
+            let Some(by) = open.settle() else {
                 continue;
             };
             if by == ChangedBy::Mixer {
-                let (game, slider) = (&tracked.identity.title, tracked.slider().shown());
-                tracing::info!(%game, slider, "the player moved the game's slider in the mixer");
+                let volume = open.slider().shown();
+                tracing::info!(game = %open.identity.title, %volume, "the player moved the game's slider in the mixer");
             }
-            self.remember_volume(tracked);
+            record_volume(&self.records, open);
         }
-        self.tracked = open;
-        self.refresh_listening();
     }
 
     /// A measurement heard a little more of the game: the windows show its progress.
     pub(super) fn on_heard(&mut self, game: &GameId, audible: Duration) {
-        if let Some(running) = self.measurements.get_mut(game) {
-            running.heard = audible;
+        if let Some(listening) = self.measurements.get_mut(game) {
+            listening.heard = audible;
+        }
+        let is_waiting = |open: &Tracked| open.session.phase() == Phase::Measuring;
+        if self.sessions_of(game).any(is_waiting) {
             self.publish();
         }
     }
 
-    /// A game was measured: its sessions glide to their volume, and it opens there from now on.
-    pub(super) fn on_measured(&mut self, game: &GameId, loudness: Lufs) {
-        if self.measurements.remove(game).is_none() {
-            // It was no longer wanted: the player said never to turn the game down.
+    /// A game was measured: its sessions go to their volume, and it opens there from now on.
+    pub(super) fn on_measured(&mut self, game: &GameId, mut reading: Reading) {
+        let Some(listening) = self.measurements.get(game) else {
+            // It is no longer wanted: the player said never to turn the game down.
             return;
-        }
-        tracing::info!(%game, %loudness, "measured");
-        if let Err(error) = self.store.save_measured(game, loudness) {
-            tracing::error!(%game, %error, "could not save the measurement");
-        }
-        if let Ok(mut knowledge) = self.knowledge.lock() {
-            knowledge.record_measured(game, loudness);
-        }
+        };
+        // What a launcher plays counts until the game itself is heard.
+        reading.is_final &= !listening.is_helper;
+        tracing::info!(%game, loudness = %reading.loudness, is_final = reading.is_final, "measured");
+        self.records.set_reading(game, reading);
         let now = self.now();
-        for tracked in self.tracked.values_mut() {
-            if tracked.session.game() == game {
-                tracked.session.on_measured(loudness, now);
-            }
-        }
-        self.publish();
-        self.publish_library();
+        self.change_sessions(Some(game), |session| session.on_measured(reading, now));
+        self.refresh_listening();
+        self.publish_all();
     }
 
-    fn sessions_of(&self, game: &GameId) -> impl Iterator<Item = &Tracked> {
-        self.tracked
+    pub(super) fn sessions_of(&self, game: &GameId) -> impl Iterator<Item = &Tracked> {
+        self.open
             .values()
-            .filter(move |tracked| tracked.session.game() == game)
+            .filter(move |open| open.session.game() == game)
     }
 
     /// Applies a change to the sessions of one game, or of every game, and sets the gains it
@@ -112,187 +152,81 @@ impl Orchestrator {
         game: Option<&GameId>,
         change: impl Fn(&mut Session) -> Option<Decibels>,
     ) -> bool {
-        let mut changed = false;
-        // Out of `self` while it records their volumes.
-        let mut open = std::mem::take(&mut self.tracked);
-        for tracked in open.values_mut() {
-            if game.is_some_and(|game| tracked.session.game() != game) {
-                continue;
-            }
-            let phase = tracked.session.phase();
-            let gain = change(&mut tracked.session);
-            changed |= gain.is_some() || tracked.session.phase() != phase;
-            if let Some(gain) = gain {
-                self.set_gain(tracked, gain);
-            }
-        }
-        self.tracked = open;
-        changed
+        self.change_tracked(game, |open| change(&mut open.session))
     }
 
-    fn set_gain(&self, tracked: &mut Tracked, gain: Decibels) {
-        if let Err(error) = tracked.set_gain(gain) {
-            tracing::warn!(game = %tracked.identity.title, %error, "could not set the gain");
-            return;
+    /// Like [`change_sessions`](Self::change_sessions), for changes to more than the session.
+    pub(super) fn change_tracked(
+        &mut self,
+        game: Option<&GameId>,
+        change: impl Fn(&mut Tracked) -> Option<Decibels>,
+    ) -> bool {
+        let mut changed = false;
+        for open in self.open.values_mut() {
+            if game.is_some_and(|game| open.session.game() != game) {
+                continue;
+            }
+            let phase = open.session.phase();
+            let gain = change(open);
+            changed |= gain.is_some() || open.session.phase() != phase;
+            if let Some(gain) = gain {
+                set_gain(&self.records, open, gain);
+            }
         }
-        tracing::debug!(game = %tracked.identity.title, %gain, "gain set");
-        self.remember_volume(tracked);
+        changed
     }
 
     /// Lets go of the sessions with nothing left to manage. Returns whether there were any.
     pub(super) fn sweep(&mut self) -> bool {
-        let gone = self.release(Tracked::is_done);
-        if gone {
-            self.refresh_listening();
-            self.publish_library();
+        let done: Vec<_> = self.open.extract_if(|_, open| open.is_done()).collect();
+        if done.is_empty() {
+            return false;
         }
-        gone
-    }
-
-    /// Lets go of the sessions `picked` chooses. Returns whether there were any.
-    fn release(&mut self, picked: impl Fn(&Tracked) -> bool) -> bool {
-        let (released, open): (HashMap<_, _>, _) = std::mem::take(&mut self.tracked)
-            .into_iter()
-            .partition(|(_, tracked)| picked(tracked));
-        self.tracked = open;
-        for tracked in released.values() {
-            let game = &tracked.identity.title;
-            if tracked.is_leaving() {
+        let mut may_be_back = false;
+        for (_, open) in done {
+            let game = &open.identity.title;
+            if open.is_leaving() {
                 tracing::info!(%game, "not a game: let go at its own volume");
             } else {
                 tracing::info!(%game, "game closed audio");
-                self.remember_seen(&tracked.identity);
+                self.records.seen(&open.identity);
+                may_be_back |= open.audio().is_running();
             }
-            self.let_go(tracked);
+            self.let_go(&open);
         }
-        !released.is_empty()
+        if may_be_back {
+            // It may have opened the same session again before this check, and then the fast
+            // path took it for the one that closed.
+            self.outputs.rescan();
+        }
+        self.refresh_listening();
+        self.publish_library();
+        true
     }
 
     /// Stops managing a session and puts the player's own volume back in the mixer (ADR 0010).
-    pub(super) fn let_go(&self, tracked: &Tracked) {
-        if let Err(error) = tracked.give_back() {
-            tracing::warn!(game = %tracked.identity.title, %error, "could not give the volume back");
+    pub(super) fn let_go(&self, open: &Tracked) {
+        if let Err(error) = open.give_back() {
+            tracing::warn!(game = %open.identity.title, %error, "could not give the volume back");
         }
-        self.remember_volume(tracked);
-        if let Ok(mut knowledge) = self.knowledge.lock() {
-            knowledge.release_session(tracked.audio().instance_id());
-        }
+        record_volume(&self.records, open);
+        let mut knowledge = self.records.knowledge.lock();
+        knowledge.close(open.audio().instance_id());
     }
+}
 
-    /// Writes the game's volumes to the journal: in memory for the fast path, and on disk in
-    /// case the engine is killed.
-    fn remember_volume(&self, tracked: &Tracked) {
-        let volume = tracked.audio().volume_id();
-        let (ceiling, shown) = (tracked.slider().ceiling(), tracked.slider().shown());
-        if let Ok(mut knowledge) = self.knowledge.lock() {
-            knowledge.remember_volume(volume, ceiling, shown);
-        }
-        if let Err(error) = self.store.record_volume(volume, ceiling.get(), shown) {
-            tracing::error!(game = %tracked.identity.title, %error, "could not record the game's volume");
-        }
+fn set_gain(records: &Records, open: &mut Tracked, gain: Decibels) {
+    tracing::debug!(game = %open.identity.title, %gain, "new gain");
+    if let Err(error) = open.set_gain(gain) {
+        tracing::warn!(game = %open.identity.title, %error, "could not set the gain");
+        return;
     }
+    record_volume(records, open);
+}
 
-    fn remember_seen(&self, identity: &GameIdentity) {
-        let GameIdentity { game, title } = identity;
-        if let Err(error) = self.store.record_seen(game, title, view::now_ms()) {
-            tracing::warn!(%error, "could not record the game as seen");
-        }
-    }
-
-    // ----- What the player changes --------------------------------------------------------------
-
-    pub(super) fn set_adjustment(&mut self, game: &GameId, adjustment: Adjustment) {
-        if let Err(error) = self.store.set_adjustment(game, adjustment) {
-            tracing::error!(%error, "could not save the fine tuning");
-        }
-        if let Ok(mut knowledge) = self.knowledge.lock() {
-            knowledge.set_adjustment(game, adjustment);
-        }
-        tracing::info!(%game, adjustment = %adjustment.get(), "fine tuning changed");
-        self.change_sessions(Some(game), |session| session.set_adjustment(adjustment));
-        self.publish();
-        self.publish_library();
-    }
-
-    /// "Desligar a proteção" and "Ligar a proteção". If the game is open, it glides to its new
-    /// volume; from its next opening on, Stapes does not touch an ignored game at all.
-    pub(super) fn set_ignored(&mut self, game: &GameId, ignored: bool) {
-        if let Err(error) = self.store.set_ignored(game, ignored) {
-            tracing::error!(%error, "could not save the ignored game");
-        }
-        if let Ok(mut knowledge) = self.knowledge.lock() {
-            knowledge.set_ignored(game, ignored);
-        }
-        tracing::info!(%game, ignored, "the player chose whether this game may be turned down");
-        let now = self.now();
-        self.change_sessions(Some(game), |session| {
-            if ignored {
-                session.ignore(now);
-                return None;
-            }
-            session.protect(now)
-        });
-        if !ignored {
-            // Takes over the sessions it opened while it was ignored.
-            self.outputs.rescan();
-        }
-        self.refresh_listening();
-        self.publish();
-        self.publish_library();
-    }
-
-    /// "Não é um jogo" and "É um jogo". An open program glides back to its own volume and is let
-    /// go; from its next opening on, Stapes does not touch it or remember it was opened.
-    pub(super) fn set_is_game(&mut self, game: &GameId, is_game: bool) {
-        if let Err(error) = self.store.set_is_game(game, is_game) {
-            tracing::error!(%error, "could not save whether this is a game");
-        }
-        if let Ok(mut knowledge) = self.knowledge.lock() {
-            knowledge.set_is_game(game, is_game);
-        }
-        tracing::info!(%game, is_game, "the player said whether this is a game");
-        if is_game {
-            // Takes over the sessions it has open, even one still on its way out.
-            self.release(|tracked| tracked.is_leaving() && tracked.session.game() == game);
-            self.outputs.rescan();
-        } else {
-            let now = self.now();
-            for tracked in self.tracked.values_mut() {
-                if tracked.session.game() == game {
-                    tracked.leave(now);
-                }
-            }
-        }
-        self.refresh_listening();
-        self.publish();
-        self.publish_library();
-    }
-
-    /// "Medir de novo": forgets this PC's measurement, so the next session measures again.
-    pub(super) fn remeasure(&mut self, game: &GameId) {
-        if let Err(error) = self.store.forget_measured(game) {
-            tracing::error!(%error, "could not forget the measurement");
-        }
-        if let Ok(mut knowledge) = self.knowledge.lock() {
-            knowledge.forget_measured(game);
-        }
-        tracing::info!(%game, "measurement forgotten; measuring again next time");
-        self.publish();
-        self.publish_library();
-    }
-
-    /// Applies new gain rules to every game, including those playing now.
-    pub(super) fn change_policy(&mut self, change: impl FnOnce(GainPolicy) -> GainPolicy) {
-        let policy = {
-            let Ok(mut knowledge) = self.knowledge.lock() else {
-                return;
-            };
-            let policy = change(knowledge.policy());
-            knowledge.set_policy(policy);
-            policy
-        };
-        self.change_sessions(None, |session| session.set_policy(policy));
-        self.publish();
-        self.publish_library();
-    }
+/// Writes the session's volumes to the journal: in memory for the fast path, and on disk in
+/// case the engine is killed.
+fn record_volume(records: &Records, open: &Tracked) {
+    let slider = open.slider();
+    records.set_volume(open.audio().volume_id(), slider.ceiling(), slider.shown());
 }

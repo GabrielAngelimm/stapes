@@ -8,7 +8,6 @@ import {
   describeRemoving,
   describeChange,
   describeSession,
-  describeSource,
   describeState,
   describeTurningOff,
   describeTurningOn,
@@ -90,20 +89,14 @@ describe("textos de estado", () => {
     gainDb: -8,
     adjustmentDb: 0,
     loudnessLufs: -12,
-    source: { kind: "measured" },
     art: { cover: null, banner: null, hero: null },
   };
 
   it("diz o que o Stapes fez com o jogo aberto", () => {
     expect(describeSession(session, -20)).toBe("Baixado até o seu volume");
-    expect(describeSession({ ...session, state: { kind: "adjusting" } }, -20)).toBe("Acabou de ser medido");
     expect(describeSession({ ...session, gainDb: 0, state: { kind: "ignored" } }, -20)).toBe("Sem proteção");
     const measuring = { kind: "measuring", heardSeconds: 3, neededSeconds: 20 } as const;
     expect(describeSession({ ...session, loudnessLufs: null, state: measuring }, -20)).toBe("Começa baixo até ser medido");
-  });
-  it("descreve a origem do volume", () => {
-    expect(describeSource({ kind: "community", measurements: 2418 })).toBe("Comunidade, 2.418 medições");
-    expect(describeSource({ kind: "measured" })).toBe("Medido neste PC");
   });
   it("descreve o estado sem caixa alta", () => {
     expect(describeState({ kind: "measuring", heardSeconds: 14, neededSeconds: 20 })).toEqual({ text: "Medindo", tone: "wait" });

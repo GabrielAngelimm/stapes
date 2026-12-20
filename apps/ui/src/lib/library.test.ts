@@ -11,14 +11,13 @@ const game = (overrides: Partial<LibraryGame>): LibraryGame => ({
   loudnessLufs: null,
   gainDb: null,
   adjustmentDb: 0,
-  source: { kind: "unknown" },
   lastSeenMs: null,
   art: { cover: null, banner: null, hero: null },
   ...overrides,
 });
 
-const r6 = game({ game: "steam:359550", title: "Rainbow Six Siege", loudnessLufs: -17.5, gainDb: -3.5, source: { kind: "measured" }, lastSeenMs: 300 });
-const forHonor = game({ game: "steam:304390", title: "FOR HONOR", loudnessLufs: -27, gainDb: 0, source: { kind: "measured" }, lastSeenMs: 200 });
+const r6 = game({ game: "steam:359550", title: "Rainbow Six Siege", loudnessLufs: -17.5, gainDb: -3.5, lastSeenMs: 300 });
+const forHonor = game({ game: "steam:304390", title: "FOR HONOR", loudnessLufs: -27, gainDb: 0, lastSeenMs: 200 });
 const hades = game({ game: "steam:1145350", title: "Hades II" });
 const elden = game({ game: "steam:1245620", title: "Elden Ring" });
 const dsx = game({ game: "steam:1812620", title: "DSX", ignored: true, lastSeenMs: 100 });
@@ -31,7 +30,6 @@ const playing = (state: SessionState): SessionView => ({
   gainDb: -3.5,
   adjustmentDb: 0,
   loudnessLufs: -17.5,
-  source: { kind: "measured" },
   art: r6.art,
 });
 

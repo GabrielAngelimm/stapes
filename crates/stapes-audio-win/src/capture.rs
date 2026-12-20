@@ -2,7 +2,7 @@
 
 use core::mem::{ManuallyDrop, size_of};
 use core::ptr;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, SyncSender};
 use std::time::Duration;
 
 use windows::Win32::Media::Audio::{
@@ -10,18 +10,18 @@ use windows::Win32::Media::Audio::{
     AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
     AUDIOCLIENT_ACTIVATION_PARAMS, AUDIOCLIENT_ACTIVATION_PARAMS_0,
     AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS,
-    ActivateAudioInterfaceAsync, IAudioCaptureClient, IAudioClient,
-    PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
-    WAVEFORMATEX,
+    ActivateAudioInterfaceAsync, IActivateAudioInterfaceAsyncOperation,
+    IActivateAudioInterfaceCompletionHandler, IActivateAudioInterfaceCompletionHandler_Impl,
+    IAudioCaptureClient, IAudioClient, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+    VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX,
 };
 use windows::Win32::System::Com::BLOB;
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
 };
 use windows::Win32::System::Variant::VT_BLOB;
-use windows_core::{HRESULT, IUnknown, Interface};
+use windows_core::{HRESULT, IUnknown, Interface, Ref, implement};
 
-use crate::activation::completion_handler;
 use crate::error::{AudioError, Context};
 
 /// `WAVE_FORMAT_IEEE_FLOAT` from `mmreg.h`.
@@ -37,7 +37,7 @@ pub const CAPTURE_CHANNELS: u16 = 2;
 pub const CAPTURE_SAMPLE_RATE: u32 = 48_000;
 
 /// A batch of captured audio.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum Packet<'a> {
     /// Interleaved stereo `f32` samples, full scale at ±1.0.
     Samples(&'a [f32]),
@@ -54,79 +54,15 @@ pub struct ProcessCapture {
     capture: IAudioCaptureClient,
 }
 
-// SAFETY: created and used only on threads that joined the COM multithreaded apartment; MTA
-// interface pointers may be called from any MTA thread.
-unsafe impl Send for ProcessCapture {}
-
 impl ProcessCapture {
     /// Starts capturing the audio of `process_id` and its child processes.
     ///
     /// # Errors
     ///
     /// Fails on Windows versions without process loopback (before Windows 10
-    /// build 20348), or if the activation does not finish in time.
+    /// version 2004), or if the activation does not finish in time.
     pub fn start(process_id: u32) -> Result<Self, AudioError> {
-        let mut params = AUDIOCLIENT_ACTIVATION_PARAMS {
-            ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
-            Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
-                ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
-                    TargetProcessId: process_id,
-                    ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
-                },
-            },
-        };
-        // ManuallyDrop: windows-rs drops a PROPVARIANT with PropVariantClear, which would hand
-        // the blob pointer (our stack `params`) to CoTaskMemFree and corrupt the heap.
-        let variant = ManuallyDrop::new(PROPVARIANT {
-            Anonymous: PROPVARIANT_0 {
-                Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
-                    vt: VT_BLOB,
-                    wReserved1: 0,
-                    wReserved2: 0,
-                    wReserved3: 0,
-                    Anonymous: PROPVARIANT_0_0_0 {
-                        blob: BLOB {
-                            cbSize: u32::try_from(size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>())
-                                .unwrap_or(u32::MAX),
-                            pBlobData: (&raw mut params).cast::<u8>(),
-                        },
-                    },
-                }),
-            },
-        });
-
-        let (done_tx, done_rx) = mpsc::sync_channel(1);
-        let handler = completion_handler(done_tx);
-        // SAFETY: `variant` points at `params`; both live until after the activation completes
-        // (we wait for it below). The interface id matches the interface we ask for.
-        let operation = unsafe {
-            ActivateAudioInterfaceAsync(
-                VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
-                &IAudioClient::IID,
-                Some(&raw const *variant),
-                &handler,
-            )
-        }
-        .context("ActivateAudioInterfaceAsync")?;
-        done_rx
-            .recv_timeout(ACTIVATION_TIMEOUT)
-            .map_err(|_| AudioError::Timeout {
-                call: "ActivateAudioInterfaceAsync",
-            })?;
-
-        let mut activation = HRESULT(0);
-        let mut activated: Option<IUnknown> = None;
-        // SAFETY: the operation completed (signaled above); both out-pointers are valid locals.
-        unsafe { operation.GetActivateResult(&raw mut activation, &raw mut activated) }
-            .context("IActivateAudioInterfaceAsyncOperation::GetActivateResult")?;
-        activation.ok().context("process loopback activation")?;
-        let client: IAudioClient = activated
-            .ok_or(AudioError::Missing {
-                what: "activated audio client",
-            })?
-            .cast()
-            .context("QueryInterface(IAudioClient)")?;
-
+        let client = activate(process_id)?;
         // Process loopback cannot report a mix format; ask for one and let Windows convert.
         let block_align = CAPTURE_CHANNELS * 4;
         let format = WAVEFORMATEX {
@@ -215,5 +151,91 @@ impl Drop for ProcessCapture {
     fn drop(&mut self) {
         // SAFETY: stops the stream started in `start`; an error only means it already stopped.
         let _ = unsafe { self.client.Stop() };
+    }
+}
+
+/// Asks Windows for a client that hears only `process_id` and its child processes.
+fn activate(process_id: u32) -> Result<IAudioClient, AudioError> {
+    // Windows reads the parameters on its own time, so they live on the heap: an activation that
+    // never finishes leaves them behind instead of pointing at a stack frame that is gone.
+    let mut params = Box::new(AUDIOCLIENT_ACTIVATION_PARAMS {
+        ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
+        Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
+            ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
+                TargetProcessId: process_id,
+                ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+            },
+        },
+    });
+    // ManuallyDrop: windows-rs drops a PROPVARIANT with PropVariantClear, which would hand the
+    // blob pointer (our `params`) to CoTaskMemFree and corrupt the heap.
+    let variant = Box::new(ManuallyDrop::new(PROPVARIANT {
+        Anonymous: PROPVARIANT_0 {
+            Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
+                vt: VT_BLOB,
+                wReserved1: 0,
+                wReserved2: 0,
+                wReserved3: 0,
+                Anonymous: PROPVARIANT_0_0_0 {
+                    blob: BLOB {
+                        cbSize: u32::try_from(size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>())
+                            .unwrap_or(u32::MAX),
+                        pBlobData: (&raw mut *params).cast::<u8>(),
+                    },
+                },
+            }),
+        },
+    }));
+
+    let (done, finished) = mpsc::sync_channel(1);
+    let handler: IActivateAudioInterfaceCompletionHandler = ActivationDone { done }.into();
+    // SAFETY: `variant` points at `params`, and both outlive the activation: they are dropped
+    // only once it finished, and leaked below if it never does. The interface id matches the
+    // interface asked for.
+    let operation = unsafe {
+        ActivateAudioInterfaceAsync(
+            VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+            &IAudioClient::IID,
+            Some(&raw const **variant),
+            &handler,
+        )
+    }
+    .context("ActivateAudioInterfaceAsync")?;
+    if finished.recv_timeout(ACTIVATION_TIMEOUT).is_err() {
+        Box::leak(params);
+        Box::leak(variant);
+        return Err(AudioError::Timeout {
+            call: "ActivateAudioInterfaceAsync",
+        });
+    }
+
+    let mut activation = HRESULT(0);
+    let mut activated: Option<IUnknown> = None;
+    // SAFETY: the operation finished; both out-pointers are valid locals.
+    unsafe { operation.GetActivateResult(&raw mut activation, &raw mut activated) }
+        .context("IActivateAudioInterfaceAsyncOperation::GetActivateResult")?;
+    activation.ok().context("process loopback activation")?;
+    activated
+        .ok_or(AudioError::Missing {
+            what: "activated audio client",
+        })?
+        .cast()
+        .context("QueryInterface(IAudioClient)")
+}
+
+/// The object Windows calls when the activation finishes.
+#[implement(IActivateAudioInterfaceCompletionHandler)]
+struct ActivationDone {
+    done: SyncSender<()>,
+}
+
+impl IActivateAudioInterfaceCompletionHandler_Impl for ActivationDone_Impl {
+    fn ActivateCompleted(
+        &self,
+        _operation: Ref<'_, IActivateAudioInterfaceAsyncOperation>,
+    ) -> windows_core::Result<()> {
+        // The waiting side may have given up already; that is not an error for Windows.
+        let _ = self.done.try_send(());
+        Ok(())
     }
 }

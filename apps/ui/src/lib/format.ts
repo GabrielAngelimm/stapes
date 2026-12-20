@@ -2,7 +2,7 @@
 // O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes".
 
 import { YOUR_VOLUME, gainFor, gameVolume, isAdjusted, isLouder, toLevel, type GameVolume, type Limit } from "./levels";
-import type { ProfileSource, SessionState, SessionView } from "./protocol";
+import type { SessionState, SessionView } from "./protocol";
 
 const MINUS = "−";
 /** Número e unidade nunca quebram em linhas diferentes. */
@@ -19,19 +19,6 @@ export function formatLevel(lufs: number): string {
 export function formatTechnical(value: number, unit: "dB" | "LUFS"): string {
   const rounded = Math.round(value * 10) / 10;
   return `${rounded < 0 ? MINUS : ""}${decimal.format(Math.abs(rounded))}${NBSP}${unit}`;
-}
-
-/** De onde veio o que o Stapes sabe do jogo. */
-export function describeSource(source: ProfileSource): string {
-  switch (source.kind) {
-    case "community":
-      return `Comunidade, ${integer.format(source.measurements)} medições`;
-    case "measured":
-    case "adjusted":
-      return "Medido neste PC";
-    case "unknown":
-      return "Ainda sem medição";
-  }
 }
 
 /** Por que um jogo medido toca no volume em que toca. */
@@ -61,7 +48,6 @@ export function describeSession(session: SessionView, referenceLufs: number): st
   const { loudnessLufs } = session;
   if (session.state.kind === "ignored") return UNPROTECTED;
   if (session.state.kind === "measuring" || loudnessLufs === null) return "Começa baixo até ser medido";
-  if (session.state.kind === "adjusting") return "Acabou de ser medido";
   return describeVolume({ ...session, loudnessLufs }, referenceLufs);
 }
 
@@ -179,14 +165,11 @@ function shareOfLoudest(level: number): string {
 export function describeState(state: SessionState): { text: string; tone: "on" | "wait" | "idle" } {
   switch (state.kind) {
     case "protecting":
-    case "adjusting":
       return { text: "Protegendo", tone: "on" };
     case "measuring":
       return { text: "Medindo", tone: "wait" };
     case "ignored":
       return { text: "Em espera", tone: "idle" };
-    case "paused":
-      return { text: "Pausado", tone: "idle" };
   }
 }
 

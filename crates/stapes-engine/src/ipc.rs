@@ -4,19 +4,26 @@
 //! pipe and reads [`ToEngine`] lines from the commands pipe. One interface at
 //! a time; a new connection replaces the old one.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
-use stapes_ipc::{COMMANDS_PIPE, EVENTS_PIPE, ToEngine, ToUi};
-use stapes_win::pipe::{Direction, accept};
+use stapes_ipc::{ToEngine, ToUi, commands_pipe, events_pipe};
+use stapes_win::pipe::{Client, Direction, PipeServer};
 
 use crate::events::EngineEvent;
 
 /// How many messages may wait for the interface to read them. An interface this far behind
 /// is frozen (a healthy one reads in microseconds), and the engine must not wait for it.
 const BACKLOG: usize = 256;
+
+/// The longest a command may be. The longest there is takes less than 200 bytes.
+const LONGEST_COMMAND: u64 = 4096;
+
+/// How long to wait before trying again when a pipe fails.
+const RETRY_AFTER: Duration = Duration::from_secs(1);
 
 /// The interface that is listening.
 struct Connection {
@@ -35,48 +42,56 @@ pub(crate) struct UiOutbox {
 impl UiOutbox {
     /// Sends one message to the connected interface, if any.
     pub(crate) fn send(&self, message: &ToUi) {
-        let Ok(mut slot) = self.connection.lock() else {
+        let mut connection = self.connection();
+        let Some(interface) = connection.as_ref() else {
             return;
         };
-        let Some(connection) = slot.as_ref() else {
-            return;
+        let line = match stapes_ipc::encode(message) {
+            Ok(line) => line,
+            Err(error) => {
+                tracing::error!(%error, "could not write a message to the interface");
+                return;
+            }
         };
-        let Ok(line) = stapes_ipc::encode(message) else {
-            return;
-        };
-        match connection.lines.try_send(line) {
+        match interface.lines.try_send(line) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
                 tracing::warn!("the interface stopped reading; disconnecting it");
-                *slot = None;
+                *connection = None;
             }
-            Err(TrySendError::Disconnected(_)) => *slot = None,
+            Err(TrySendError::Disconnected(_)) => *connection = None,
         }
     }
 
     /// Whether an interface is connected right now.
-    pub(crate) fn connected(&self) -> bool {
-        self.connection.lock().is_ok_and(|slot| slot.is_some())
+    pub(crate) fn is_connected(&self) -> bool {
+        self.connection().is_some()
     }
 
     /// Makes `pipe`, read by process `interface`, the place messages go.
-    fn connect(&self, interface: u32, pipe: impl Write + Send + 'static) {
+    pub(crate) fn connect(&self, interface: u32, pipe: impl Write + Send + 'static) {
         let (lines, queue) = mpsc::sync_channel(BACKLOG);
         // Only this thread waits for the interface to read, never the engine.
         thread::spawn(move || deliver(&queue, pipe));
-        if let Ok(mut slot) = self.connection.lock() {
-            *slot = Some(Connection { interface, lines });
-        }
+        *self.connection() = Some(Connection { interface, lines });
     }
 
     /// Forgets process `interface`, unless another interface took its place already.
     fn disconnect(&self, interface: u32) {
-        if let Ok(mut slot) = self.connection.lock()
-            && slot.as_ref().is_some_and(|c| c.interface == interface)
+        let mut connection = self.connection();
+        if connection
+            .as_ref()
+            .is_some_and(|c| c.interface == interface)
         {
             tracing::info!("interface closed");
-            *slot = None;
+            *connection = None;
         }
+    }
+
+    fn connection(&self) -> MutexGuard<'_, Option<Connection>> {
+        self.connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -91,59 +106,80 @@ fn deliver(queue: &Receiver<String>, mut pipe: impl Write) {
 
 /// Starts the two pipe servers. Commands arrive as engine events.
 pub(crate) fn start(events: &Sender<EngineEvent>) -> UiOutbox {
+    let session = stapes_win::session_id();
     let outbox = UiOutbox::default();
     thread::spawn({
         let outbox = outbox.clone();
-        move || serve_events(&outbox)
+        move || {
+            serve(&events_pipe(session), Direction::Outbound, |client| {
+                tracing::info!("interface connected");
+                outbox.connect(client.process_id, client.pipe);
+            });
+        }
     });
     thread::spawn({
         let (outbox, events) = (outbox.clone(), events.clone());
-        move || serve_commands(&outbox, &events)
+        move || {
+            serve(&commands_pipe(session), Direction::Inbound, |client| {
+                read_commands(client.pipe, |command| {
+                    let _ = events.send(EngineEvent::Command(command));
+                });
+                // Reading ends the moment the interface exits. Without this, the engine would
+                // only find out by sending to it, and the next click on the tray icon would go
+                // nowhere.
+                outbox.disconnect(client.process_id);
+                // From this thread, so it never overtakes a command of the next interface.
+                let _ = events.send(EngineEvent::UiClosed);
+            });
+        }
     });
     outbox
 }
 
-fn serve_events(outbox: &UiOutbox) {
+/// Meets one client of a pipe after another, for as long as the engine runs.
+fn serve(name: &str, direction: Direction, mut on_client: impl FnMut(Client)) {
+    let mut server = match PipeServer::new(name, direction) {
+        Ok(server) => server,
+        Err(error) => {
+            tracing::error!(name, %error, "no pipe; the interface cannot connect");
+            return;
+        }
+    };
+    let mut warned = false;
     loop {
-        match accept(EVENTS_PIPE, Direction::Outbound) {
+        match server.accept() {
             Ok(client) => {
-                tracing::info!("interface connected");
-                outbox.connect(client.process_id, client.pipe);
+                warned = false;
+                on_client(client);
             }
             Err(error) => {
-                tracing::error!(%error, "events pipe failed; the interface cannot connect");
-                return;
+                if !warned {
+                    tracing::warn!(name, %error, "the interface cannot connect; trying again");
+                    warned = true;
+                }
+                thread::sleep(RETRY_AFTER);
             }
         }
     }
 }
 
-fn serve_commands(outbox: &UiOutbox, events: &Sender<EngineEvent>) {
+/// Reads commands, one per line, until the pipe closes or stops making sense.
+fn read_commands(pipe: impl Read, mut on_command: impl FnMut(ToEngine)) {
+    let mut pipe = BufReader::new(pipe);
+    let mut line = String::new();
     loop {
-        let client = match accept(COMMANDS_PIPE, Direction::Inbound) {
-            Ok(client) => client,
-            Err(error) => {
-                tracing::error!(%error, "commands pipe failed; the interface cannot send commands");
-                return;
-            }
-        };
-        for line in BufReader::new(client.pipe).lines() {
-            let Ok(line) = line else { break };
-            match stapes_ipc::decode::<ToEngine>(&line) {
-                Ok(command) => {
-                    if events.send(EngineEvent::Command(command)).is_err() {
-                        return;
-                    }
-                }
-                Err(error) => tracing::warn!(%error, "ignoring an unreadable command"),
-            }
-        }
-        // Reading ends the moment the interface exits. Without this, the engine would only
-        // find out by sending to it, and the next click on the tray icon would go nowhere.
-        outbox.disconnect(client.process_id);
-        // From this thread, so it never overtakes a command of the next interface.
-        if events.send(EngineEvent::UiClosed).is_err() {
+        line.clear();
+        let read = pipe.by_ref().take(LONGEST_COMMAND).read_line(&mut line);
+        if line.is_empty() {
             return;
+        }
+        if read.is_err() || !line.ends_with('\n') {
+            tracing::warn!("the interface does not speak in commands; disconnecting it");
+            return;
+        }
+        match stapes_ipc::decode(&line) {
+            Ok(command) => on_command(command),
+            Err(error) => tracing::warn!(%error, "ignoring an unreadable command"),
         }
     }
 }
@@ -151,7 +187,7 @@ fn serve_commands(outbox: &UiOutbox, events: &Sender<EngineEvent>) {
 #[cfg(test)]
 mod tests {
     use std::io;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use super::*;
 
@@ -179,7 +215,7 @@ mod tests {
             outbox.send(&ToUi::ShowPanel);
         }
         assert!(started.elapsed() < Duration::from_secs(1));
-        assert!(!outbox.connected());
+        assert!(!outbox.is_connected());
     }
 
     #[test]
@@ -188,8 +224,31 @@ mod tests {
         outbox.connect(1, io::sink());
         outbox.connect(2, io::sink());
         outbox.disconnect(1);
-        assert!(outbox.connected());
+        assert!(outbox.is_connected());
         outbox.disconnect(2);
-        assert!(!outbox.connected());
+        assert!(!outbox.is_connected());
+    }
+
+    fn commands_in(sent: &[u8]) -> Vec<ToEngine> {
+        let mut commands = Vec::new();
+        read_commands(sent, |command| commands.push(command));
+        commands
+    }
+
+    #[test]
+    fn a_line_that_is_not_a_command_is_skipped() {
+        let sent = "{\"type\":\"dance\"}\n{\"type\":\"watchMeters\",\"enabled\":true}\n";
+        assert_eq!(
+            commands_in(sent.as_bytes()),
+            [ToEngine::WatchMeters { enabled: true }]
+        );
+    }
+
+    #[test]
+    fn whoever_does_not_speak_in_lines_is_not_listened_to() {
+        let endless = "x".repeat(64 * 1024);
+        let valid = "{\"type\":\"watchMeters\",\"enabled\":true}\n";
+        assert_eq!(commands_in(format!("{endless}\n{valid}").as_bytes()), []);
+        assert_eq!(commands_in(b"\xff\xfe\n"), []);
     }
 }

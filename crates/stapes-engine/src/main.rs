@@ -1,9 +1,9 @@
 //! The Stapes engine.
 //!
 //! Runs in the background, recognizes games as they open audio, applies each
-//! game's gain before its first sound, measures games nobody measured yet,
-//! and restores every original volume when it stops. It shows itself only as
-//! a tray icon; the panel is a separate process it starts on demand.
+//! game's gain before its first sound, measures the ones it does not know yet,
+//! and gives every volume back when it stops. It shows itself only as a tray
+//! icon; the interface is a separate program it starts on demand.
 //!
 //! Logs go to `%LOCALAPPDATA%\Stapes\logs\engine.log` (and to the console in
 //! debug builds).
@@ -21,6 +21,7 @@
 
 mod args;
 mod artwork;
+mod audio;
 mod autostart;
 mod ceiling;
 mod events;
@@ -28,43 +29,86 @@ mod fast_path;
 mod ipc;
 mod knowledge;
 mod library;
+mod listener;
+mod live_meter;
 mod logging;
 mod measure;
 mod orchestrator;
+mod outputs;
+mod records;
 mod settings;
 mod shell;
 mod slider;
 mod steam;
+#[cfg(test)]
+mod temp_dir;
 mod tracked;
 mod view;
 
+use std::env;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use stapes_audio_win::{Com, DeviceWatcher, SessionWatcher};
+use stapes_audio_win::{AudioError, Com};
 use stapes_core::Timing;
 use stapes_steam::Catalog;
-use stapes_store::Store;
-use stapes_win::instance;
-use stapes_win::tray::Tray;
+use stapes_store::{Store, StoreError};
+use stapes_win::instance::{self, InstanceGuard};
+use stapes_win::memory;
+use stapes_win::tray::{self, Tray};
 
 use crate::args::{Args, Mode};
+use crate::artwork::Artwork;
 use crate::events::EngineEvent;
-use crate::knowledge::Knowledge;
-use crate::orchestrator::{Orchestrator, Outputs, WatchOutputs};
+use crate::fast_path::FastPath;
+use crate::knowledge::{Knowledge, SharedKnowledge};
+use crate::orchestrator::{Orchestrator, Parts};
+use crate::outputs::Outputs;
+use crate::records::Records;
+use crate::settings::Switch;
+use crate::shell::View;
+use crate::steam::{CatalogReader, Steam, SteamError};
 
-/// `%LOCALAPPDATA%\Stapes`, where the database and logs live.
-fn default_data_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map_or_else(|| PathBuf::from("."), PathBuf::from)
-        .join("Stapes")
+/// Held by the engine that is running in this Windows session.
+const INSTANCE: &str = r"Local\StapesEngine";
+/// How long to wait for one that is on its way out: it takes a few seconds to bring the open
+/// games back to their volumes.
+const LEAVES_IN: Duration = Duration::from_secs(10);
+/// How often to ask whether it is gone.
+const ASK_EVERY: Duration = Duration::from_millis(100);
+
+/// What the engine keeps in memory even after hours with nothing to do.
+const RESIDENT_AT_LEAST: usize = 8 << 20;
+const RESIDENT_UP_TO: usize = 64 << 20;
+
+/// Why the engine could not do what it was started for.
+#[derive(Debug, thiserror::Error)]
+enum StartError {
+    #[error("could not tell whether another engine is running: {0}")]
+    Instance(#[source] io::Error),
+    #[error("could not create {}: {source}", folder.display())]
+    DataFolder {
+        folder: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("could not open the database: {0}")]
+    Store(#[from] StoreError),
+    #[error("Windows audio is not available: {0}")]
+    Audio(#[from] AudioError),
+    #[error(transparent)]
+    Steam(#[from] SteamError),
+    #[error("could not change the startup entry: {0}")]
+    Autostart(#[source] io::Error),
 }
 
 fn main() -> ExitCode {
-    let args = match Args::parse(std::env::args().skip(1)) {
+    let args = match Args::parse(env::args().skip(1)) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");
@@ -73,169 +117,155 @@ fn main() -> ExitCode {
     };
     let data_dir = args.data_dir.clone().unwrap_or_else(default_data_dir);
     logging::init(&data_dir, args.log_level);
-
-    if args.mode == Mode::ListGames {
-        return list_games();
-    }
-    if args.mode == Mode::DisableAutostart {
-        return match autostart::disable() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                tracing::error!(%error, "could not remove the startup entry");
-                ExitCode::FAILURE
-            }
-        };
-    }
-    // One engine per Windows session. Starting it again (from the Start menu, say) just
-    // opens the main window of the one already running.
-    let _instance = match instance::acquire(r"Local\StapesEngine") {
-        Ok(Some(guard)) => guard,
-        Ok(None) => {
-            tracing::info!("engine already running; opening its main window");
-            shell::launch_interface_for_main();
-            return ExitCode::SUCCESS;
-        }
-        Err(error) => {
-            tracing::error!(%error, "could not check for another running engine");
-            return ExitCode::FAILURE;
-        }
+    let done = match args.mode {
+        Mode::Run => run(args, &data_dir),
+        Mode::ListGames => list_games(),
+        Mode::DisableAutostart => autostart::set(false).map_err(StartError::Autostart),
     };
-    match run(args, &data_dir) {
+    match done {
         Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            tracing::error!("{message}");
+        Err(error) => {
+            tracing::error!("{error}");
             ExitCode::FAILURE
         }
     }
 }
 
-/// How to watch every active output and take over the sessions already open on them (games
-/// that kept running across an engine restart or an output change).
-fn watch_outputs(
-    knowledge: &Arc<Mutex<Knowledge>>,
-    events: &mpsc::Sender<EngineEvent>,
-) -> WatchOutputs {
-    let knowledge = Arc::clone(knowledge);
-    let events = events.clone();
-    Box::new(move || {
-        let watcher = {
-            let knowledge = Arc::clone(&knowledge);
-            let events = events.clone();
-            SessionWatcher::start(move |audio, created_at| {
-                fast_path::on_session(&knowledge, &events, audio, created_at, true);
-            })
-            .map_err(|e| e.to_string())?
-        };
-        for audio in watcher.existing_sessions() {
-            fast_path::on_session(&knowledge, &events, audio, Instant::now(), false);
-        }
-        tracing::info!(devices = watcher.device_count(), "watching audio outputs");
-        Ok(watcher)
-    })
-}
-
-/// Shows the tray icon. The engine keeps working without it if the shell refuses.
-fn start_tray(data_dir: &Path, events: &mpsc::Sender<EngineEvent>) -> Option<Tray> {
-    let icons = match shell::tray_icons(data_dir) {
-        Ok(icons) => icons,
-        Err(error) => {
-            tracing::warn!(%error, "could not prepare the tray icons");
-            return None;
-        }
-    };
-    let events = events.clone();
-    match Tray::spawn(icons, move |event| {
-        let _ = events.send(EngineEvent::Tray(event));
-    }) {
-        Ok(tray) => Some(tray),
-        Err(error) => {
-            tracing::warn!(%error, "tray icon unavailable");
-            None
-        }
-    }
-}
-
-/// The Steam catalog, or an empty one (with a warning) if Steam is not installed.
-fn load_catalog() -> Catalog {
-    steam::load_catalog().unwrap_or_else(|error| {
-        tracing::warn!(%error, "Steam library not found; only --manage executables will be recognized");
-        Catalog::default()
-    })
+/// `%LOCALAPPDATA%\Stapes`, where the database and logs live.
+fn default_data_dir() -> PathBuf {
+    env::var_os("LOCALAPPDATA")
+        .map_or_else(|| PathBuf::from("."), PathBuf::from)
+        .join("Stapes")
 }
 
 /// Logs every Steam game the engine would recognize, without touching any volume.
-fn list_games() -> ExitCode {
-    let catalog = load_catalog();
-    for entry in catalog.entries() {
-        tracing::info!(app_id = %entry.app_id, name = %entry.name, folder = %entry.install_path.display(), "game");
+fn list_games() -> Result<(), StartError> {
+    let catalog = Steam::find().catalog()?;
+    for game in catalog.games() {
+        tracing::info!(app_id = %game.app_id, name = %game.name, folder = %game.folder.display(), "game");
     }
-    tracing::info!(games = catalog.entries().len(), "Steam games recognized");
-    ExitCode::SUCCESS
+    tracing::info!(games = catalog.games().len(), "Steam games recognized");
+    Ok(())
 }
 
-fn run(args: Args, data_dir: &Path) -> Result<(), String> {
-    let _com = Com::init_mta().map_err(|e| e.to_string())?;
-
-    std::fs::create_dir_all(data_dir)
-        .map_err(|e| format!("cannot create {}: {e}", data_dir.display()))?;
-    let store = Store::open(&data_dir.join("stapes.db")).map_err(|e| e.to_string())?;
+/// Runs the engine until it is told to stop, unless one is running already.
+fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
+    let Some(_instance) = become_the_engine()? else {
+        tracing::info!("Stapes is already running");
+        if args.shows_itself() {
+            shell::launch_interface(View::Main);
+        }
+        return Ok(());
+    };
     let is_development = args.is_development();
-    if !is_development {
-        autostart::sync(&store);
+    let shows_itself = args.shows_itself();
+    let _com = Com::init_mta()?;
+    if let Err(error) = memory::keep_resident(RESIDENT_AT_LEAST, RESIDENT_UP_TO) {
+        tracing::warn!(%error, "after a long idle, the first gain may take longer");
     }
 
-    let catalog = if args.use_steam {
-        load_catalog()
-    } else {
-        Catalog::default()
+    let store = open_store(data_dir)?;
+    if !is_development && let Err(error) = autostart::set(Switch::StartWithWindows.is_on(&store)) {
+        tracing::warn!(%error, "could not update the Windows startup entry");
+    }
+
+    let steam = Steam::find();
+    let artwork = Artwork::new(steam.artwork());
+    let steam = args.use_steam.then_some(steam);
+    // Enough to recognize a game by its folder. The executables take longer, and are read later.
+    let catalog = match steam.as_ref().map(Steam::catalog) {
+        Some(Ok(catalog)) => catalog,
+        Some(Err(error)) => {
+            tracing::warn!(%error, "no Steam library; no game will be recognized until there is one");
+            Catalog::default()
+        }
+        None => Catalog::default(),
     };
     let timing = Timing {
         measure_for: args.measure_for,
         ..Timing::default()
     };
-    let knowledge =
-        Knowledge::load(&store, catalog, args.managed, timing).map_err(|e| e.to_string())?;
-    tracing::info!(steam_games = knowledge.installed().len(), data = %data_dir.display(), "engine starting");
-    let knowledge = Arc::new(Mutex::new(knowledge));
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        steam_games = catalog.games().len(),
+        data = %data_dir.display(),
+        "engine starting"
+    );
+    let knowledge = Knowledge::load(&store, catalog, args.managed, timing)?;
+    let knowledge = SharedKnowledge::new(knowledge);
 
-    let (events_tx, events_rx) = mpsc::channel();
-    let outputs = Outputs::watch(watch_outputs(&knowledge, &events_tx))?;
-    // Outputs that appear later (a headset plugged in after sign-in) trigger a rescan.
-    let _devices = {
-        let events = events_tx.clone();
-        DeviceWatcher::start(move || {
-            let _ = events.send(EngineEvent::DevicesChanged);
-        })
-        .map_err(|error| tracing::warn!(%error, "output changes will not be noticed"))
-        .ok()
-    };
-
-    {
-        let events = events_tx.clone();
-        ctrlc::set_handler(move || {
-            let _ = events.send(EngineEvent::Shutdown);
-        })
-        .map_err(|e| e.to_string())?;
+    let (events, received) = mpsc::channel();
+    let fast_path = FastPath::new(knowledge.clone(), events.clone(), steam.is_some());
+    let outputs = Outputs::bringing_games_to(fast_path, events.clone());
+    stop_when_asked(&events, args.run_for);
+    let ui = ipc::start(&events);
+    let tray = args.use_tray.then(|| show_tray(&events)).flatten();
+    if shows_itself {
+        shell::launch_interface(View::Main);
     }
-    if let Some(run_for) = args.run_for {
-        let events = events_tx.clone();
+    let parts = Parts {
+        records: Records { store, knowledge },
+        outputs,
+        catalog_reader: CatalogReader::new(steam, events.clone()),
+        artwork,
+        ui,
+        tray,
+        events,
+        is_development,
+    };
+    Orchestrator::new(parts).run(&received);
+    Ok(())
+}
+
+/// Makes this the one engine of the Windows session, or returns `None` if there is one.
+fn become_the_engine() -> Result<Option<InstanceGuard>, StartError> {
+    let give_up_at = Instant::now() + LEAVES_IN;
+    loop {
+        let guard = instance::acquire(INSTANCE).map_err(StartError::Instance)?;
+        // One without its tray icon has just started, or is on its way out.
+        if guard.is_some() || tray::is_present() || Instant::now() >= give_up_at {
+            return Ok(guard);
+        }
+        thread::sleep(ASK_EVERY);
+    }
+}
+
+fn open_store(data_dir: &Path) -> Result<Store, StartError> {
+    fs::create_dir_all(data_dir).map_err(|source| StartError::DataFolder {
+        folder: data_dir.to_owned(),
+        source,
+    })?;
+    let (store, trouble) = Store::open(&data_dir.join("stapes.db"))?;
+    if let Some(trouble) = trouble {
+        tracing::error!("{trouble}");
+    }
+    Ok(store)
+}
+
+/// Stops the engine on Ctrl+C, and after `run_for` in a test run.
+fn stop_when_asked(events: &Sender<EngineEvent>, run_for: Option<Duration>) {
+    let on_ctrl_c = events.clone();
+    let handler = ctrlc::set_handler(move || {
+        let _ = on_ctrl_c.send(EngineEvent::Shutdown);
+    });
+    if let Err(error) = handler {
+        tracing::warn!(%error, "Ctrl+C will not give the volumes back");
+    }
+    if let Some(run_for) = run_for {
+        let events = events.clone();
         thread::spawn(move || {
             thread::sleep(run_for);
             let _ = events.send(EngineEvent::Shutdown);
         });
     }
-    tracing::info!("watching for games; Ctrl+C stops and gives the volumes back");
+}
 
-    let ui = ipc::start(&events_tx);
-    let tray = if args.use_tray {
-        start_tray(data_dir, &events_tx)
-    } else {
-        None
-    };
-    if !args.in_background && !is_development {
-        // The player opened Stapes, so they get to see it, and not only a new icon in the tray.
-        shell::launch_interface_for_main();
-    }
-    Orchestrator::new(store, knowledge, events_tx, outputs, ui, tray).run(&events_rx);
-    Ok(())
+/// Shows the tray icon. The engine goes on without it if Windows refuses.
+fn show_tray(events: &Sender<EngineEvent>) -> Option<Tray> {
+    let events = events.clone();
+    Tray::spawn(shell::TRAY_ICONS, move |event| {
+        let _ = events.send(EngineEvent::Tray(event));
+    })
+    .inspect_err(|error| tracing::warn!(%error, "no tray icon"))
+    .ok()
 }

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use stapes_core::{ExecutableName, Timing};
+use tracing::Level;
 
 /// The option the Windows startup entry passes.
 pub(crate) const BACKGROUND: &str = "--background";
@@ -39,8 +40,8 @@ pub(crate) struct Args {
     pub(crate) in_background: bool,
     /// What to do.
     pub(crate) mode: Mode,
-    /// The log level, as `tracing` names it.
-    pub(crate) log_level: &'static str,
+    /// How much to log.
+    pub(crate) log_level: Level,
 }
 
 impl Args {
@@ -55,7 +56,7 @@ impl Args {
             use_tray: true,
             in_background: false,
             mode: Mode::Run,
-            log_level: "info",
+            log_level: Level::INFO,
         };
         let mut raw = raw.into_iter();
         while let Some(arg) = raw.next() {
@@ -76,20 +77,25 @@ impl Args {
                 BACKGROUND => args.in_background = true,
                 "--list-games" => args.mode = Mode::ListGames,
                 "--disable-autostart" => args.mode = Mode::DisableAutostart,
-                "--verbose" => args.log_level = "debug",
+                "--verbose" => args.log_level = Level::DEBUG,
                 other => return Err(format!("unknown option {other}")),
             }
         }
         Ok(args)
     }
 
-    /// Any testing option: a development run must not register itself to start with Windows,
-    /// nor open the main window.
+    /// Any testing option: a development run must not register itself to start with Windows.
     pub(crate) fn is_development(&self) -> bool {
         !self.managed.is_empty()
             || self.data_dir.is_some()
             || !self.use_steam
             || self.run_for.is_some()
+    }
+
+    /// Whether the player opened Stapes, so they get to see it and not only a new icon in the
+    /// tray. Not when Windows did, or a development run.
+    pub(crate) fn shows_itself(&self) -> bool {
+        !self.in_background && !self.is_development()
     }
 }
 
@@ -112,19 +118,19 @@ mod tests {
         let args = parse("").unwrap();
         assert_eq!(args.mode, Mode::Run);
         assert!(args.use_steam && args.use_tray && !args.is_development());
-        assert!(!args.in_background);
+        assert!(args.shows_itself());
     }
 
     #[test]
     fn windows_starts_it_in_the_background() {
         let args = parse(BACKGROUND).unwrap();
-        assert!(args.in_background && !args.is_development());
+        assert!(args.in_background && !args.is_development() && !args.shows_itself());
     }
 
     #[test]
     fn testing_options_mark_a_development_run() {
         let args = parse("--no-steam --manage C:\\tone.exe --run-for 5").unwrap();
-        assert!(args.is_development());
+        assert!(args.is_development() && !args.shows_itself());
         assert_eq!(args.run_for, Some(Duration::from_secs(5)));
         assert_eq!(args.managed[0].as_str(), "tone.exe");
     }

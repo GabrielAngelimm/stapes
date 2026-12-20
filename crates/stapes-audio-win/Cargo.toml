@@ -1,6 +1,6 @@
 [package]
 name = "stapes-audio-win"
-description = "Adaptador de áudio do Windows: sessões do mixer, volume por sessão, medidor de pico. Único crate do workspace com `unsafe`, isolado aqui."
+description = "Adaptador de áudio do Windows: sessões do mixer, volume de cada uma, quem mexeu nele e captura do som de um processo. Com stapes-win, os únicos crates com `unsafe`."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,6 @@ workspace = true
 features = [
   "Win32_Foundation",
   "Win32_Media_Audio",
-  "Win32_Media_Audio_Endpoints",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Threading",

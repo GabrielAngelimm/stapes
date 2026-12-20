@@ -1,20 +1,21 @@
 //! Windows audio adapter for Stapes.
 //!
 //! Wraps the WASAPI session APIs the Windows volume mixer itself uses: being
-//! told when an app opens an audio session, reading and setting that
-//! session's volume, reading its peak meter, and capturing one process's audio
-//! to measure its loudness. Nothing here touches another
-//! process's memory (see ADR 0008).
+//! told when an app opens an audio session, reading and setting that session's
+//! volume, being told who else changed it, and capturing one process's audio to
+//! measure its loudness. Nothing here touches another process's memory (ADR 0008).
 //!
 //! All COM work happens on multithreaded-apartment (MTA) threads. Call
 //! [`Com::init_mta`] on every thread that uses this crate.
 
-mod activation;
+// The glue `#[implement]` generates trips these two pedantic lints. That code is
+// windows-rs's, not ours.
+#![allow(clippy::ref_as_ptr, clippy::inline_always)]
+
 mod capture;
 mod com;
 mod devices;
 mod error;
-mod notification;
 mod process;
 mod session;
 mod volume;

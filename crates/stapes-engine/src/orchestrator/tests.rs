@@ -1,0 +1,461 @@
+//! The whole engine, with games that only pretend to play.
+
+use std::cell::Cell;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+
+use stapes_audio_win::ChangedBy;
+use stapes_core::{
+    Decibels, ExecutableName, GainPolicy, Lufs, Reading, SteamAppId, Timing, Volume,
+};
+use stapes_ipc::{GameKey, PROTOCOL_VERSION, SessionState, Snapshot, ToEngine};
+use stapes_steam::{AppManifest, Catalog, InstalledGame};
+use stapes_store::Store;
+
+use super::*;
+use crate::audio::fake::FakeAudio;
+use crate::fast_path::FastPath;
+use crate::knowledge::{Knowledge, SharedKnowledge};
+
+/// The longest anything takes to happen.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// A game the engine is told to manage.
+const GAME: &str = r"C:\Games\Game.exe";
+/// A game of the Steam library, and the launcher that comes with it.
+const STEAM_GAME: &str = r"C:\Steam\steamapps\common\Hades\Hades.exe";
+const STEAM_LAUNCHER: &str = r"C:\Steam\steamapps\common\Hades\launcher.exe";
+
+const HALF: Decibels = Decibels::new(-6.0206);
+
+fn game() -> GameId {
+    GameId::Executable(ExecutableName::from_path(GAME).unwrap())
+}
+
+fn key(game: &GameId) -> GameKey {
+    GameKey(game.to_string())
+}
+
+fn catalog() -> Catalog {
+    let manifest = AppManifest {
+        app_id: SteamAppId::new(1_145_360),
+        name: "Hades".into(),
+        install_dir: "Hades".into(),
+        size_on_disk: 1,
+    };
+    Catalog::new(InstalledGame::new(Path::new(r"C:\Steam"), manifest))
+}
+
+/// The interface's end of the pipe.
+struct Interface(Sender<ToUi>);
+
+impl Write for Interface {
+    fn write(&mut self, line: &[u8]) -> io::Result<usize> {
+        let message = stapes_ipc::decode(str::from_utf8(line).unwrap()).unwrap();
+        let _ = self.0.send(message);
+        Ok(line.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// An engine with an interface connected, driven by the test.
+struct Engine {
+    orchestrator: Orchestrator,
+    fast_path: FastPath,
+    events: Receiver<EngineEvent>,
+    interface: Receiver<ToUi>,
+    /// How many times the outputs were looked at.
+    rescans: Rc<Cell<u32>>,
+}
+
+impl Engine {
+    fn start() -> Self {
+        Self::remembering(|_| {})
+    }
+
+    /// An engine that starts with what `remember` writes in its database.
+    fn remembering(remember: impl FnOnce(&Store)) -> Self {
+        let store = Store::open_in_memory().unwrap();
+        remember(&store);
+        let timing = Timing {
+            measure_for: Duration::from_secs(2),
+            ramp_for: Duration::from_millis(200),
+        };
+        let managed = vec![ExecutableName::from_path(GAME).unwrap()];
+        let knowledge = Knowledge::load(&store, catalog(), managed, timing).unwrap();
+        let knowledge = SharedKnowledge::new(knowledge);
+        let (events, received) = mpsc::channel();
+        let rescans = Rc::new(Cell::new(0));
+        let outputs = Outputs::new({
+            let rescans = Rc::clone(&rescans);
+            move || {
+                rescans.set(rescans.get() + 1);
+                Ok(Box::new(()))
+            }
+        });
+        let ui = UiOutbox::default();
+        let (to_interface, interface) = mpsc::channel();
+        ui.connect(1, Interface(to_interface));
+        let fast_path = FastPath::new(knowledge.clone(), events.clone(), false);
+        let orchestrator = Orchestrator::new(Parts {
+            records: Records { store, knowledge },
+            outputs,
+            catalog_reader: CatalogReader::new(None, events.clone()),
+            artwork: Artwork::new(PathBuf::new()),
+            ui,
+            tray: None,
+            events,
+            is_development: true,
+        });
+        Self {
+            orchestrator,
+            fast_path,
+            events: received,
+            interface,
+            rescans,
+        }
+    }
+
+    /// A program opens audio, with its slider at `volume`.
+    fn opens(&self, executable: &str, id: &str, volume: f32) -> Arc<FakeAudio> {
+        let audio = FakeAudio::new(id, volume);
+        self.reports(executable, &audio);
+        audio
+    }
+
+    /// Windows reports a session.
+    fn reports(&self, executable: &str, audio: &Arc<FakeAudio>) {
+        self.fast_path
+            .on_program(audio.clone(), executable, Instant::now(), false);
+    }
+
+    /// Goes on until `happened`.
+    fn until(&mut self, mut happened: impl FnMut(&mut Self) -> bool) {
+        let give_up_at = Instant::now() + PATIENCE;
+        while !happened(self) {
+            assert!(Instant::now() < give_up_at, "it never happened");
+            match self.events.recv_timeout(Duration::from_millis(5)) {
+                Ok(event) => assert!(self.orchestrator.on_event(event)),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(error) => panic!("{error}"),
+            }
+            self.orchestrator.advance();
+        }
+    }
+
+    /// Deals with everything that is waiting.
+    fn catch_up(&mut self) {
+        while let Ok(event) = self.events.try_recv() {
+            assert!(self.orchestrator.on_event(event));
+        }
+        self.orchestrator.advance();
+    }
+
+    fn command(&mut self, command: ToEngine) {
+        self.catch_up();
+        self.orchestrator.on_command(command);
+    }
+
+    /// The state the interface shows next.
+    fn next_snapshot(&mut self) -> Snapshot {
+        while self.interface.try_recv().is_ok() {}
+        self.orchestrator.publish();
+        loop {
+            if let ToUi::Snapshot(snapshot) = self.interface.recv_timeout(PATIENCE).unwrap() {
+                return snapshot;
+            }
+        }
+    }
+
+    /// The player's volume and what Stapes set under it, as the database has them.
+    fn journal(&self, volume: &str) -> (f32, f32) {
+        let journal = self.orchestrator.records.store.journal().unwrap();
+        let entry = journal.iter().find(|entry| entry.volume == volume).unwrap();
+        (entry.original.get(), entry.applied.unwrap().get())
+    }
+
+    fn reading(&self, game: &GameId) -> Option<Reading> {
+        self.orchestrator.records.knowledge.lock().reading(game)
+    }
+}
+
+fn know(store: &Store, loudness: f32) {
+    let reading = Reading {
+        loudness: Lufs::new(loudness),
+        is_final: true,
+    };
+    store.save_reading(&game(), reading).unwrap();
+}
+
+/// As loud as it takes for Stapes to play the game at half its volume.
+fn twice_too_loud(store: &Store) {
+    know(
+        store,
+        GainPolicy::default().reference().get().get() + 6.0206,
+    );
+}
+
+fn is_at(audio: &FakeAudio, volume: f32) -> bool {
+    Volume::new(audio.slider()).is_same_as(Volume::new(volume))
+}
+
+fn under(volume: f32, gain: Decibels) -> f32 {
+    Volume::new(volume).with_gain(gain).get()
+}
+
+#[test]
+fn a_game_never_heard_is_protected_measured_and_remembered() {
+    let mut engine = Engine::start();
+    let audio = engine.opens(GAME, "game", 0.8);
+    let shield = under(0.8, GainPolicy::DEFAULT_BLIND_SHIELD);
+    assert!(is_at(&audio, shield), "opened at {}", audio.slider());
+
+    // 10 dB above the player's volume.
+    audio.play(-10.0);
+    engine.until(|engine| engine.reading(&game()).is_some());
+    let reading = engine.reading(&game()).unwrap();
+    assert!(reading.is_final);
+    assert!((reading.loudness.get() - -10.0).abs() < 0.3, "{reading:?}");
+
+    let target = under(0.8, Decibels::new(-20.0 - reading.loudness.get()));
+    engine.until(|_| is_at(&audio, target));
+    let (own, applied) = engine.journal("game");
+    assert!((own - 0.8).abs() < 1e-3 && (applied - target).abs() < 1e-3);
+    assert!(engine.orchestrator.measurements.is_empty());
+}
+
+#[test]
+fn a_game_that_was_measured_opens_at_its_volume() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    assert!(is_at(&audio, 0.5));
+    engine.catch_up();
+    assert!(engine.orchestrator.measurements.is_empty());
+    let snapshot = engine.next_snapshot();
+    assert_eq!(snapshot.sessions[0].state, SessionState::Protecting);
+}
+
+#[test]
+fn a_game_that_closes_gets_its_volume_back() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 0.6);
+    engine.catch_up();
+    audio.close(true);
+    engine.until(|engine| engine.orchestrator.open.is_empty());
+    assert!(is_at(&audio, 0.6));
+    assert_eq!(engine.rescans.get(), 1);
+    assert_eq!(engine.next_snapshot().recent[0].game, key(&game()));
+
+    // Windows may not keep the volume that was given back.
+    let again = engine.opens(GAME, "game", 0.3);
+    assert!(is_at(&again, 0.3));
+    engine.catch_up();
+    assert!((engine.journal("game").0 - 0.6).abs() < 1e-3);
+}
+
+#[test]
+fn a_game_that_opens_the_same_session_again_is_taken_over() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.catch_up();
+    audio.close(false);
+    // It is reported before anyone saw that the old one closed.
+    let again = engine.opens(GAME, "game", 1.0);
+    assert!(is_at(&again, 1.0));
+    engine.until(|engine| engine.rescans.get() == 2);
+    engine.reports(GAME, &again);
+    assert!(is_at(&again, 0.5));
+}
+
+#[test]
+fn turning_the_protection_off_and_on_glides_both_ways() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    let game = key(&game());
+    engine.command(ToEngine::Ignore { game: game.clone() });
+    assert!(audio.slider() < 0.6, "it jumped to {}", audio.slider());
+    engine.until(|_| is_at(&audio, 1.0));
+    assert_eq!(
+        engine.next_snapshot().sessions[0].state,
+        SessionState::Ignored
+    );
+
+    engine.command(ToEngine::Protect { game });
+    engine.until(|_| is_at(&audio, 0.5));
+}
+
+#[test]
+fn what_is_not_a_game_is_let_go_at_its_own_volume() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    let game = key(&game());
+    engine.command(ToEngine::NotAGame { game: game.clone() });
+    assert!(engine.next_snapshot().sessions.is_empty());
+    engine.until(|engine| engine.orchestrator.open.is_empty());
+    assert!(is_at(&audio, 1.0));
+    assert!(engine.next_snapshot().recent.is_empty());
+
+    // It stays alone the next time it opens, until the player changes their mind.
+    let again = engine.opens(GAME, "again", 1.0);
+    assert!(is_at(&again, 1.0));
+    engine.command(ToEngine::IsAGame { game });
+    engine.reports(GAME, &again);
+    assert!(is_at(&again, 0.5));
+}
+
+#[test]
+fn a_change_of_mind_turns_it_back_halfway() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    let game = key(&game());
+    engine.command(ToEngine::NotAGame { game: game.clone() });
+    engine.until(|_| audio.slider() > 0.6);
+    engine.command(ToEngine::IsAGame { game });
+    engine.until(|_| is_at(&audio, 0.5));
+    assert_eq!(engine.next_snapshot().sessions.len(), 1);
+}
+
+#[test]
+fn the_players_own_slider_is_where_everything_starts_from() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.catch_up();
+    audio.moved(ChangedBy::Mixer, 0.2);
+    engine.until(|engine| (engine.journal("game").0 - 0.4).abs() < 1e-3);
+    assert!(is_at(&audio, 0.2));
+
+    // 6 dB more than Stapes would: half of what it was.
+    let game = key(&game());
+    engine.command(ToEngine::SetAdjustment { game, db: -6.0206 });
+    assert!(is_at(&audio, 0.1));
+}
+
+#[test]
+fn a_game_that_sets_its_own_volume_goes_back_under_the_gain() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.catch_up();
+    audio.moved(ChangedBy::App, 0.8);
+    engine.catch_up();
+    assert!(is_at(&audio, 0.4));
+}
+
+#[test]
+fn a_new_volume_of_the_player_reaches_the_open_game() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    let quieter = GainPolicy::default().reference().get() + HALF;
+    engine.command(ToEngine::SetReference {
+        lufs: quieter.get(),
+    });
+    assert!(is_at(&audio, 0.25));
+    let snapshot = engine.next_snapshot();
+    assert!(snapshot.settings.reference_chosen);
+    assert!((snapshot.reference_lufs - quieter.get()).abs() < 1e-3);
+}
+
+#[test]
+fn choosing_the_first_protection_does_not_count_as_choosing_the_volume() {
+    let mut engine = Engine::start();
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.command(ToEngine::SetBlindShield { db: -18.0 });
+    assert!(is_at(&audio, under(1.0, Decibels::new(-18.0))));
+    assert!(!engine.next_snapshot().settings.reference_chosen);
+}
+
+#[test]
+fn what_a_launcher_plays_only_counts_until_the_game_is_heard() {
+    let hades = GameId::Steam(SteamAppId::new(1_145_360));
+    let mut engine = Engine::start();
+    let launcher = engine.opens(STEAM_LAUNCHER, "launcher", 1.0);
+    launcher.play(-14.0);
+    engine.until(|engine| engine.reading(&hades).is_some());
+    assert!(!engine.reading(&hades).unwrap().is_final);
+
+    let audio = engine.opens(STEAM_GAME, "hades", 1.0);
+    audio.play(-8.0);
+    engine.until(|engine| engine.reading(&hades).is_some_and(|r| r.is_final));
+    let loudness = engine.reading(&hades).unwrap().loudness.get();
+    assert!((loudness - -8.0).abs() < 0.3, "{loudness}");
+    // The windows show one game, by the session it plays through.
+    let sessions = engine.next_snapshot().sessions;
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(engine.orchestrator.open.len(), 2);
+}
+
+#[test]
+fn the_interface_gets_the_state_and_then_the_meter() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    audio.play(-14.0);
+    engine.command(ToEngine::Hello {
+        protocol: PROTOCOL_VERSION,
+    });
+    let mut messages = engine.interface.iter();
+    assert!(
+        messages.any(|m| matches!(m, ToUi::Hello { protocol, .. } if protocol == PROTOCOL_VERSION))
+    );
+    assert!(
+        messages.any(|m| matches!(m, ToUi::Snapshot(snapshot) if snapshot.sessions.len() == 1))
+    );
+
+    engine.command(ToEngine::WatchMeters { enabled: true });
+    let mut frame = None;
+    engine.until(|engine| {
+        while let Ok(message) = engine.interface.try_recv() {
+            if let ToUi::Meter(meter) = message {
+                frame = Some(meter);
+            }
+        }
+        frame.as_ref().is_some_and(|meter| meter.input_lufs > -15.0)
+    });
+    let meter = frame.unwrap();
+    assert!((meter.output_lufs - meter.input_lufs - HALF.get()).abs() < 0.1);
+
+    engine.command(ToEngine::WatchMeters { enabled: false });
+    assert!(engine.orchestrator.live_meter.is_none());
+}
+
+#[test]
+fn an_interface_from_another_version_gets_nothing_but_the_version() {
+    let mut engine = Engine::start();
+    engine.command(ToEngine::Hello { protocol: 1 });
+    let first = engine.interface.recv_timeout(PATIENCE).unwrap();
+    assert!(matches!(first, ToUi::Hello { .. }));
+    let more = engine.interface.recv_timeout(Duration::from_millis(50));
+    assert!(more.is_err());
+}
+
+#[test]
+fn stopping_gives_every_volume_back() {
+    let Engine {
+        orchestrator,
+        fast_path,
+        events,
+        interface,
+        ..
+    } = Engine::remembering(twice_too_loud);
+    let stop = orchestrator.events.clone();
+    let audio = FakeAudio::new("game", 0.6);
+    let player = thread::spawn({
+        let audio = audio.clone();
+        move || {
+            fast_path.on_program(audio.clone(), GAME, Instant::now(), false);
+            let playing_at = audio.slider();
+            let _ = stop.send(EngineEvent::Shutdown);
+            playing_at
+        }
+    });
+    orchestrator.run(&events);
+    let playing_at = player.join().unwrap();
+    assert!((playing_at - 0.3).abs() < 1e-3, "{playing_at}");
+    assert!(is_at(&audio, 0.6));
+    assert!(interface.iter().any(|m| matches!(m, ToUi::Goodbye)));
+}

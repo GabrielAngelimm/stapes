@@ -2,7 +2,6 @@
 <script lang="ts" module>
   export type IconName =
     | "sliders"
-    | "pause"
     | "plus"
     | "minus"
     | "open"
@@ -19,7 +18,6 @@
 
   const PATHS: Record<IconName, string> = {
     sliders: "M2 4.5h12M2 11.5h12M5.5 2.5v4M10.5 9.5v4",
-    pause: "M5.5 3.5v9M10.5 3.5v9",
     plus: "M8 3.5v9M3.5 8h9",
     minus: "M3.5 8h9",
     open: "M9.5 3H13v3.5M13 3 7.5 8.5M11 10v3H3V5h3",

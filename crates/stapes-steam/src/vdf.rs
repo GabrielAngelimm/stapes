@@ -12,7 +12,7 @@ const MAX_DEPTH: usize = 64;
 
 /// A value in a VDF document.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Value {
+pub(crate) enum Value {
     /// A text value.
     Text(String),
     /// A nested section.
@@ -21,14 +21,13 @@ pub enum Value {
 
 /// An ordered list of key/value pairs. Keys may repeat, as in the format.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Section {
+pub(crate) struct Section {
     entries: Vec<(String, Value)>,
 }
 
 impl Section {
     /// The first value under `key`, compared case-insensitively.
-    #[must_use]
-    pub fn get(&self, key: &str) -> Option<&Value> {
+    pub(crate) fn get(&self, key: &str) -> Option<&Value> {
         self.entries
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case(key))
@@ -36,8 +35,7 @@ impl Section {
     }
 
     /// The text under `key`, if it is text.
-    #[must_use]
-    pub fn text(&self, key: &str) -> Option<&str> {
+    pub(crate) fn text(&self, key: &str) -> Option<&str> {
         match self.get(key)? {
             Value::Text(text) => Some(text),
             Value::Section(_) => None,
@@ -45,8 +43,7 @@ impl Section {
     }
 
     /// The section under `key`, if it is a section.
-    #[must_use]
-    pub fn section(&self, key: &str) -> Option<&Section> {
+    pub(crate) fn section(&self, key: &str) -> Option<&Section> {
         match self.get(key)? {
             Value::Section(section) => Some(section),
             Value::Text(_) => None,
@@ -54,7 +51,7 @@ impl Section {
     }
 
     /// All entries, in document order.
-    pub fn entries(&self) -> impl Iterator<Item = (&str, &Value)> {
+    pub(crate) fn entries(&self) -> impl Iterator<Item = (&str, &Value)> {
         self.entries.iter().map(|(k, v)| (k.as_str(), v))
     }
 }
@@ -104,7 +101,7 @@ pub enum ParseError {
 /// # Errors
 ///
 /// Returns a [`ParseError`] naming the line of the first problem found.
-pub fn parse(input: &str) -> Result<Section, ParseError> {
+pub(crate) fn parse(input: &str) -> Result<Section, ParseError> {
     let mut lexer = Lexer::new(input);
     parse_section(&mut lexer, 0)
 }

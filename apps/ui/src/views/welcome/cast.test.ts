@@ -14,7 +14,6 @@ const game = (title: string, known: Partial<LibraryGame> = {}): LibraryGame => (
   loudnessLufs: null,
   gainDb: null,
   adjustmentDb: 0,
-  source: { kind: "unknown" },
   lastSeenMs: null,
   art: { cover: null, banner: null, hero: `${title}.jpg` },
   ...known,

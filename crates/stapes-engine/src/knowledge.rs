@@ -7,37 +7,91 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use stapes_core::{
-    Adjustment, ExecutableName, GainPolicy, GameId, LoudnessProfile, Lufs, SessionId, Timing,
+    Adjustment, Decibels, ExecutableName, GainPolicy, GameId, Reading, Session, SessionId,
+    SteamAppId, Timing, Volume,
 };
-use stapes_steam::Catalog;
-use stapes_store::{GameProfiles, Store, StoreError};
+use stapes_steam::{Catalog, InstalledGame, is_helper};
+use stapes_store::{Store, StoreError};
 
-use crate::ceiling::{Ceiling, LastVolume};
+use crate::ceiling::{self, LastVolume};
+use crate::settings;
 
-/// A recognized game.
+/// What the engine knows, shared by the fast path and the orchestrator.
+#[derive(Clone)]
+pub(crate) struct SharedKnowledge(Arc<Mutex<Knowledge>>);
+
+impl SharedKnowledge {
+    pub(crate) fn new(knowledge: Knowledge) -> Self {
+        Self(Arc::new(Mutex::new(knowledge)))
+    }
+
+    /// Takes hold of it until the guard is dropped. A game may be opening right then, so it is
+    /// never held while reading a file or the database.
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Knowledge> {
+        // Nothing leaves it half changed, so it is still good after a panic.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The game a program belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GameIdentity {
     /// The game's stable id.
     pub(crate) game: GameId,
     /// The name to show and log.
     pub(crate) title: String,
+    /// Whether the program only comes with the game, like a launcher, as far as its name tells.
+    pub(crate) is_helper: bool,
 }
 
-/// The engine's in-memory view of games, profiles and settings.
+/// A session that just opened.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Opening<'a> {
+    /// Identifies it among the open ones.
+    pub(crate) instance: &'a str,
+    /// Names the volume Windows keeps for it.
+    pub(crate) volume: &'a str,
+    /// The full path of its program.
+    pub(crate) executable: &'a str,
+    /// Where its slider is in the mixer, if Windows said.
+    pub(crate) shown: Option<Volume>,
+}
+
+/// What to do about a session that just opened.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Decision {
+    /// Play it at the session's gain, under the player's own volume.
+    Protect {
+        /// The session, already started.
+        session: Session,
+        /// The player's own volume for it.
+        ceiling: Volume,
+    },
+    /// The player wants it left alone.
+    LeaveAlone {
+        /// Its own volume, if the mixer still shows one Stapes left behind.
+        give_back: Option<Volume>,
+    },
+    /// Nothing: it is managed already.
+    Ignore,
+}
+
+/// The engine's in-memory view of games, readings and settings.
 pub(crate) struct Knowledge {
     catalog: Catalog,
     managed_executables: Vec<ExecutableName>,
-    profiles: HashMap<GameId, GameProfiles>,
+    readings: HashMap<GameId, Reading>,
     adjustments: HashMap<GameId, Adjustment>,
     ignored: HashSet<GameId>,
     not_games: HashSet<GameId>,
     policy: GainPolicy,
     timing: Timing,
     next_session: u64,
-    /// Open sessions, by Windows instance id → which volume Windows keeps for it.
-    managed_sessions: HashMap<String, String>,
+    /// The managed sessions: the instance of each, and which volume Windows keeps for it.
+    open_sessions: HashMap<String, String>,
     /// Each volume Windows keeps, as Stapes last left it. Entries from before Stapes told a
     /// game's sessions apart are under the executable's lowercase path.
     volumes: HashMap<String, LastVolume>,
@@ -45,55 +99,121 @@ pub(crate) struct Knowledge {
 
 impl Knowledge {
     /// Loads everything the fast path needs from the store.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
     pub(crate) fn load(
         store: &Store,
         catalog: Catalog,
         managed_executables: Vec<ExecutableName>,
         timing: Timing,
     ) -> Result<Self, StoreError> {
+        let volumes = store.journal()?.into_iter().map(|entry| {
+            let last = LastVolume {
+                ceiling: entry.original,
+                applied: entry.applied,
+            };
+            (entry.volume, last)
+        });
         Ok(Self {
             catalog,
             managed_executables,
-            profiles: store.all_profiles()?.into_iter().collect(),
-            adjustments: store.all_adjustments()?.into_iter().collect(),
+            readings: store.readings()?.into_iter().collect(),
+            adjustments: store.adjustments()?.into_iter().collect(),
             ignored: store.ignored()?.into_iter().collect(),
             not_games: store.not_games()?.into_iter().collect(),
-            policy: crate::settings::policy(store)?,
+            policy: settings::policy(store)?,
             timing,
             next_session: 1,
-            managed_sessions: HashMap::new(),
-            volumes: store
-                .journal()?
-                .into_iter()
-                .map(|entry| {
-                    let last = LastVolume {
-                        ceiling: Ceiling::new(entry.original),
-                        applied: entry.applied,
-                    };
-                    (entry.volume, last)
-                })
-                .collect(),
+            open_sessions: HashMap::new(),
+            volumes: volumes.collect(),
         })
     }
 
-    /// The game that owns an executable, if Stapes should manage it.
+    /// The game a program belongs to, if Stapes should manage it. `running` tells which game
+    /// Steam says is open, and is only asked when the program could be of more than one.
     ///
-    /// Only Steam games and executables the player added are recognized:
+    /// Only the Steam library and the executables given on the command line are recognized:
     /// everything else (system services, overlays, launchers) is left alone.
-    pub(crate) fn identify(&self, executable: &str) -> Option<GameIdentity> {
-        if let Some(entry) = self.catalog.owner_of(Path::new(executable)) {
+    pub(crate) fn identify(
+        &self,
+        executable: &str,
+        running: impl FnOnce() -> Option<SteamAppId>,
+    ) -> Option<GameIdentity> {
+        let name = ExecutableName::from_path(executable)?;
+        if let Some(owner) = self.catalog.owner_of(Path::new(executable), running) {
             return Some(GameIdentity {
-                game: GameId::Steam(entry.app_id),
-                title: entry.name.clone(),
+                game: GameId::Steam(owner.app_id),
+                title: owner.name.clone(),
+                is_helper: is_helper(name.as_str()),
             });
         }
-        let name = ExecutableName::from_path(executable)?;
         self.managed_executables
             .contains(&name)
             .then(|| GameIdentity {
                 title: name.as_str().to_owned(),
                 game: GameId::Executable(name),
+                is_helper: false,
             })
+    }
+
+    /// Decides what to do about a session of `game` that just opened, and takes note of it.
+    /// The first gain has to be applied right after this.
+    pub(crate) fn open(&mut self, game: &GameId, opening: Opening<'_>) -> Decision {
+        if self.open_sessions.contains_key(opening.instance) {
+            // Reported again, after a change of outputs for example.
+            return Decision::Ignore;
+        }
+        let ceiling = self.ceiling(opening);
+        if self.is_left_alone(game) {
+            let is_out_of_place = opening.shown.is_some_and(|now| !now.is_same_as(ceiling));
+            if is_out_of_place {
+                self.remember_volume(opening.volume, ceiling, ceiling);
+            }
+            return Decision::LeaveAlone {
+                give_back: is_out_of_place.then_some(ceiling),
+            };
+        }
+        self.open_sessions
+            .insert(opening.instance.to_owned(), opening.volume.to_owned());
+        let session = Session::start(
+            SessionId::new(self.next_session),
+            game.clone(),
+            self.reading(game),
+            self.adjustment(game),
+            self.policy,
+            self.timing,
+        );
+        self.next_session += 1;
+        self.remember_volume(opening.volume, ceiling, ceiling.with_gain(session.gain()));
+        Decision::Protect { session, ceiling }
+    }
+
+    /// The player's own mixer volume for a session that just opened.
+    fn ceiling(&self, opening: Opening<'_>) -> Volume {
+        let last = self
+            .volumes
+            .get(opening.volume)
+            .or_else(|| self.volumes.get(&opening.executable.to_lowercase()))
+            .copied();
+        // While another session with the same volume is open, what Windows shows on a new one
+        // may be an older volume of Stapes' own.
+        let is_shared = self.open_sessions.values().any(|v| v == opening.volume);
+        match last {
+            Some(last) if is_shared => last.ceiling,
+            _ => ceiling::when_opening(opening.shown, last),
+        }
+    }
+
+    /// Stops managing a session, which may be reported again later.
+    pub(crate) fn close(&mut self, instance: &str) {
+        self.open_sessions.remove(instance);
+    }
+
+    /// Whether Stapes never touches this: the player said so, or said it is not a game.
+    pub(crate) fn is_left_alone(&self, game: &GameId) -> bool {
+        self.is_ignored(game) || !self.is_game(game)
     }
 
     /// Whether the player told Stapes never to turn this game down.
@@ -106,17 +226,25 @@ impl Knowledge {
         !self.not_games.contains(game)
     }
 
-    /// The profile to use for a game, if any.
-    pub(crate) fn profile(&self, game: &GameId) -> Option<LoudnessProfile> {
-        self.profiles.get(game).and_then(GameProfiles::preferred)
+    /// How loud a game is, if Stapes ever heard it.
+    pub(crate) fn reading(&self, game: &GameId) -> Option<Reading> {
+        self.readings.get(game).copied()
     }
 
     /// The player's fine tuning for a game.
     pub(crate) fn adjustment(&self, game: &GameId) -> Adjustment {
-        self.adjustments
-            .get(game)
-            .copied()
-            .unwrap_or(Adjustment::NONE)
+        self.adjustments.get(game).copied().unwrap_or_default()
+    }
+
+    /// The gain Stapes plays a game at: none at all for one that is left alone. `None` for a
+    /// game never measured, which only gets the blind shield until it is.
+    pub(crate) fn gain(&self, game: &GameId) -> Option<Decibels> {
+        let loudness = self.reading(game)?.loudness;
+        Some(if self.is_left_alone(game) {
+            Decibels::ZERO
+        } else {
+            self.policy.gain_for(loudness, self.adjustment(game))
+        })
     }
 
     /// The gain rules in effect.
@@ -124,59 +252,25 @@ impl Knowledge {
         self.policy
     }
 
-    /// The phase durations in effect.
-    pub(crate) const fn timing(&self) -> Timing {
-        self.timing
-    }
-
     /// The installed Steam games.
-    pub(crate) fn installed(&self) -> &[stapes_steam::CatalogEntry] {
-        self.catalog.entries()
+    pub(crate) const fn catalog(&self) -> &Catalog {
+        &self.catalog
     }
 
-    /// Hands out a fresh session id.
-    pub(crate) fn next_session_id(&mut self) -> SessionId {
-        let id = SessionId::new(self.next_session);
-        self.next_session += 1;
-        id
+    /// Replaces the installed Steam games. Returns whether anything changed.
+    pub(crate) fn set_catalog(&mut self, catalog: Catalog) -> bool {
+        let changed = self.catalog != catalog;
+        self.catalog = catalog;
+        changed
     }
 
-    /// Claims a session (by its Windows instance id) for management. Returns `false` if it
-    /// is already managed, so a session reported twice (after a device rescan, for example)
-    /// is not started over.
-    pub(crate) fn claim_session(&mut self, instance: &str, volume: &str) -> bool {
-        if self.managed_sessions.contains_key(instance) {
-            return false;
-        }
-        self.managed_sessions
-            .insert(instance.to_owned(), volume.to_owned());
-        true
+    /// Adds a game installed after the library was read.
+    pub(crate) fn add_game(&mut self, game: InstalledGame) {
+        self.catalog.add(game);
     }
 
-    /// Releases a session that closed.
-    pub(crate) fn release_session(&mut self, instance: &str) {
-        self.managed_sessions.remove(instance);
-    }
-
-    /// The player's own mixer volume for a game that just opened a session showing `current`.
-    ///
-    /// While another session with the same volume is open, what Windows shows on a new one may
-    /// be an older volume of Stapes' own, so the one already known wins.
-    pub(crate) fn ceiling(&self, volume: &str, executable: &str, current: Option<f32>) -> Ceiling {
-        let last = self
-            .volumes
-            .get(volume)
-            .or_else(|| self.volumes.get(&executable.to_lowercase()))
-            .copied();
-        let already_open = self.managed_sessions.values().any(|open| open == volume);
-        match last {
-            Some(last) if already_open => last.ceiling,
-            _ => Ceiling::when_opening(current, last),
-        }
-    }
-
-    /// Remembers one of a game's mixer volumes after it changed.
-    pub(crate) fn remember_volume(&mut self, volume: &str, ceiling: Ceiling, applied: f32) {
+    /// Remembers one of the volumes Windows keeps, after it changed.
+    pub(crate) fn remember_volume(&mut self, volume: &str, ceiling: Volume, applied: Volume) {
         let last = LastVolume {
             ceiling,
             applied: Some(applied),
@@ -184,203 +278,204 @@ impl Knowledge {
         self.volumes.insert(volume.to_owned(), last);
     }
 
-    /// Records the player's new fine tuning for a game.
-    pub(crate) fn set_adjustment(&mut self, game: &GameId, adjustment: Adjustment) {
-        if adjustment == Adjustment::NONE {
-            self.adjustments.remove(game);
-        } else {
-            self.adjustments.insert(game.clone(), adjustment);
-        }
+    pub(crate) fn set_reading(&mut self, game: &GameId, reading: Reading) {
+        self.readings.insert(game.clone(), reading);
     }
 
-    /// Replaces the gain rules (the player changed the reference).
-    pub(crate) fn set_policy(&mut self, policy: GainPolicy) {
+    /// Forgets how loud a game is, so it is measured again the next time it opens.
+    pub(crate) fn forget_reading(&mut self, game: &GameId) {
+        self.readings.remove(game);
+    }
+
+    pub(crate) fn set_adjustment(&mut self, game: &GameId, adjustment: Adjustment) {
+        self.adjustments.insert(game.clone(), adjustment);
+    }
+
+    pub(crate) const fn set_policy(&mut self, policy: GainPolicy) {
         self.policy = policy;
     }
 
-    /// Records a profile measured on this computer.
-    pub(crate) fn record_measured(&mut self, game: &GameId, loudness: Lufs) {
-        self.profiles.entry(game.clone()).or_default().measured =
-            Some(LoudnessProfile::measured(loudness));
-    }
-
-    /// Forgets the measurement made on this computer: the game is measured again next time.
-    pub(crate) fn forget_measured(&mut self, game: &GameId) {
-        if let Some(profiles) = self.profiles.get_mut(game) {
-            profiles.measured = None;
-        }
-    }
-
-    /// Marks or unmarks a game as one Stapes never turns down.
     pub(crate) fn set_ignored(&mut self, game: &GameId, ignored: bool) {
-        if ignored {
-            self.ignored.insert(game.clone());
-        } else {
-            self.ignored.remove(game);
-        }
+        list(&mut self.ignored, game, ignored);
     }
 
-    /// Records whether this is a game.
     pub(crate) fn set_is_game(&mut self, game: &GameId, is_game: bool) {
-        if is_game {
-            self.not_games.remove(game);
-        } else {
-            self.not_games.insert(game.clone());
-        }
+        list(&mut self.not_games, game, !is_game);
+    }
+}
+
+fn list(games: &mut HashSet<GameId>, game: &GameId, listed: bool) {
+    if listed {
+        games.insert(game.clone());
+    } else {
+        games.remove(game);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
-    use stapes_core::SteamAppId;
-    use stapes_steam::{AppManifest, LibraryFolder};
+    use stapes_core::Lufs;
+    use stapes_steam::AppManifest;
 
     use super::*;
 
-    fn knowledge() -> Knowledge {
-        let store = Store::open_in_memory().unwrap();
-        store
-            .save_community(&GameId::Steam(SteamAppId::new(730)), Lufs::new(-16.0), 9870)
-            .unwrap();
-        let libraries = vec![LibraryFolder {
-            path: PathBuf::from(r"D:\SteamLibrary"),
-            apps: vec![SteamAppId::new(730)],
-        }];
-        let manifests = vec![AppManifest {
-            app_id: SteamAppId::new(730),
+    const CS2: SteamAppId = SteamAppId::new(730);
+    const CS2_FOLDER: &str = r"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive";
+    const MY_GAME: &str = r"C:\Games\MyGame\MyGame.exe";
+
+    fn my_game() -> GameId {
+        GameId::Executable(ExecutableName::from_path(MY_GAME).unwrap())
+    }
+
+    fn knowledge_of(store: &Store) -> Knowledge {
+        let manifest = AppManifest {
+            app_id: CS2,
             name: "Counter-Strike 2".into(),
             install_dir: "Counter-Strike Global Offensive".into(),
             size_on_disk: 0,
-        }];
-        let managed = vec![ExecutableName::from_path("MyGame.exe").unwrap()];
-        Knowledge::load(
-            &store,
-            Catalog::new(&libraries, &manifests),
-            managed,
-            Timing::default(),
-        )
-        .unwrap()
+        };
+        let cs2 = InstalledGame::new(Path::new(r"D:\SteamLibrary"), manifest);
+        let managed = vec![ExecutableName::from_path(MY_GAME).unwrap()];
+        Knowledge::load(store, Catalog::new(cs2), managed, Timing::default()).unwrap()
+    }
+
+    fn knowledge() -> Knowledge {
+        knowledge_of(&Store::open_in_memory().unwrap())
+    }
+
+    /// The first session of [`MY_GAME`], whose volume shows `shown`.
+    fn opening(volume: &str, shown: f32) -> Opening<'_> {
+        Opening {
+            instance: "first",
+            volume,
+            executable: MY_GAME,
+            shown: Some(Volume::new(shown)),
+        }
+    }
+
+    /// The player's own volume for a session Stapes decided to protect.
+    fn ceiling(decision: &Decision) -> f32 {
+        match decision {
+            Decision::Protect { ceiling, .. } => ceiling.get(),
+            other => panic!("not protected: {other:?}"),
+        }
+    }
+
+    fn identify(knowledge: &Knowledge, executable: &str) -> Option<GameIdentity> {
+        knowledge.identify(executable, || None)
     }
 
     #[test]
     fn recognizes_steam_games_by_folder() {
-        let identity = knowledge()
-            .identify(r"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe")
-            .unwrap();
-        assert_eq!(identity.game, GameId::Steam(SteamAppId::new(730)));
-        assert_eq!(identity.title, "Counter-Strike 2");
-    }
-
-    const GAME: &str = r"C:\Games\MyGame\MyGame.exe";
-
-    #[test]
-    fn the_journal_survives_a_restart() {
-        let store = Store::open_in_memory().unwrap();
-        store.record_volume("game", 0.6, 0.15).unwrap();
-        let knowledge =
-            Knowledge::load(&store, Catalog::default(), Vec::new(), Timing::default()).unwrap();
-        // The mixer still shows what Stapes set before it was killed.
-        assert_eq!(
-            knowledge.ceiling("game", GAME, Some(0.15)),
-            Ceiling::new(0.6)
-        );
-        assert_eq!(knowledge.ceiling("other", GAME, None), Ceiling::FULL);
-    }
-
-    #[test]
-    fn an_entry_from_before_sessions_were_told_apart_still_counts() {
-        let store = Store::open_in_memory().unwrap();
-        store
-            .record_volume(&GAME.to_lowercase(), 0.6, 0.15)
-            .unwrap();
-        let mut knowledge =
-            Knowledge::load(&store, Catalog::default(), Vec::new(), Timing::default()).unwrap();
-        assert_eq!(
-            knowledge.ceiling("game", GAME, Some(0.15)),
-            Ceiling::new(0.6)
-        );
-        knowledge.remember_volume("game", Ceiling::FULL, 0.25);
-        assert_eq!(knowledge.ceiling("game", GAME, Some(0.25)), Ceiling::FULL);
-    }
-
-    #[test]
-    fn each_kind_of_session_has_its_own_volume() {
-        let mut knowledge = knowledge();
-        knowledge.remember_volume("game", Ceiling::FULL, 0.25);
-        knowledge.remember_volume("voice chat", Ceiling::new(0.7), 0.175);
-        assert_eq!(knowledge.ceiling("game", GAME, Some(0.25)), Ceiling::FULL);
-        assert_eq!(
-            knowledge.ceiling("voice chat", GAME, Some(0.175)),
-            Ceiling::new(0.7)
-        );
-    }
-
-    #[test]
-    fn a_session_with_the_same_volume_as_an_open_one_shares_its_ceiling() {
-        let mut knowledge = knowledge();
-        knowledge.remember_volume("game", Ceiling::FULL, 0.8);
-        // An older volume of Stapes' own: alone, it would look like the player's choice.
-        assert_eq!(
-            knowledge.ceiling("game", GAME, Some(0.25)),
-            Ceiling::new(0.25)
-        );
-        assert!(knowledge.claim_session("first", "game"));
-        assert_eq!(knowledge.ceiling("game", GAME, Some(0.25)), Ceiling::FULL);
-    }
-
-    #[test]
-    fn recognizes_executables_the_player_added() {
-        let identity = knowledge().identify(r"C:\Games\MyGame\MyGame.exe").unwrap();
-        assert_eq!(identity.title, "mygame.exe");
-    }
-
-    #[test]
-    fn leaves_everything_else_alone() {
         let knowledge = knowledge();
-        assert!(
-            knowledge
-                .identify(r"C:\Windows\System32\svchost.exe")
-                .is_none()
-        );
-        assert!(
-            knowledge
-                .identify(r"C:\Users\x\AppData\Local\Discord\discordhookhelper64.exe")
-                .is_none()
-        );
+        let game = identify(&knowledge, &format!(r"{CS2_FOLDER}\game\bin\win64\cs2.exe"));
+        let game = game.unwrap();
+        assert_eq!(game.game, GameId::Steam(CS2));
+        assert_eq!(game.title, "Counter-Strike 2");
+        assert!(!game.is_helper);
+
+        let helper = identify(&knowledge, &format!(r"{CS2_FOLDER}\CrashReporter.exe"));
+        assert!(helper.unwrap().is_helper);
     }
 
     #[test]
-    fn serves_profiles_loaded_from_the_store() {
-        let mut knowledge = knowledge();
-        let cs2 = GameId::Steam(SteamAppId::new(730));
-        assert!(
-            knowledge
-                .profile(&cs2)
-                .is_some_and(|p| (p.loudness.get() - -16.0).abs() < 1e-4)
-        );
-        knowledge.record_measured(&cs2, Lufs::new(-14.0));
-        assert!(
-            knowledge
-                .profile(&cs2)
-                .is_some_and(|p| (p.loudness.get() - -14.0).abs() < 1e-4)
-        );
+    fn recognizes_what_the_command_line_asks_for_and_nothing_else() {
+        let knowledge = knowledge();
+        assert_eq!(identify(&knowledge, MY_GAME).unwrap().title, "mygame.exe");
+        for other in [
+            r"C:\Windows\System32\svchost.exe",
+            r"C:\Users\x\AppData\Local\Discord\discordhookhelper64.exe",
+        ] {
+            assert_eq!(identify(&knowledge, other), None);
+        }
     }
 
     #[test]
-    fn a_session_is_claimed_once_until_released() {
+    fn a_game_never_heard_opens_behind_the_blind_shield() {
         let mut knowledge = knowledge();
-        assert!(knowledge.claim_session("session-a", "game"));
-        assert!(!knowledge.claim_session("session-a", "game"));
-        assert!(knowledge.claim_session("session-b", "game"));
-        knowledge.release_session("session-a");
-        assert!(knowledge.claim_session("session-a", "game"));
+        let Decision::Protect { session, ceiling } =
+            knowledge.open(&my_game(), opening("game", 0.8))
+        else {
+            panic!("not protected");
+        };
+        assert_eq!(session.gain(), GainPolicy::DEFAULT_BLIND_SHIELD);
+        assert_eq!(ceiling, Volume::new(0.8));
+        assert_eq!(knowledge.gain(&my_game()), None);
     }
 
     #[test]
-    fn session_ids_are_unique() {
+    fn a_game_stapes_knows_opens_at_its_gain() {
+        let store = Store::open_in_memory().unwrap();
+        let loud = Reading {
+            loudness: Lufs::new(-10.0),
+            is_final: true,
+        };
+        store.save_reading(&my_game(), loud).unwrap();
+        let mut knowledge = knowledge_of(&store);
+        let Decision::Protect { session, .. } = knowledge.open(&my_game(), opening("game", 1.0))
+        else {
+            panic!("not protected");
+        };
+        assert_eq!(session.gain(), Decibels::new(-10.0));
+        assert_eq!(knowledge.gain(&my_game()), Some(Decibels::new(-10.0)));
+
+        knowledge.set_ignored(&my_game(), true);
+        assert_eq!(knowledge.gain(&my_game()), Some(Decibels::ZERO));
+    }
+
+    #[test]
+    fn a_session_reported_twice_is_opened_once() {
         let mut knowledge = knowledge();
-        assert_ne!(knowledge.next_session_id(), knowledge.next_session_id());
+        ceiling(&knowledge.open(&my_game(), opening("game", 1.0)));
+        let again = opening("game", 0.25);
+        assert_eq!(knowledge.open(&my_game(), again), Decision::Ignore);
+        knowledge.close("first");
+        ceiling(&knowledge.open(&my_game(), again));
+    }
+
+    #[test]
+    fn what_stapes_left_behind_is_not_taken_for_the_players_after_a_restart() {
+        let store = Store::open_in_memory().unwrap();
+        let record = |volume: &str| {
+            let (original, applied) = (Volume::new(0.6), Volume::new(0.15));
+            store.record_volume(volume, original, applied).unwrap();
+        };
+        record("game");
+        // From before Stapes told a game's sessions apart.
+        record(&MY_GAME.to_lowercase());
+        for volume in ["game", "voice chat"] {
+            let mut knowledge = knowledge_of(&store);
+            let decision = knowledge.open(&my_game(), opening(volume, 0.15));
+            assert!((ceiling(&decision) - 0.6).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn a_session_sharing_the_volume_of_an_open_one_shares_its_ceiling() {
+        let mut knowledge = knowledge();
+        ceiling(&knowledge.open(&my_game(), opening("game", 1.0)));
+        // An older volume of Stapes' own: alone, it would look like the player's choice.
+        let second = Opening {
+            instance: "second",
+            ..opening("game", 0.4)
+        };
+        assert!((ceiling(&knowledge.open(&my_game(), second)) - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_game_left_alone_gets_back_the_volume_stapes_had_taken() {
+        let mut knowledge = knowledge();
+        knowledge.remember_volume("game", Volume::FULL, Volume::new(0.25));
+        knowledge.set_is_game(&my_game(), false);
+        let give_back = |knowledge: &mut Knowledge, shown| match knowledge
+            .open(&my_game(), opening("game", shown))
+        {
+            Decision::LeaveAlone { give_back } => give_back,
+            other => panic!("not left alone: {other:?}"),
+        };
+        assert_eq!(give_back(&mut knowledge, 0.25), Some(Volume::FULL));
+        // From then on, whatever it shows is the player's.
+        assert_eq!(give_back(&mut knowledge, 1.0), None);
+        assert_eq!(give_back(&mut knowledge, 0.25), None);
     }
 }

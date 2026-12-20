@@ -2,7 +2,9 @@
 
 use std::io;
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE};
+use windows::Win32::Foundation::{
+    CloseHandle, E_ACCESSDENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE,
+};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows_core::HSTRING;
 
@@ -25,9 +27,14 @@ impl Drop for InstanceGuard {
 ///
 /// Fails only if Windows cannot create the mutex at all.
 pub fn acquire(name: &str) -> io::Result<Option<InstanceGuard>> {
-    // SAFETY: plain Win32 call with a valid name; default security; not taking ownership.
-    let handle =
-        unsafe { CreateMutexW(None, false, &HSTRING::from(name)) }.map_err(io::Error::other)?;
+    let name = HSTRING::from(name);
+    // SAFETY: a plain call with a name that outlives it, default security and no ownership.
+    let handle = match unsafe { CreateMutexW(None, false, &name) } {
+        Ok(handle) => handle,
+        // Held by a copy running as administrator, out of reach for this one.
+        Err(error) if error.code() == E_ACCESSDENIED => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
     // SAFETY: reads the error code CreateMutexW just set on this thread.
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         // SAFETY: we own this handle and will not use it again.
@@ -35,4 +42,19 @@ pub fn acquire(name: &str) -> io::Result<Option<InstanceGuard>> {
         return Ok(None);
     }
     Ok(Some(InstanceGuard(handle)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_has_one_holder_at_a_time() {
+        let name = format!(r"Local\StapesTest{}", std::process::id());
+        let holder = acquire(&name).unwrap();
+        assert!(holder.is_some());
+        assert!(acquire(&name).unwrap().is_none());
+        drop(holder);
+        assert!(acquire(&name).unwrap().is_some());
+    }
 }
