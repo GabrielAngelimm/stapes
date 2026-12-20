@@ -7,9 +7,9 @@
   import { cubicOut } from "svelte/easing";
   import { Tween, prefersReducedMotion } from "svelte/motion";
 
-  import { FIRST_OPENING, firstOpening, firstOpeningExample } from "../levels";
+  import { firstOpeningExample } from "../levels";
   import { Optimistic } from "../optimistic.svelte";
-  import StrengthSign from "./StrengthSign.svelte";
+  import StrengthKeys from "./StrengthKeys.svelte";
 
   interface Props {
     blindShieldDb: number;
@@ -19,8 +19,7 @@
   let { blindShieldDb, referenceLufs, onchange }: Props = $props();
 
   const shield = new Optimistic(() => blindShieldDb);
-  const chosen = $derived(firstOpening(shield.current));
-  const { original, opening, measured } = $derived(firstOpeningExample(chosen.db, referenceLufs));
+  const { original, opening, measured } = $derived(firstOpeningExample(shield.current, referenceLufs));
 
   function choose(db: number) {
     shield.choose(db);
@@ -109,23 +108,7 @@
     </svg>
   </div>
 
-  <div class="options" role="radiogroup" aria-labelledby="g-first" style:--at={FIRST_OPENING.indexOf(chosen)}>
-    <span class="ring" aria-hidden="true"></span>
-    {#each FIRST_OPENING as option (option.db)}
-      <label class="option st-key">
-        <input
-          class="st-radio"
-          type="radio"
-          name="first-opening"
-          checked={option === chosen}
-          onchange={() => choose(option.db)}
-        />
-        <StrengthSign strength={option.strength} />
-        <span class="name">{option.label}</span>
-        <span class="caption muted">{option.about}</span>
-      </label>
-    {/each}
-  </div>
+  <StrengthKeys blindShieldDb={shield.current} labelledby="g-first" onchoose={choose} />
 </div>
 
 <style>
@@ -181,56 +164,5 @@
   .without,
   .without .number {
     fill: var(--muff-ink);
-  }
-
-  .options {
-    --gap: var(--space-1);
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--gap);
-    padding: var(--gap);
-    border-radius: calc(var(--radius-sm) + var(--gap));
-    background: var(--control-track);
-  }
-  /* O anel corre por cima das teclas, sem esconder o que está escrito nelas. */
-  .ring {
-    z-index: 1;
-    position: absolute;
-    inset: var(--gap) auto var(--gap) var(--gap);
-    width: calc((100% - 4 * var(--gap)) / 3);
-    border-radius: var(--radius-sm);
-    box-shadow: inset 0 0 0 2px var(--muff-ink);
-    pointer-events: none;
-    transform: translateX(calc(var(--at) * (100% + var(--gap))));
-    transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .option {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    column-gap: var(--space-3);
-    align-content: center;
-    align-items: center;
-    padding: 11px 14px 13px;
-  }
-  .option :global(.st-sign) {
-    grid-row: span 2;
-    width: 30px;
-    height: 30px;
-    transition: color 0.2s;
-  }
-  .option:has(input:checked) {
-    --face: var(--control-on);
-  }
-  .option:has(input:checked) :global(.st-sign) {
-    color: var(--muff-ink);
-  }
-  .option:has(input:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .name {
-    font-weight: 600;
   }
 </style>

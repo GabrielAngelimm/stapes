@@ -204,7 +204,8 @@ button:disabled { cursor: default; }
 /* Medidor segmentado, de 0 a 100: osso = o que sai, amarelo = o que o Stapes tirou.
    Cada segmento é um elemento, e não um degradê: o navegador os encaixa em pixels inteiros. */
 .st-meter {
-  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
+  --gap: 2px;
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap);
   height: 10px;
 }
 .st-meter i { background: var(--meter-off); border-radius: 1px; transition: background-color .1s; }
@@ -212,7 +213,7 @@ button:disabled { cursor: default; }
 .st-meter i.cut { background: var(--muff); }
 /* O entalhe fica no vão entre dois segmentos, com uma folga da cor do fundo (`--behind`). */
 .st-meter__ref {
-  position: absolute; top: -4px; bottom: -4px; left: calc(var(--ref) * (100% + 2px) - 2px); width: 2px;
+  position: absolute; top: -4px; bottom: -4px; left: calc(var(--ref) * (100% + var(--gap)) - var(--gap)); width: var(--gap);
   background: var(--muff-ink); box-shadow: 0 0 0 2px var(--behind, var(--surface));
 }
 .st-meter--lg { height: 16px; }
@@ -352,6 +353,10 @@ details[open]::details-content { block-size: auto; }
 @keyframes st-from-above { from { opacity: 0; transform: translateY(-32px); } }
 @keyframes st-to-below { to { opacity: 0; transform: translateY(20px); } }
 @keyframes st-to-above { to { opacity: 0; transform: translateY(-20px); } }
+@keyframes st-from-right { from { opacity: 0; transform: translateX(28px); } }
+@keyframes st-from-left { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes st-to-left { to { opacity: 0; transform: translateX(-16px); } }
+@keyframes st-to-right { to { opacity: 0; transform: translateX(16px); } }
 @keyframes st-vanish { to { opacity: 0; } }
 @keyframes st-appear { from { opacity: 0; } }
 @keyframes st-drawer-in { from { transform: translateX(100%); } }
@@ -433,6 +438,38 @@ details[open]::details-content { block-size: auto; }
 ::view-transition-group(shut) { z-index: 3; }
 ::view-transition-old(shut) { animation: st-vanish .1s both; }
 ::view-transition-new(shut) { animation: st-appear .2s .28s both; }
+
+/* A apresentação: as palavras andam com o passo, e o resto da página continua vivo. */
+:root:active-view-transition-type(next, back) { view-transition-name: none; }
+:root:active-view-transition-type(next, back) .welcome > .words { view-transition-name: words; }
+::view-transition-group(words) { animation-name: none; }
+::view-transition-old(words), ::view-transition-new(words) { inline-size: auto; block-size: auto; }
+::view-transition-old(words) { animation: st-to-left .14s ease-in both; }
+::view-transition-new(words) { animation: st-from-right .42s cubic-bezier(.2, .8, .2, 1) .1s both; }
+:root:active-view-transition-type(back) {
+  &::view-transition-old(words) { animation-name: st-to-right; }
+  &::view-transition-new(words) { animation-name: st-from-left; }
+}
+
+/* No último passo, a tela cresce e o medidor voa para dentro do painel ao lado do relógio. */
+:root:active-view-transition-type(dock) {
+  --dock: .62s;
+  & .welcome > .screen { view-transition-name: screen; }
+  & .welcome > .stage { view-transition-name: stage; }
+  & .welcome .st-meter { view-transition-name: meter; }
+}
+::view-transition-group(screen), ::view-transition-group(meter) { animation-duration: var(--dock); animation-timing-function: cubic-bezier(.5, 0, .1, 1); }
+::view-transition-group(stage) { animation: none; }
+::view-transition-group(meter) { z-index: 1; }
+::view-transition-image-pair(screen) { overflow: clip; border-radius: var(--radius-md); }
+::view-transition-old(screen), ::view-transition-new(screen), ::view-transition-old(meter), ::view-transition-new(meter) {
+  inline-size: 100%; block-size: 100%; mix-blend-mode: normal;
+}
+::view-transition-old(screen), ::view-transition-new(screen) { object-fit: cover; object-position: 100% 100%; }
+::view-transition-old(screen), ::view-transition-old(meter) { z-index: 1; animation: st-vanish .3s ease-out both; }
+::view-transition-new(screen), ::view-transition-new(meter) { animation: none; }
+::view-transition-old(stage) { animation: st-vanish .16s ease-out both; }
+::view-transition-new(stage) { animation: st-appear .24s ease-out .38s both; }
 
 /* Trocar o tema: as cores antigas somem por cima das novas, sem passar por um tom apagado no meio. */
 :root:active-view-transition-type(theme) {

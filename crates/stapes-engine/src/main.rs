@@ -9,6 +9,7 @@
 //! debug builds).
 //!
 //! ```text
+//! stapes-engine [--background] [--verbose]
 //! stapes-engine [--manage <game.exe>]... [--no-steam] [--no-tray] [--data-dir <dir>]
 //!               [--measure-seconds 20] [--run-for <seconds>] [--verbose]
 //! stapes-engine --list-games
@@ -178,7 +179,8 @@ fn run(args: Args, data_dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(data_dir)
         .map_err(|e| format!("cannot create {}: {e}", data_dir.display()))?;
     let store = Store::open(&data_dir.join("stapes.db")).map_err(|e| e.to_string())?;
-    if !args.is_development() {
+    let is_development = args.is_development();
+    if !is_development {
         autostart::sync(&store);
     }
 
@@ -230,6 +232,10 @@ fn run(args: Args, data_dir: &Path) -> Result<(), String> {
     } else {
         None
     };
+    if !args.in_background && !is_development {
+        // The player opened Stapes, so they get to see it, and not only a new icon in the tray.
+        shell::launch_interface_for_main();
+    }
     Orchestrator::new(store, knowledge, events_tx, outputs, ui, tray).run(&events_rx);
     Ok(())
 }

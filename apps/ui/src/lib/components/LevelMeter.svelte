@@ -13,16 +13,25 @@
     large?: boolean;
     /** Escreve embaixo o que o entalhe é. */
     labelled?: boolean;
+    /** Com 100, cada luz é um número do volume. */
+    segments?: number;
   }
-  let { inputLufs: measuredInput, outputLufs: measuredOutput, referenceLufs, large = false, labelled = false }: Props = $props();
+  let {
+    inputLufs: measuredInput,
+    outputLufs: measuredOutput,
+    referenceLufs,
+    large = false,
+    labelled = false,
+    segments = METER_SEGMENTS,
+  }: Props = $props();
 
   const inputLufs = $derived(measuredInput ?? -Infinity);
   const outputLufs = $derived(measuredOutput ?? -Infinity);
-  const input = $derived(meterSegments(inputLufs));
-  const output = $derived(meterSegments(outputLufs));
+  const input = $derived(meterSegments(inputLufs, segments));
+  const output = $derived(meterSegments(outputLufs, segments));
 </script>
 
-<div style:--ref={meterSegments(referenceLufs) / METER_SEGMENTS}>
+<div style:--ref={meterSegments(referenceLufs, segments) / segments}>
   <div
     class="st-meter"
     class:st-meter--lg={large}
@@ -33,7 +42,7 @@
     aria-valuenow={Math.round(toLevel(outputLufs))}
     aria-label={`Volume do jogo. O seu é ${formatLevel(referenceLufs)}`}
   >
-    {#each { length: METER_SEGMENTS }, segment}
+    {#each { length: segments }, segment}
       <i class:out={segment < output} class:cut={segment >= output && segment < input} style:--s={segment}></i>
     {/each}
     <div class="st-meter__ref"></div>

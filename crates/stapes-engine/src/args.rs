@@ -6,6 +6,9 @@ use std::time::Duration;
 
 use stapes_core::{ExecutableName, Timing};
 
+/// The option the Windows startup entry passes.
+pub(crate) const BACKGROUND: &str = "--background";
+
 /// What this run of the program should do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
@@ -32,6 +35,8 @@ pub(crate) struct Args {
     pub(crate) use_steam: bool,
     /// Whether to show the tray icon.
     pub(crate) use_tray: bool,
+    /// Windows is starting it at sign-in: stay in the tray, without opening the main window.
+    pub(crate) in_background: bool,
     /// What to do.
     pub(crate) mode: Mode,
     /// The log level, as `tracing` names it.
@@ -48,6 +53,7 @@ impl Args {
             run_for: None,
             use_steam: true,
             use_tray: true,
+            in_background: false,
             mode: Mode::Run,
             log_level: "info",
         };
@@ -67,6 +73,7 @@ impl Args {
                 "--run-for" => args.run_for = Some(seconds(&value()?)?),
                 "--no-steam" => args.use_steam = false,
                 "--no-tray" => args.use_tray = false,
+                BACKGROUND => args.in_background = true,
                 "--list-games" => args.mode = Mode::ListGames,
                 "--disable-autostart" => args.mode = Mode::DisableAutostart,
                 "--verbose" => args.log_level = "debug",
@@ -76,7 +83,8 @@ impl Args {
         Ok(args)
     }
 
-    /// Any testing option: a development run must not register itself to start with Windows.
+    /// Any testing option: a development run must not register itself to start with Windows,
+    /// nor open the main window.
     pub(crate) fn is_development(&self) -> bool {
         !self.managed.is_empty()
             || self.data_dir.is_some()
@@ -104,6 +112,13 @@ mod tests {
         let args = parse("").unwrap();
         assert_eq!(args.mode, Mode::Run);
         assert!(args.use_steam && args.use_tray && !args.is_development());
+        assert!(!args.in_background);
+    }
+
+    #[test]
+    fn windows_starts_it_in_the_background() {
+        let args = parse(BACKGROUND).unwrap();
+        assert!(args.in_background && !args.is_development());
     }
 
     #[test]

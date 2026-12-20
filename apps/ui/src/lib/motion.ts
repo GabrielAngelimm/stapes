@@ -11,9 +11,10 @@ import type { TransitionConfig } from "svelte/transition";
 
 /**
  * O que muda, e por isso como se move: a página desce ou sobe no menu, a gaveta abre ou fecha, a
- * gaveta aberta troca de jogo, ou as cores mudam.
+ * gaveta aberta troca de jogo, ou as cores mudam. Na apresentação, as palavras andam para o passo
+ * seguinte ou voltam, e o medidor voa para o painel da bandeja (`dock`).
  */
-export type Change = "down" | "up" | "open" | "close" | "swap" | "theme";
+export type Change = "down" | "up" | "open" | "close" | "swap" | "theme" | "next" | "back" | "dock";
 
 /** A arte que aparece com a mudança: o movimento espera por ela, para não começar sem ela. */
 export interface ArrivingArt {

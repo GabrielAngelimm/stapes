@@ -140,6 +140,10 @@ describe("meterSegments", () => {
   it("acende metade do medidor em 50", () => {
     expect(meterSegments(-20)).toBe(METER_SEGMENTS / 2);
   });
+  it("conta nos segmentos do medidor que tiver", () => {
+    expect(meterSegments(toLufs(50), 100)).toBe(50);
+    expect(meterSegments(toLufs(87), 100)).toBe(87);
+  });
   it("limita a escala nas pontas", () => {
     expect(meterSegments(-80)).toBe(0);
     expect(meterSegments(10)).toBe(METER_SEGMENTS);

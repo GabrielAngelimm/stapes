@@ -7,7 +7,7 @@ use std::path::Path;
 
 use stapes_store::Store;
 
-use crate::settings;
+use crate::{args, settings};
 
 /// Where Windows looks for programs to start at sign-in, for this user only.
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -39,7 +39,7 @@ pub(crate) fn sync(store: &Store) {
 ///
 /// Fails if the registry key cannot be written.
 fn enable(engine: &Path) -> windows_registry::Result<()> {
-    let command = format!("\"{}\"", engine.display());
+    let command = format!("\"{}\" {}", engine.display(), args::BACKGROUND);
     let key = windows_registry::CURRENT_USER.create(RUN_KEY)?;
     if key.get_string(ENTRY).ok().as_deref() != Some(command.as_str()) {
         key.set_string(ENTRY, &command)?;

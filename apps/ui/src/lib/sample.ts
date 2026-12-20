@@ -1,11 +1,8 @@
-// Um motor de mentira, para desenvolver a interface no navegador. O app de verdade nunca
-// carrega este arquivo: lá, tudo vem do motor pelo IPC.
-//
-// `?cena=` escolhe a situação: `tocando` (a padrão), `medindo`, `mudo` (medindo um jogo
-// em silêncio), `parado`, `novo` (o jogador ainda não escolheu o volume dele) ou `sem-steam`.
+// Um motor de mentira, com as regras de volume do de verdade. Na apresentação, ele toca um jogo para o
+// jogador experimentar o painel. No navegador, durante o desenvolvimento, é o motor inteiro (`dev/`).
 
 import type { EngineHandlers, EngineLink, WatchSubject } from "./engine";
-import { ADJUSTMENT, DEFAULT_REFERENCE, clampTo, gainFor, toLufs } from "./levels";
+import { ADJUSTMENT, DEFAULT_BLIND_SHIELD, clampTo, gainFor } from "./levels";
 import type {
   GameArt,
   GameKey,
@@ -20,54 +17,34 @@ import type {
   ToEngine,
 } from "./protocol";
 
-type Scene = "tocando" | "medindo" | "mudo" | "parado" | "novo" | "sem-steam";
-
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
-const NEEDED_SECONDS = 20;
-
-const DEFAULT_SETTINGS: Settings = {
-  referenceChosen: true,
-  blindShieldDb: -12,
-  launchNotice: true,
-  startWithWindows: true,
-};
-
 /** Um jogo de exemplo: só o que o motor de verdade teria medido ou ouvido do jogador. */
-interface SampleGame {
-  appId: number;
+export interface SampleGame {
+  game: GameKey;
   title: string;
+  art: GameArt;
   loudnessLufs?: number;
+  /** Quantas pessoas o mediram, se o volume veio da comunidade. */
   measurements?: number;
   adjustmentDb?: number;
+  /** Há quantos milissegundos foi aberto. */
   lastSeen?: number;
   ignored?: boolean;
   isGame?: boolean;
 }
 
-const GAMES: SampleGame[] = [
-  { appId: 359550, title: "Tom Clancy's Rainbow Six Siege", loudnessLufs: -17.5, lastSeen: 2 * HOUR_MS },
-  { appId: 1091500, title: "Cyberpunk 2077", loudnessLufs: -12, lastSeen: 26 * HOUR_MS },
-  { appId: 304390, title: "FOR HONOR", loudnessLufs: -27, adjustmentDb: -3.1, lastSeen: 3 * DAY_MS },
-  { appId: 21690, title: "Resident Evil 5", lastSeen: 5 * DAY_MS },
-  { appId: 815370, title: "Green Hell", loudnessLufs: -24.5, measurements: 312, lastSeen: 6 * DAY_MS },
-  { appId: 1225570, title: "Unravel Two", loudnessLufs: -32, lastSeen: 7 * DAY_MS },
-  { appId: 730, title: "Counter-Strike 2" },
-  { appId: 1245620, title: "ELDEN RING" },
-  { appId: 553850, title: "HELLDIVERS™ 2" },
-  { appId: 435150, title: "Divinity: Original Sin 2" },
-  { appId: 1326470, title: "Sons Of The Forest" },
-  { appId: 1812620, title: "DSX", ignored: true, lastSeen: 2 * DAY_MS },
-  { appId: 431960, title: "Wallpaper Engine", isGame: false, lastSeen: 4 * DAY_MS },
-];
+export interface Sample {
+  games: SampleGame[];
+  referenceLufs: number;
+  /** O jogo aberto agora. */
+  playing?: GameKey;
+  /** O jogo aberto está mudo: nada chega ao medidor, e a medição não anda. */
+  silent?: boolean;
+  settings?: Partial<Settings>;
+}
 
-const key = (game: SampleGame): GameKey => `steam:${game.appId}`;
-
-/** No navegador não há cache da Steam: a arte vem da loja. */
-const art = (game: SampleGame): GameArt => {
-  const folder = `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${game.appId}`;
-  return { cover: `${folder}/library_600x900.jpg`, banner: `${folder}/header.jpg` };
-};
+const NEEDED_SECONDS = 20;
+/** De quanto em quanto tempo o motor manda um quadro do medidor. */
+const FRAME_MS = 66;
 
 const source = (game: SampleGame): ProfileSource => {
   if (game.adjustmentDb) return { kind: "adjusted" };
@@ -83,24 +60,39 @@ const meterFrame = (session: SessionView, t: number): MeterFrame => {
 };
 
 export class SampleEngine implements EngineLink {
-  readonly #scene = (new URLSearchParams(location.search).get("cena") ?? "tocando") as Scene;
   readonly #started = Date.now();
-  #games = this.#scene === "sem-steam" ? [] : structuredClone(GAMES);
-  #referenceLufs = this.#scene === "novo" ? DEFAULT_REFERENCE : toLufs(47);
-  #settings = { ...DEFAULT_SETTINGS, referenceChosen: this.#scene !== "novo" };
+  readonly #playing: GameKey | undefined;
+  readonly #silent: boolean;
+  #games: SampleGame[];
+  #referenceLufs: number;
+  #settings: Settings;
   #heardSeconds = 14;
   #handlers: EngineHandlers | null = null;
 
+  constructor({ games, referenceLufs, playing, silent = false, settings }: Sample) {
+    this.#games = structuredClone(games);
+    this.#referenceLufs = referenceLufs;
+    this.#playing = playing;
+    this.#silent = silent;
+    this.#settings = {
+      referenceChosen: true,
+      blindShieldDb: DEFAULT_BLIND_SHIELD,
+      launchNotice: true,
+      startWithWindows: true,
+      ...settings,
+    };
+  }
+
   connect(handlers: EngineHandlers): () => void {
     this.#handlers = handlers;
-    handlers.hello?.("0.1.0");
+    handlers.hello?.("1.0.0");
     handlers.snapshot(this.#snapshot());
     const meter = setInterval(() => {
       const session = this.#session();
-      if (session && this.#scene !== "mudo") handlers.meter?.(meterFrame(session, performance.now()));
-    }, 66);
+      if (session && !this.#silent) handlers.meter?.(meterFrame(session, performance.now()));
+    }, FRAME_MS);
     const measuring = setInterval(() => {
-      if (this.#scene !== "medindo") return;
+      if (this.#silent || this.#session()?.state.kind !== "measuring") return;
       this.#heardSeconds = (this.#heardSeconds + 1) % (NEEDED_SECONDS + 1);
       handlers.snapshot(this.#snapshot());
     }, 1000);
@@ -161,7 +153,7 @@ export class SampleEngine implements EngineLink {
   }
 
   #change(wanted: GameKey, change: (game: SampleGame) => void): void {
-    const game = this.#games.find((candidate) => key(candidate) === wanted);
+    const game = this.#games.find((candidate) => candidate.game === wanted);
     if (game) change(game);
   }
 
@@ -170,25 +162,19 @@ export class SampleEngine implements EngineLink {
     return game.ignored ? 0 : gainFor(game.loudnessLufs, game.adjustmentDb ?? 0, this.#referenceLufs);
   }
 
-  /** O jogo tocando nesta cena. */
-  #playing(): SampleGame | undefined {
-    const playing: Partial<Record<Scene, number>> = { tocando: 359550, medindo: 21690, mudo: 21690 };
-    return this.#games.find((game) => game.appId === playing[this.#scene] && game.isGame !== false);
-  }
-
   #session(): SessionView | null {
-    const game = this.#playing();
+    const game = this.#games.find(({ game, isGame }) => game === this.#playing && isGame !== false);
     if (!game) return null;
     return {
       id: 1,
-      game: key(game),
+      game: game.game,
       title: game.title,
       state: this.#state(game),
       gainDb: this.#gain(game) ?? (game.ignored ? 0 : this.#settings.blindShieldDb),
       adjustmentDb: game.adjustmentDb ?? 0,
       loudnessLufs: game.loudnessLufs ?? null,
       source: source(game),
-      art: art(game),
+      art: game.art,
     };
   }
 
@@ -210,15 +196,15 @@ export class SampleEngine implements EngineLink {
       sessions: session ? [session] : [],
       recent: this.#games
         .filter((game) => game.lastSeen !== undefined && game.isGame !== false && !game.ignored)
-        .filter((game) => key(game) !== session?.game)
+        .filter((game) => game.game !== session?.game)
         .slice(0, 3)
         .map((game) => ({
-          game: key(game),
+          game: game.game,
           title: game.title,
           loudnessLufs: game.loudnessLufs ?? null,
           gainDb: this.#gain(game),
           lastSeenMs: this.#lastSeenMs(game) ?? 0,
-          art: art(game),
+          art: game.art,
         })),
       steamGames: this.#games.length,
       settings: this.#settings,
@@ -228,7 +214,7 @@ export class SampleEngine implements EngineLink {
   #library(): Library {
     const games = this.#games.map(
       (game): LibraryGame => ({
-        game: key(game),
+        game: game.game,
         title: game.title,
         isGame: game.isGame ?? true,
         ignored: game.ignored ?? false,
@@ -237,7 +223,7 @@ export class SampleEngine implements EngineLink {
         adjustmentDb: game.adjustmentDb ?? 0,
         source: source(game),
         lastSeenMs: this.#lastSeenMs(game),
-        art: art(game),
+        art: game.art,
       }),
     );
     return { games };

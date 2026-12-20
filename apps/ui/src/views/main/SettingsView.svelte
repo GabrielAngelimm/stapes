@@ -13,8 +13,9 @@
     referenceLufs: number;
     engineVersion: string | null;
     send: (message: ToEngine) => void;
+    onpresent: () => void;
   }
-  let { settings, referenceLufs, engineVersion, send }: Props = $props();
+  let { settings, referenceLufs, engineVersion, send, onpresent }: Props = $props();
 </script>
 
 <main class="st-page st-scroll">
@@ -56,7 +57,10 @@
 
   <footer class="caption muted">
     <span>O Stapes só usa o mixer de volume do Windows. Nunca injeta código nem lê a memória dos jogos.</span>
-    <span>Versão {engineVersion ?? ""}</span>
+    <span class="about">
+      <button class="st-link" type="button" onclick={onpresent}>Ver a apresentação</button>
+      <span>Versão {engineVersion ?? ""}</span>
+    </span>
   </footer>
 </main>
 
@@ -69,9 +73,14 @@
   .wide {
     grid-column: 1 / -1;
   }
-  footer {
+  footer,
+  .about {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-6);
+  }
+  .about {
+    flex: none;
   }
 </style>

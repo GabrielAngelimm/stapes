@@ -169,8 +169,8 @@ export function firstOpening(blindShieldDb: number): (typeof FIRST_OPENING)[numb
   return FIRST_OPENING.reduce((best, option) => (distance(option) < distance(best) ? option : best));
 }
 
-/** O jogo do exemplo: alto demais, 87 na escala do jogador. */
-const LOUD_GAME_LUFS = -12;
+/** O jogo dos exemplos: alto demais, 87 na escala do jogador. */
+export const LOUD_GAME_LUFS = -12;
 
 /**
  * Um jogo alto demais na primeira vez que abre: o número dele, aquele em que esta proteção o abre, e
@@ -190,8 +190,8 @@ export function firstOpeningExample(
 export const METER_SEGMENTS = 40;
 
 /** Quantos segmentos do medidor um volume acende. */
-export function meterSegments(lufs: number): number {
-  return Math.round((toLevel(lufs) / LEVEL_MAX) * METER_SEGMENTS);
+export function meterSegments(lufs: number, segments = METER_SEGMENTS): number {
+  return Math.round((toLevel(lufs) / LEVEL_MAX) * segments);
 }
 
 /** O que o medidor do jogo aberto mostra: o som de agora, ou o volume conhecido enquanto não chega. */

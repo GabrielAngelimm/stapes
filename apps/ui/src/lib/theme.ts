@@ -1,19 +1,13 @@
-// O tema da interface: o do Windows, Noite ou Dia. É uma preferência só da tela, então fica
-// no navegador (todas as janelas do Stapes compartilham o mesmo armazenamento) e não no motor.
+// O tema da interface: o do Windows, Noite ou Dia. É uma preferência só da tela (`memory.ts`).
 
+import { THEME, recall, remember } from "./memory";
 import { moveTo } from "./motion";
 
 export type Theme = "system" | "dark" | "light";
 
-const KEY = "stapes.theme";
-
 export function readTheme(): Theme {
-  try {
-    const stored = localStorage.getItem(KEY);
-    return stored === "dark" || stored === "light" ? stored : "system";
-  } catch {
-    return "system";
-  }
+  const stored = recall(THEME);
+  return stored === "dark" || stored === "light" ? stored : "system";
 }
 
 /** `system` deixa os tokens seguirem `prefers-color-scheme`; os outros fixam o tema. */
@@ -25,18 +19,14 @@ export function applyTheme(theme: Theme): void {
 /** Troca o tema: as cores antigas somem por cima das novas. */
 export function saveTheme(theme: Theme): void {
   moveTo(["theme"], () => applyTheme(theme));
-  try {
-    localStorage.setItem(KEY, theme);
-  } catch {
-    // Sem armazenamento, o tema vale só para esta janela até ela fechar.
-  }
+  remember(THEME, theme);
 }
 
 /** Aplica o tema salvo e acompanha mudanças feitas em outra janela do Stapes. */
 export function followTheme(): void {
   applyTheme(readTheme());
   window.addEventListener("storage", (event) => {
-    if (event.key === KEY) applyTheme(readTheme());
+    if (event.key === THEME) applyTheme(readTheme());
   });
 }
 

@@ -16,7 +16,7 @@ followTheme();
 const target = document.getElementById("app");
 if (!target) throw new Error("O elemento #app não existe em index.html");
 
-// No app, o motor de verdade; no navegador (desenvolvimento), dados de exemplo.
-const engine = isTauri() ? new PipeEngine() : new (await import("./lib/sample")).SampleEngine();
+// No app, o motor de verdade. No navegador, com `npm run ui:dev`, uma biblioteca de exemplo, que nem entra no app.
+const engine = import.meta.env.DEV && !isTauri() ? (await import("./dev/library")).openScene() : new PipeEngine();
 
 export default mount(App, { target, props: { engine } });
