@@ -202,8 +202,12 @@ impl Session {
     }
 
     /// The player moved the game's slider beyond what the gain allows, so it plays at `gain`
-    /// until something else changes it. A glide starts from where the game really is.
+    /// until something else changes it. A glide under way ends there: it would take the slider
+    /// back.
     pub fn moved_to(&mut self, gain: Decibels) {
+        if self.is_gliding() && !is_same(gain, self.gain) {
+            self.phase = Phase::Holding;
+        }
         self.gain = gain;
     }
 
@@ -263,12 +267,16 @@ impl Session {
             return None;
         }
         let target = match self.reading {
-            Some(reading) => {
-                self.phase = Phase::Holding;
-                self.policy.gain_for(reading.loudness, self.adjustment)
-            }
+            Some(reading) => self.policy.gain_for(reading.loudness, self.adjustment),
             None => self.policy.blind_shield(),
         };
+        if let Phase::Ramping { to, .. } = self.phase {
+            if is_same(to, target) {
+                // What changed does not change where it is going.
+                return None;
+            }
+            self.phase = Phase::Holding;
+        }
         self.move_to(target, Decibels::ZERO)
     }
 
@@ -379,6 +387,33 @@ mod tests {
         assert_eq!(session.on_measured(ARC_RAIDERS, secs(20.0)), None);
         assert!(close(session.tick(secs(21.5)), -3.8));
         assert!(close(session.tick(secs(23.0)), -7.6));
+    }
+
+    #[test]
+    fn a_glide_does_not_take_the_slider_back_from_the_player() {
+        let mut session = start(None);
+        let _ = session.on_measured(ARC_RAIDERS, secs(20.0));
+        assert!(close(session.tick(secs(21.5)), -9.8));
+        // The game moved its own volume, and is still under the same gain.
+        session.moved_to(session.gain());
+        assert!(session.is_gliding());
+
+        session.moved_to(Decibels::new(-2.0));
+        assert_eq!(session.tick(secs(22.0)), None);
+        assert!(close(Some(session.gain()), -2.0));
+    }
+
+    #[test]
+    fn a_setting_that_changes_nothing_for_the_game_does_not_cut_its_glide_short() {
+        let mut session = start(None);
+        let _ = session.on_measured(ARC_RAIDERS, secs(20.0));
+        let gentler = GainPolicy::default().with_blind_shield(Decibels::new(-6.0));
+        assert_eq!(session.set_policy(gentler), None);
+        assert!(close(session.tick(secs(21.5)), -9.8));
+
+        let quieter = GainPolicy::new(Reference::new(Lufs::new(-25.0)));
+        assert!(close(session.set_policy(quieter), -12.6));
+        assert!(!session.is_gliding());
     }
 
     #[test]

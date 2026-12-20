@@ -403,6 +403,19 @@ fn what_a_launcher_plays_only_counts_until_the_game_is_heard() {
 }
 
 #[test]
+fn a_game_without_protection_stays_so_when_it_is_a_game_again() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    let game = key(&game());
+    engine.command(ToEngine::Ignore { game: game.clone() });
+    engine.command(ToEngine::NotAGame { game: game.clone() });
+    engine.command(ToEngine::IsAGame { game });
+    engine.until(|_| is_at(&audio, 1.0));
+    let snapshot = engine.next_snapshot();
+    assert_eq!(snapshot.sessions[0].state, SessionState::Ignored);
+}
+
+#[test]
 fn the_interface_gets_the_state_and_then_the_meter() {
     let mut engine = Engine::remembering(twice_too_loud);
     let audio = engine.opens(GAME, "game", 1.0);

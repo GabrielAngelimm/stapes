@@ -4,9 +4,9 @@
 use stapes_audio_win::{ChangedBy, VolumeChange};
 use stapes_core::{Decibels, Volume};
 
-/// How many times a session goes back to Stapes' gain after the game set its own volume.
-/// Games do it when they open, or while a control of theirs moves. One that insists beyond
-/// this would fight forever, so it has the last word.
+/// How many times in a row a session goes back to Stapes' gain after the game set its own volume.
+/// Games do it when they open, when they go to the background, or while a control of theirs
+/// moves. One that insists beyond this would fight forever, so it has the last word.
 const MAX_CORRECTIONS: u32 = 500;
 
 /// How many of the places where the slider rested are remembered.
@@ -17,11 +17,17 @@ const MAX_RESTS: usize = 4;
 pub(crate) struct Slider {
     /// Where it would be without Stapes, whose gain applies under it.
     ceiling: Volume,
+    /// The gain Stapes asked for.
+    asked: Decibels,
+    /// The gain in effect: the player may have dragged the slider above what Stapes allows.
     gain: Decibels,
     shown: Volume,
     /// Where it rested before, the oldest first.
     rests: Vec<Rest>,
+    /// How many times in a row it went back under the gain.
     corrections: u32,
+    /// Whether it did since it last settled.
+    is_contested: bool,
 }
 
 /// A place where the slider stayed for a while.
@@ -52,10 +58,12 @@ impl Slider {
     pub(crate) fn new(ceiling: Volume, gain: Decibels) -> Self {
         let mut slider = Self {
             ceiling,
+            asked: gain,
             gain,
             shown: ceiling.with_gain(gain),
             rests: Vec::new(),
             corrections: 0,
+            is_contested: false,
         };
         slider.settle();
         slider
@@ -78,13 +86,17 @@ impl Slider {
 
     /// Moves to play `gain`. Returns where that is.
     pub(crate) fn play(&mut self, gain: Decibels) -> Volume {
+        self.asked = gain;
         self.gain = gain;
-        self.shown = self.ceiling.with_gain(gain);
-        self.shown
+        self.go_under_gain()
     }
 
     /// Remembers where the slider is as a place it rests at. Call it now and then.
     pub(crate) fn settle(&mut self) {
+        let is_contested = std::mem::take(&mut self.is_contested);
+        if !is_contested && self.corrections < MAX_CORRECTIONS {
+            self.corrections = 0;
+        }
         let (shown, ceiling) = (self.shown, self.ceiling);
         self.rests.retain(|rest| !rest.shown.is_same_as(shown));
         self.rests.push(Rest { shown, ceiling });
@@ -108,10 +120,11 @@ impl Slider {
             return Moved::ByGame { back_to: None };
         }
         self.ceiling = self.ceiling_of(volume);
-        if self.play(self.gain).is_same_as(volume) {
+        if self.go_under_gain().is_same_as(volume) {
             return Moved::ByGame { back_to: None };
         }
         self.corrections += 1;
+        self.is_contested = true;
         if self.corrections == MAX_CORRECTIONS {
             self.follow(volume);
             return Moved::ByGameForGood;
@@ -133,14 +146,22 @@ impl Slider {
             .map_or(volume, |rest| rest.ceiling)
     }
 
+    fn go_under_gain(&mut self) -> Volume {
+        self.shown = self.ceiling.with_gain(self.gain);
+        self.shown
+    }
+
     /// Stays where someone else left it. They moved it from where Stapes' gain had it, so that
-    /// is still the gain, unless the ceiling this takes is higher than the mixer goes.
+    /// is still the gain, unless the ceiling this takes is higher than the mixer goes. Only the
+    /// place they leave it at counts, and not the ones a drag goes through.
     fn follow(&mut self, volume: Volume) {
-        self.ceiling = volume.without_gain(self.gain);
+        self.ceiling = volume.without_gain(self.asked);
         self.shown = volume;
-        if !self.ceiling.with_gain(self.gain).is_same_as(volume) {
-            self.gain = volume.to_gain();
-        }
+        self.gain = if self.ceiling.with_gain(self.asked).is_same_as(volume) {
+            self.asked
+        } else {
+            volume.to_gain()
+        };
     }
 }
 
@@ -248,6 +269,30 @@ mod tests {
     }
 
     #[test]
+    fn only_where_a_drag_ends_counts() {
+        let mut straight = Slider::new(Volume::FULL, QUARTER);
+        straight.on_change(by_player(0.4));
+        let mut wandering = Slider::new(Volume::FULL, QUARTER);
+        for volume in [0.3, 0.7, 1.0, 0.8, 0.4] {
+            wandering.on_change(by_player(volume));
+        }
+        assert_eq!(wandering, straight);
+        assert_eq!(wandering.ceiling(), Volume::FULL);
+
+        wandering.on_change(by_player(0.1));
+        assert!(is_at(wandering.ceiling(), 0.4));
+        assert_eq!(wandering.gain(), QUARTER);
+    }
+
+    #[test]
+    fn a_game_that_sets_its_volume_does_not_undo_what_the_player_dragged() {
+        let mut slider = Slider::new(Volume::FULL, HALF);
+        slider.on_change(by_player(0.8));
+        assert!(goes_back_to(slider.on_change(by_game(1.0)), 0.8));
+        assert!(goes_back_to(slider.on_change(by_game(0.6)), 0.48));
+    }
+
+    #[test]
     fn muting_or_hearing_twice_of_a_change_is_not_a_move() {
         let mut slider = Slider::new(Volume::FULL, HALF);
         assert_eq!(slider.on_change(by_player(0.5)), Moved::No);
@@ -260,12 +305,25 @@ mod tests {
         let mut slider = Slider::new(Volume::FULL, HALF);
         for _ in 1..MAX_CORRECTIONS {
             assert!(goes_back_to(slider.on_change(by_game(1.0)), 0.5));
+            slider.settle();
         }
         assert_eq!(slider.on_change(by_game(1.0)), Moved::ByGameForGood);
         assert!(is_at(slider.shown(), 1.0));
+        slider.settle();
+        slider.settle();
         // It is told once.
         let moved = slider.on_change(by_game(0.9));
         assert_eq!(moved, Moved::ByGame { back_to: None });
         assert!(is_at(slider.shown(), 0.9));
+    }
+
+    #[test]
+    fn a_game_that_sets_its_volume_now_and_then_never_runs_out_of_corrections() {
+        let mut slider = Slider::new(Volume::FULL, HALF);
+        for _ in 0..2 * MAX_CORRECTIONS {
+            assert!(goes_back_to(slider.on_change(by_game(1.0)), 0.5));
+            slider.settle();
+            slider.settle();
+        }
     }
 }

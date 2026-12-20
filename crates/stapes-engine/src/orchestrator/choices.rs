@@ -41,10 +41,11 @@ impl Orchestrator {
     pub(super) fn set_is_game(&mut self, game: &GameId, is_game: bool) {
         tracing::info!(%game, is_game, "the player said whether this is a game");
         self.records.set_is_game(game, is_game);
+        let is_ignored = self.records.knowledge.lock().is_ignored(game);
         let now = self.now();
         self.change_tracked(Some(game), |open| {
             if is_game {
-                return open.stay(now);
+                return open.stay(is_ignored, now);
             }
             open.leave(now);
             None

@@ -80,12 +80,15 @@ impl Tracked {
         self.session.ignore(now);
     }
 
-    /// It is a game after all. If it was on its way out, it turns back from where it is, and
-    /// the gain to set is returned if it is a new one.
-    pub(crate) fn stay(&mut self, now: Duration) -> Option<Decibels> {
-        std::mem::take(&mut self.is_leaving)
-            .then(|| self.session.protect(now))
-            .flatten()
+    /// It is a game after all. If it was on its way out, it turns back from where it is, unless
+    /// the player does not want it turned down anyway. Returns the gain to set, if it is a new
+    /// one.
+    pub(crate) fn stay(&mut self, is_ignored: bool, now: Duration) -> Option<Decibels> {
+        let was_leaving = std::mem::take(&mut self.is_leaving);
+        if !was_leaving || is_ignored {
+            return None;
+        }
+        self.session.protect(now)
     }
 
     /// Whether it is on its way out, so nothing shows it any more.
