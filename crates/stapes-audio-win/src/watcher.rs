@@ -3,11 +3,12 @@ use std::time::Instant;
 
 use windows::Win32::Media::Audio::{
     DEVICE_STATE_ACTIVE, IAudioSessionControl, IAudioSessionManager2, IAudioSessionNotification,
-    IAudioSessionNotification_Impl, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eRender,
+    IAudioSessionNotification_Impl, IMMDevice, eRender,
 };
-use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+use windows::Win32::System::Com::CLSCTX_ALL;
 use windows_core::{Ref, implement};
 
+use crate::devices;
 use crate::error::{AudioError, Context};
 use crate::session::AudioSession;
 
@@ -40,10 +41,7 @@ impl SessionWatcher {
         F: Fn(Result<AudioSession, AudioError>, Instant) + Send + Sync + 'static,
     {
         let on_opened: OnOpened = Arc::new(on_opened);
-        // SAFETY: standard COM activation of the system device enumerator on an MTA thread.
-        let enumerator: IMMDeviceEnumerator =
-            unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
-                .context("CoCreateInstance(MMDeviceEnumerator)")?;
+        let enumerator = devices::enumerator()?;
         // SAFETY: `enumerator` is live; the flags select active output devices.
         let devices = unsafe { enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) }
             .context("IMMDeviceEnumerator::EnumAudioEndpoints")?;

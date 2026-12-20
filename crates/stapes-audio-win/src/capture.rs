@@ -6,22 +6,24 @@ use std::sync::mpsc::{self, SyncSender};
 use std::time::Duration;
 
 use windows::Win32::Media::Audio::{
-    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-    AUDIOCLIENT_ACTIVATION_PARAMS, AUDIOCLIENT_ACTIVATION_PARAMS_0,
-    AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS,
-    ActivateAudioInterfaceAsync, IActivateAudioInterfaceAsyncOperation,
-    IActivateAudioInterfaceCompletionHandler, IActivateAudioInterfaceCompletionHandler_Impl,
-    IAudioCaptureClient, IAudioClient, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
-    VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX,
+    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SESSIONFLAGS_DISPLAY_HIDE, AUDCLNT_SHAREMODE_SHARED,
+    AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_LOOPBACK,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, AUDIOCLIENT_ACTIVATION_PARAMS,
+    AUDIOCLIENT_ACTIVATION_PARAMS_0, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
+    AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS, ActivateAudioInterfaceAsync,
+    IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
+    IActivateAudioInterfaceCompletionHandler_Impl, IAudioCaptureClient, IAudioClient,
+    IAudioSessionManager, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+    VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX, eConsole, eRender,
 };
-use windows::Win32::System::Com::BLOB;
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
 };
+use windows::Win32::System::Com::{BLOB, CLSCTX_ALL};
 use windows::Win32::System::Variant::VT_BLOB;
 use windows_core::{HRESULT, IUnknown, Interface, Ref, implement};
 
+use crate::devices;
 use crate::error::{AudioError, Context};
 
 /// `WAVE_FORMAT_IEEE_FLOAT` from `mmreg.h`.
@@ -49,6 +51,8 @@ pub enum Packet<'a> {
 ///
 /// Uses the same mechanism as recording apps that capture a single game. The
 /// game itself is not touched.
+///
+/// It hears the game after its volume in the mixer.
 pub struct ProcessCapture {
     client: IAudioClient,
     capture: IAudioCaptureClient,
@@ -62,6 +66,7 @@ impl ProcessCapture {
     /// Fails on Windows versions without process loopback (before Windows 10
     /// version 2004), or if the activation does not finish in time.
     pub fn start(process_id: u32) -> Result<Self, AudioError> {
+        prepare_own_session()?;
         let client = activate(process_id)?;
         // Process loopback cannot report a mix format; ask for one and let Windows convert.
         let block_align = CAPTURE_CHANNELS * 4;
@@ -152,6 +157,29 @@ impl Drop for ProcessCapture {
         // SAFETY: stops the stream started in `start`; an error only means it already stopped.
         let _ = unsafe { self.client.Stop() };
     }
+}
+
+/// Prepares the session this process has in the mixer, which its captures belong to. It stays out
+/// of sight, because Stapes plays nothing, and at full volume, because what a capture hears goes
+/// through that volume too.
+///
+/// This has to come before the capture: its client refuses to be hidden, and does not hand over
+/// the volume.
+fn prepare_own_session() -> Result<(), AudioError> {
+    // SAFETY: the enumerator is live.
+    let output = unsafe { devices::enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole) }
+        .context("IMMDeviceEnumerator::GetDefaultAudioEndpoint")?;
+    // SAFETY: `output` is live; no activation parameters are needed for this interface.
+    let manager: IAudioSessionManager = unsafe { output.Activate(CLSCTX_ALL, None) }
+        .context("IMMDevice::Activate(IAudioSessionManager)")?;
+    // SAFETY: `manager` is live. Without a GUID this is the session captures go to.
+    let volume = unsafe { manager.GetSimpleAudioVolume(None, AUDCLNT_SESSIONFLAGS_DISPLAY_HIDE) }
+        .context("IAudioSessionManager::GetSimpleAudioVolume")?;
+    // SAFETY: `volume` is live, and a null signature is allowed.
+    unsafe { volume.SetMasterVolume(1.0, ptr::null()) }
+        .context("ISimpleAudioVolume::SetMasterVolume")?;
+    // SAFETY: as above.
+    unsafe { volume.SetMute(false, ptr::null()) }.context("ISimpleAudioVolume::SetMute")
 }
 
 /// Asks Windows for a client that hears only `process_id` and its child processes.

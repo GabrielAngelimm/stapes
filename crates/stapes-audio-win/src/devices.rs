@@ -19,6 +19,13 @@ use crate::error::{AudioError, Context};
 
 type OnChange = Arc<dyn Fn() + Send + Sync>;
 
+/// What lists the audio devices of this computer.
+pub(crate) fn enumerator() -> Result<IMMDeviceEnumerator, AudioError> {
+    // SAFETY: standard COM activation of the system device enumerator on an MTA thread.
+    unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
+        .context("CoCreateInstance(MMDeviceEnumerator)")
+}
+
 /// Calls back whenever the set of audio devices or the default one changes. Microphones count
 /// too: telling them apart would cost a query each time.
 ///
@@ -40,10 +47,7 @@ impl DeviceWatcher {
     where
         F: Fn() + Send + Sync + 'static,
     {
-        // SAFETY: standard COM activation of the system device enumerator on an MTA thread.
-        let enumerator: IMMDeviceEnumerator =
-            unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
-                .context("CoCreateInstance(MMDeviceEnumerator)")?;
+        let enumerator = enumerator()?;
         let on_change: OnChange = Arc::new(on_change);
         let client: IMMNotificationClient = DeviceEvents { on_change }.into();
         // SAFETY: both objects are live; the registration is undone in Drop with the same pair.
