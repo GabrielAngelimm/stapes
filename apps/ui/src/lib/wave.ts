@@ -52,7 +52,7 @@ export function waveOf(bars: number): number[] {
 
 /** Quantas barras vêm antes do primeiro som: nelas não há o que tirar. */
 export function silentBars(heights: number[]): number {
-  return Math.max(0, heights.findIndex((height) => height > QUIET));
+  return Math.max(0, heights.findIndex((height) => height > MUSIC / 2));
 }
 
 /** As barras de um trecho da onda, num caminho só. */
