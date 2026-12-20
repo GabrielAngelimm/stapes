@@ -10,8 +10,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use stapes_core::{
-    Adjustment, Decibels, ExecutableName, GainPolicy, GameId, Reading, Session, SessionId,
-    SteamAppId, Timing, Volume,
+    Adjustment, Decibels, ExecutableName, GainPolicy, GameId, Lufs, Session, SessionId, SteamAppId,
+    Timing, Volume,
 };
 use stapes_steam::{Catalog, InstalledGame, is_helper};
 use stapes_store::{Store, StoreError};
@@ -76,14 +76,14 @@ pub(crate) enum Decision {
         give_back: Option<Volume>,
     },
     /// Nothing: it is managed already.
-    Ignore,
+    CarryOn,
 }
 
 /// The engine's in-memory view of games, readings and settings.
 pub(crate) struct Knowledge {
     catalog: Catalog,
     managed_executables: Vec<ExecutableName>,
-    readings: HashMap<GameId, Reading>,
+    readings: HashMap<GameId, Lufs>,
     adjustments: HashMap<GameId, Adjustment>,
     ignored: HashSet<GameId>,
     not_games: HashSet<GameId>,
@@ -163,7 +163,7 @@ impl Knowledge {
     pub(crate) fn open(&mut self, game: &GameId, opening: Opening<'_>) -> Decision {
         if self.open_sessions.contains_key(opening.instance) {
             // Reported again, after a change of outputs for example.
-            return Decision::Ignore;
+            return Decision::CarryOn;
         }
         let ceiling = self.ceiling(opening);
         if self.is_left_alone(game) {
@@ -180,7 +180,7 @@ impl Knowledge {
         let session = Session::start(
             SessionId::new(self.next_session),
             game.clone(),
-            self.reading(game),
+            self.loudness(game),
             self.adjustment(game),
             self.policy,
             self.timing,
@@ -226,8 +226,8 @@ impl Knowledge {
         !self.not_games.contains(game)
     }
 
-    /// How loud a game is, if Stapes ever heard it.
-    pub(crate) fn reading(&self, game: &GameId) -> Option<Reading> {
+    /// How loud a game is, if it was measured.
+    pub(crate) fn loudness(&self, game: &GameId) -> Option<Lufs> {
         self.readings.get(game).copied()
     }
 
@@ -239,7 +239,7 @@ impl Knowledge {
     /// The gain Stapes plays a game at: none at all for one that is left alone. `None` for a
     /// game never measured, which only gets the blind shield until it is.
     pub(crate) fn gain(&self, game: &GameId) -> Option<Decibels> {
-        let loudness = self.reading(game)?.loudness;
+        let loudness = self.loudness(game)?;
         Some(if self.is_left_alone(game) {
             Decibels::ZERO
         } else {
@@ -278,8 +278,8 @@ impl Knowledge {
         self.volumes.insert(volume.to_owned(), last);
     }
 
-    pub(crate) fn set_reading(&mut self, game: &GameId, reading: Reading) {
-        self.readings.insert(game.clone(), reading);
+    pub(crate) fn set_reading(&mut self, game: &GameId, loudness: Lufs) {
+        self.readings.insert(game.clone(), loudness);
     }
 
     /// Forgets how loud a game is, so it is measured again the next time it opens.
@@ -314,7 +314,6 @@ fn list(games: &mut HashSet<GameId>, game: &GameId, listed: bool) {
 
 #[cfg(test)]
 mod tests {
-    use stapes_core::Lufs;
     use stapes_steam::AppManifest;
 
     use super::*;
@@ -406,11 +405,7 @@ mod tests {
     #[test]
     fn a_game_stapes_knows_opens_at_its_gain() {
         let store = Store::open_in_memory().unwrap();
-        let loud = Reading {
-            loudness: Lufs::new(-10.0),
-            is_final: true,
-        };
-        store.save_reading(&my_game(), loud).unwrap();
+        store.save_reading(&my_game(), Lufs::new(-10.0)).unwrap();
         let mut knowledge = knowledge_of(&store);
         let Decision::Protect { session, .. } = knowledge.open(&my_game(), opening("game", 1.0))
         else {
@@ -428,7 +423,7 @@ mod tests {
         let mut knowledge = knowledge();
         ceiling(&knowledge.open(&my_game(), opening("game", 1.0)));
         let again = opening("game", 0.25);
-        assert_eq!(knowledge.open(&my_game(), again), Decision::Ignore);
+        assert_eq!(knowledge.open(&my_game(), again), Decision::CarryOn);
         knowledge.close("first");
         ceiling(&knowledge.open(&my_game(), again));
     }

@@ -3,7 +3,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use stapes_core::{Adjustment, Decibels, GainPolicy, GameId, Reading, Reference, Volume};
+use stapes_core::{Adjustment, Decibels, GainPolicy, GameId, Lufs, Reference, Volume};
 use stapes_store::{SeenGame, Store, StoreError};
 
 use crate::knowledge::{GameIdentity, Knowledge, SharedKnowledge};
@@ -38,11 +38,11 @@ impl Records {
     }
 
     /// Records how loud a game is.
-    pub(crate) fn set_reading(&self, game: &GameId, reading: Reading) {
+    pub(crate) fn set_reading(&self, game: &GameId, loudness: Lufs) {
         self.change(
             "a reading",
-            |store| store.save_reading(game, reading),
-            |knowledge| knowledge.set_reading(game, reading),
+            |store| store.save_reading(game, loudness),
+            |knowledge| knowledge.set_reading(game, loudness),
         );
     }
 

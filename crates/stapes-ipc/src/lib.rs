@@ -167,7 +167,8 @@ pub struct Settings {
 pub struct Snapshot {
     /// The reference loudness, in LUFS.
     pub reference_lufs: f32,
-    /// The games open right now, one session each, the one in focus first.
+    /// The games open right now, one session each: the ones Stapes protects first, and then the
+    /// last one to open.
     pub sessions: Vec<SessionView>,
     /// Games seen recently that are not open now, most recent first.
     pub recent: Vec<RecentGame>,

@@ -13,7 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, params};
-use stapes_core::{Adjustment, Decibels, GameId, Lufs, Reading, Reference, Volume};
+use stapes_core::{Adjustment, Decibels, GameId, Lufs, Reference, Volume};
 
 /// How long to wait for another program that is using the file.
 const BUSY_FOR: Duration = Duration::from_secs(2);
@@ -165,17 +165,14 @@ impl Store {
         Ok(())
     }
 
-    /// How loud each game is, as far as Stapes heard it on this computer.
+    /// How loud each game measured on this computer is.
     ///
     /// # Errors
     ///
     /// Fails on a database error.
-    pub fn readings(&self) -> Result<Vec<(GameId, Reading)>, StoreError> {
-        self.by_game("SELECT game, loudness, is_final FROM readings", |row| {
-            Ok(Reading {
-                loudness: Lufs::new(real(row, 1)?),
-                is_final: row.get(2)?,
-            })
+    pub fn readings(&self) -> Result<Vec<(GameId, Lufs)>, StoreError> {
+        self.by_game("SELECT game, loudness FROM readings", |row| {
+            Ok(Lufs::new(real(row, 1)?))
         })
     }
 
@@ -184,16 +181,12 @@ impl Store {
     /// # Errors
     ///
     /// Fails on a database error.
-    pub fn save_reading(&self, game: &GameId, reading: Reading) -> Result<(), StoreError> {
+    pub fn save_reading(&self, game: &GameId, loudness: Lufs) -> Result<(), StoreError> {
         self.connection.execute(
-            "INSERT INTO readings (game, loudness, is_final) VALUES (?1, ?2, ?3)
+            "INSERT INTO readings (game, loudness) VALUES (?1, ?2)
              ON CONFLICT (game) DO UPDATE SET
-                 loudness = excluded.loudness, is_final = excluded.is_final, measured_at = unixepoch()",
-            params![
-                game.to_string(),
-                f64::from(reading.loudness.get()),
-                reading.is_final
-            ],
+                 loudness = excluded.loudness, measured_at = unixepoch()",
+            params![game.to_string(), f64::from(loudness.get())],
         )?;
         Ok(())
     }
@@ -527,13 +520,6 @@ mod tests {
         GameId::Steam(SteamAppId::new(730))
     }
 
-    fn reading(loudness: f32, is_final: bool) -> Reading {
-        Reading {
-            loudness: Lufs::new(loudness),
-            is_final,
-        }
-    }
-
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
     }
@@ -558,12 +544,9 @@ mod tests {
     #[test]
     fn measuring_again_replaces_the_old_reading() {
         let store = store();
-        store.save_reading(&cs2(), reading(-42.5, false)).unwrap();
-        store.save_reading(&cs2(), reading(-14.0, true)).unwrap();
-        assert_eq!(
-            store.readings().unwrap(),
-            vec![(cs2(), reading(-14.0, true))]
-        );
+        store.save_reading(&cs2(), Lufs::new(-22.5)).unwrap();
+        store.save_reading(&cs2(), Lufs::new(-14.0)).unwrap();
+        assert_eq!(store.readings().unwrap(), vec![(cs2(), Lufs::new(-14.0))]);
         store.forget_reading(&cs2()).unwrap();
         assert!(store.readings().unwrap().is_empty());
     }
@@ -571,12 +554,10 @@ mod tests {
     #[test]
     fn rows_about_games_this_version_cannot_read_are_skipped() {
         let store = store();
-        store.save_reading(&cs2(), reading(-14.0, true)).unwrap();
+        store.save_reading(&cs2(), Lufs::new(-14.0)).unwrap();
         store
             .connection
-            .execute_batch(
-                "INSERT INTO readings (game, loudness, is_final) VALUES ('epic:1', -9, 1)",
-            )
+            .execute_batch("INSERT INTO readings (game, loudness) VALUES ('epic:1', -9)")
             .unwrap();
         assert_eq!(store.readings().unwrap().len(), 1);
     }
@@ -678,7 +659,7 @@ mod tests {
         on_disk("reopen", |path| {
             let (store, trouble) = Store::open(path).unwrap();
             assert!(trouble.is_none());
-            store.save_reading(&cs2(), reading(-15.0, true)).unwrap();
+            store.save_reading(&cs2(), Lufs::new(-15.0)).unwrap();
             drop(store);
             let (store, trouble) = Store::open(path).unwrap();
             assert!(trouble.is_none());
@@ -697,7 +678,7 @@ mod tests {
             };
             let damaged = std::fs::read(kept_at.unwrap()).unwrap();
             assert!(damaged.starts_with(b"this is not"));
-            store.save_reading(&cs2(), reading(-15.0, true)).unwrap();
+            store.save_reading(&cs2(), Lufs::new(-15.0)).unwrap();
             drop(store);
             // The new one is a database like any other.
             let (store, trouble) = Store::open(path).unwrap();
@@ -738,7 +719,7 @@ mod tests {
     fn a_full_disk_does_not_hide_what_is_known() {
         on_disk("full-disk", |path| {
             let (store, _) = Store::open(path).unwrap();
-            store.save_reading(&cs2(), reading(-15.0, true)).unwrap();
+            store.save_reading(&cs2(), Lufs::new(-15.0)).unwrap();
             drop(store);
             // SQLite would keep its shared memory here, and now it cannot.
             std::fs::create_dir(with_suffix(path, "-shm")).unwrap();
@@ -760,7 +741,7 @@ mod tests {
                 Some(Trouble::InMemory(StoreError::TooNew { .. }))
             ));
             // It works all the same, for this run.
-            store.save_reading(&cs2(), reading(-15.0, true)).unwrap();
+            store.save_reading(&cs2(), Lufs::new(-15.0)).unwrap();
             assert_eq!(store.readings().unwrap().len(), 1);
             let untouched = Connection::open(path).unwrap();
             let version: i64 = untouched

@@ -113,10 +113,7 @@ impl GameMeter {
         let loudness = self.audible.integrated()?;
         let is_trusted = loudness >= TRUSTED_FROM;
         if is_whole && is_trusted && self.loud >= self.window / 2 {
-            return Some(Reading {
-                loudness,
-                is_final: true,
-            });
+            return Some(Reading::last_word(loudness));
         }
         if is_whole && !is_trusted {
             // What comes next is judged on its own, not diluted in hours of faint sound.

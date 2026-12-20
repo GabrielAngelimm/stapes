@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::time::Duration;
 
-use stapes_core::SessionId;
+use stapes_core::{GameId, SessionId};
 
 use super::Orchestrator;
 use crate::listener::Listener;
@@ -62,11 +62,23 @@ impl Orchestrator {
         self.measurements = measurements;
     }
 
+    /// The game being measured through `session`, if one still is: the player may have said
+    /// never to turn it down, or it may have opened after its launcher, which is not measured
+    /// any more.
+    pub(super) fn measured_through(
+        &mut self,
+        session: SessionId,
+    ) -> Option<(&GameId, &mut Listening)> {
+        self.measurements
+            .iter_mut()
+            .find(|(_, listening)| listening.session == session)
+    }
+
     fn measure(&self, main: &Tracked) -> Option<Listening> {
         let game = main.session.game();
         tracing::info!(%game, known = main.session.reading().is_some(), "measuring");
         let listener = measure::start(
-            game.clone(),
+            main.session.id(),
             main.audio().clone(),
             main.session.reading(),
             main.session.timing().measure_for,

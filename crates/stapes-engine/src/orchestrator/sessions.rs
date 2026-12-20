@@ -42,7 +42,19 @@ impl Orchestrator {
 
     /// Starts managing a session.
     pub(super) fn track(&mut self, opened: Opened) -> SessionId {
-        let open = Tracked::new(opened, self.events.clone());
+        // A game that opens another session, like its voice chat, is as loud as it was already
+        // heard to be. What its launcher played says nothing about it.
+        let heard = self
+            .sessions_of(opened.session.game())
+            .filter(|open| opened.identity.is_helper || !open.identity.is_helper)
+            .find_map(|open| open.session.reading());
+        let mut open = Tracked::new(opened, self.events.clone());
+        if open.session.reading().is_none()
+            && let Some(reading) = heard
+        {
+            // From the shield it glides, so there is no gain to set now.
+            let _ = open.session.on_measured(reading, self.now());
+        }
         record_volume(&self.records, &open);
         let id = open.session.id();
         self.open.insert(id, open);
@@ -75,13 +87,12 @@ impl Orchestrator {
     }
 
     pub(super) fn on_catalog_read(&mut self, catalog: Option<Catalog>) {
+        let changed =
+            catalog.is_some_and(|catalog| self.records.knowledge.lock().set_catalog(catalog));
         if self.catalog_reader.delivered() {
+            // Asked for meanwhile. It starts from what was just read.
             self.read_library();
         }
-        let Some(catalog) = catalog else {
-            return;
-        };
-        let changed = self.records.knowledge.lock().set_catalog(catalog);
         if changed {
             self.artwork.forget();
             // A game that only now can be recognized may be open.
@@ -113,28 +124,33 @@ impl Orchestrator {
     }
 
     /// A measurement heard a little more of the game: the windows show its progress.
-    pub(super) fn on_heard(&mut self, game: &GameId, audible: Duration) {
-        if let Some(listening) = self.measurements.get_mut(game) {
-            listening.heard = audible;
-        }
+    pub(super) fn on_heard(&mut self, session: SessionId, audible: Duration) {
+        let Some((game, listening)) = self.measured_through(session) else {
+            return;
+        };
+        listening.heard = audible;
+        let game = game.clone();
         let is_waiting = |open: &Tracked| open.session.phase() == Phase::Measuring;
-        if self.sessions_of(game).any(is_waiting) {
+        if self.sessions_of(&game).any(is_waiting) {
             self.publish();
         }
     }
 
-    /// A game was measured: its sessions go to their volume, and it opens there from now on.
-    pub(super) fn on_measured(&mut self, game: &GameId, mut reading: Reading) {
-        let Some(listening) = self.measurements.get(game) else {
-            // It is no longer wanted: the player said never to turn the game down.
+    /// A game was measured: its sessions go to their volume. If that was the last word, it
+    /// opens there from now on.
+    pub(super) fn on_measured(&mut self, session: SessionId, mut reading: Reading) {
+        let Some((game, listening)) = self.measured_through(session) else {
             return;
         };
-        // What a launcher plays counts until the game itself is heard.
+        // What a launcher plays says nothing about the game it comes with.
         reading.is_final &= !listening.is_helper;
+        let game = game.clone();
         tracing::info!(%game, loudness = %reading.loudness, is_final = reading.is_final, "measured");
-        self.records.set_reading(game, reading);
+        if reading.is_final {
+            self.records.set_reading(&game, reading.loudness);
+        }
         let now = self.now();
-        self.change_sessions(Some(game), |session| session.on_measured(reading, now));
+        self.change_sessions(Some(&game), |session| session.on_measured(reading, now));
         self.refresh_listening();
         self.publish_all();
     }

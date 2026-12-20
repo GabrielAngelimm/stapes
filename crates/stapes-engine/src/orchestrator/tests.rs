@@ -37,6 +37,10 @@ fn game() -> GameId {
     GameId::Executable(ExecutableName::from_path(GAME).unwrap())
 }
 
+fn steam_game() -> GameId {
+    GameId::Steam(SteamAppId::new(1_145_360))
+}
+
 fn key(game: &GameId) -> GameKey {
     GameKey(game.to_string())
 }
@@ -193,25 +197,27 @@ impl Engine {
         (entry.original.get(), entry.applied.unwrap().get())
     }
 
-    fn reading(&self, game: &GameId) -> Option<Reading> {
-        self.orchestrator.records.knowledge.lock().reading(game)
+    /// How loud a game is, if that was the last word about it.
+    fn loudness(&self, game: &GameId) -> Option<f32> {
+        let knowledge = self.orchestrator.records.knowledge.lock();
+        knowledge.loudness(game).map(Lufs::get)
     }
-}
 
-fn know(store: &Store, loudness: f32) {
-    let reading = Reading {
-        loudness: Lufs::new(loudness),
-        is_final: true,
-    };
-    store.save_reading(&game(), reading).unwrap();
+    /// How loud the open games were heard to be so far, the first one to open first.
+    fn heard(&self) -> Vec<Option<f32>> {
+        let mut open: Vec<_> = self.orchestrator.open.values().collect();
+        open.sort_by_key(|open| open.session.id());
+        open.iter()
+            .map(|open| open.session.reading().map(|known| known.loudness.get()))
+            .collect()
+    }
 }
 
 /// As loud as it takes for Stapes to play the game at half its volume.
 fn twice_too_loud(store: &Store) {
-    know(
-        store,
-        GainPolicy::default().reference().get().get() + 6.0206,
-    );
+    let reference = GainPolicy::default().reference().get();
+    let loudness = Lufs::new(reference.get() - HALF.get());
+    store.save_reading(&game(), loudness).unwrap();
 }
 
 fn is_at(audio: &FakeAudio, volume: f32) -> bool {
@@ -222,21 +228,28 @@ fn under(volume: f32, gain: Decibels) -> f32 {
     Volume::new(volume).with_gain(gain).get()
 }
 
+/// Where a game at full volume plays until it is measured.
+fn shield() -> f32 {
+    under(1.0, GainPolicy::DEFAULT_BLIND_SHIELD)
+}
+
 #[test]
 fn a_game_never_heard_is_protected_measured_and_remembered() {
     let mut engine = Engine::start();
     let audio = engine.opens(GAME, "game", 0.8);
-    let shield = under(0.8, GainPolicy::DEFAULT_BLIND_SHIELD);
-    assert!(is_at(&audio, shield), "opened at {}", audio.slider());
+    assert!(
+        is_at(&audio, 0.8 * shield()),
+        "opened at {}",
+        audio.slider()
+    );
 
     // 10 dB above the player's volume.
     audio.play(-10.0);
-    engine.until(|engine| engine.reading(&game()).is_some());
-    let reading = engine.reading(&game()).unwrap();
-    assert!(reading.is_final);
-    assert!((reading.loudness.get() - -10.0).abs() < 0.3, "{reading:?}");
+    engine.until(|engine| engine.loudness(&game()).is_some());
+    let loudness = engine.loudness(&game()).unwrap();
+    assert!((loudness - -10.0).abs() < 0.3, "{loudness}");
 
-    let target = under(0.8, Decibels::new(-20.0 - reading.loudness.get()));
+    let target = under(0.8, Decibels::new(-20.0 - loudness));
     engine.until(|_| is_at(&audio, target));
     let (own, applied) = engine.journal("game");
     assert!((own - 0.8).abs() < 1e-3 && (applied - target).abs() < 1e-3);
@@ -383,23 +396,69 @@ fn choosing_the_first_protection_does_not_count_as_choosing_the_volume() {
 }
 
 #[test]
-fn what_a_launcher_plays_only_counts_until_the_game_is_heard() {
-    let hades = GameId::Steam(SteamAppId::new(1_145_360));
+fn what_a_launcher_plays_says_nothing_about_the_game() {
     let mut engine = Engine::start();
     let launcher = engine.opens(STEAM_LAUNCHER, "launcher", 1.0);
     launcher.play(-14.0);
-    engine.until(|engine| engine.reading(&hades).is_some());
-    assert!(!engine.reading(&hades).unwrap().is_final);
+    engine.until(|engine| matches!(engine.heard()[..], [Some(_)]));
+    let measured_through = *engine.orchestrator.open.keys().next().unwrap();
+    assert_eq!(engine.loudness(&steam_game()), None);
 
+    // The game is as protected as any other that was never heard.
     let audio = engine.opens(STEAM_GAME, "hades", 1.0);
+    assert!(is_at(&audio, shield()));
+    engine.catch_up();
+    assert_eq!(engine.heard()[1], None);
+    // The last thing heard from the launcher may still be on its way.
+    engine.orchestrator.on_event(EngineEvent::Measured {
+        session: measured_through,
+        reading: Reading::last_word(Lufs::new(-14.0)),
+    });
+    assert_eq!(engine.loudness(&steam_game()), None);
+
     audio.play(-8.0);
-    engine.until(|engine| engine.reading(&hades).is_some_and(|r| r.is_final));
-    let loudness = engine.reading(&hades).unwrap().loudness.get();
+    engine.until(|engine| engine.loudness(&steam_game()).is_some());
+    let loudness = engine.loudness(&steam_game()).unwrap();
     assert!((loudness - -8.0).abs() < 0.3, "{loudness}");
     // The windows show one game, by the session it plays through.
     let sessions = engine.next_snapshot().sessions;
     assert_eq!(sessions.len(), 1);
     assert_eq!(engine.orchestrator.open.len(), 2);
+}
+
+#[test]
+fn a_faint_menu_does_not_leave_the_game_unprotected_the_next_time() {
+    let mut engine = Engine::start();
+    let audio = engine.opens(GAME, "game", 1.0);
+    audio.play(-40.0);
+    // For now it plays at its own volume, and it is still listened to.
+    engine.until(|_| is_at(&audio, 1.0));
+    assert_eq!(engine.loudness(&game()), None);
+    assert_eq!(engine.orchestrator.measurements.len(), 1);
+    audio.close(true);
+    engine.until(|engine| engine.orchestrator.open.is_empty());
+
+    let again = engine.opens(GAME, "again", 1.0);
+    assert!(is_at(&again, shield()));
+    engine.catch_up();
+    let snapshot = engine.next_snapshot();
+    assert!(matches!(
+        snapshot.sessions[0].state,
+        SessionState::Measuring { .. }
+    ));
+}
+
+#[test]
+fn another_session_of_an_open_game_follows_what_was_heard_of_it() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    engine.opens(GAME, "game", 1.0);
+    engine.command(ToEngine::Remeasure { game: key(&game()) });
+    assert_eq!(engine.loudness(&game()), None);
+
+    let voice_chat = engine.opens(GAME, "voice chat", 1.0);
+    assert!(is_at(&voice_chat, shield()));
+    engine.until(|_| is_at(&voice_chat, 0.5));
+    assert!(engine.orchestrator.measurements.is_empty());
 }
 
 #[test]

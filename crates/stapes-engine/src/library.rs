@@ -6,7 +6,7 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-use stapes_core::{Decibels, GameId};
+use stapes_core::{Decibels, GameId, Lufs};
 use stapes_ipc::{GameArt, GameKey, Library, LibraryGame};
 use stapes_store::SeenGame;
 
@@ -37,13 +37,12 @@ pub(crate) fn build(knowledge: &Knowledge, seen: &[SeenGame]) -> Library {
 }
 
 fn row(knowledge: &Knowledge, game: &GameId, title: &str, seen: Option<&SeenGame>) -> LibraryGame {
-    let reading = knowledge.reading(game);
     LibraryGame {
         game: GameKey(game.to_string()),
         title: title.to_owned(),
         is_game: knowledge.is_game(game),
         ignored: knowledge.is_ignored(game),
-        loudness_lufs: reading.map(|reading| reading.loudness.get()),
+        loudness_lufs: knowledge.loudness(game).map(Lufs::get),
         gain_db: knowledge.gain(game).map(Decibels::get),
         adjustment_db: knowledge.adjustment(game).get().get(),
         last_seen_ms: seen.map(|seen| seen.last_seen_ms),
@@ -55,7 +54,7 @@ fn row(knowledge: &Knowledge, game: &GameId, title: &str, seen: Option<&SeenGame
 mod tests {
     use std::path::Path;
 
-    use stapes_core::{Lufs, Reading, SteamAppId, Timing};
+    use stapes_core::{SteamAppId, Timing};
     use stapes_steam::{AppManifest, Catalog, InstalledGame};
     use stapes_store::Store;
 
@@ -84,11 +83,7 @@ mod tests {
     }
 
     fn measured(knowledge: &mut Knowledge, game: SteamAppId, loudness: f32) {
-        let reading = Reading {
-            loudness: Lufs::new(loudness),
-            is_final: true,
-        };
-        knowledge.set_reading(&GameId::Steam(game), reading);
+        knowledge.set_reading(&GameId::Steam(game), Lufs::new(loudness));
     }
 
     fn seen(game: SteamAppId, title: &str, last_seen_ms: u64) -> SeenGame {

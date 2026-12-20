@@ -63,17 +63,17 @@ pub(crate) const MIGRATIONS: &[&str] = &[
         game TEXT PRIMARY KEY
     );
 ",
-    // Every reading is from this computer, and one taken in a faint menu is not the last word
-    // (ADR 0005).
+    // Every reading is from this computer, and one taken in a faint menu says nothing about the
+    // game (ADR 0005).
     r"
     CREATE TABLE readings (
         game        TEXT    PRIMARY KEY,
         loudness    REAL    NOT NULL,
-        is_final    INTEGER NOT NULL CHECK (is_final IN (0, 1)),
         measured_at INTEGER NOT NULL DEFAULT (unixepoch())
     );
-    INSERT INTO readings (game, loudness, is_final, measured_at)
-        SELECT game, loudness, loudness >= -35.0, updated_at FROM profiles WHERE source = 'measured';
+    INSERT INTO readings (game, loudness, measured_at)
+        SELECT game, loudness, updated_at FROM profiles
+        WHERE source = 'measured' AND loudness >= -35.0;
     DROP TABLE profiles;
 ",
 ];
@@ -137,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn readings_survive_and_the_faint_ones_are_not_final() {
+    fn readings_survive_except_the_faint_ones() {
         let old = old_database(
             6,
             r"INSERT INTO profiles (game, source, loudness, measurements) VALUES
@@ -145,12 +145,12 @@ mod tests {
                   ('steam:730', 'community', -19.0, 40),
                   ('steam:304390', 'measured', -42.5, NULL);",
         );
-        let mut readings = Store::on(old).unwrap().readings().unwrap();
-        readings.sort_by(|(_, a), (_, b)| b.loudness.get().total_cmp(&a.loudness.get()));
-        assert_eq!(readings.len(), 2);
-        assert!((readings[0].1.loudness.get() - -20.5).abs() < 1e-4);
-        assert!(readings[0].1.is_final);
-        assert!(!readings[1].1.is_final);
+        let readings = Store::on(old).unwrap().readings().unwrap();
+        let [(game, loudness)] = &readings[..] else {
+            panic!("{readings:?}");
+        };
+        assert_eq!(game.to_string(), "steam:730");
+        assert!((loudness.get() - -20.5).abs() < 1e-4);
     }
 
     #[test]

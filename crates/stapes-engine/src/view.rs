@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use stapes_core::{Adjustment, Decibels, Phase, Session};
+use stapes_core::{Adjustment, Decibels, Lufs, Phase, Session};
 use stapes_ipc::{GameArt, GameKey, RecentGame, SessionState, SessionView};
 use stapes_store::SeenGame;
 
@@ -38,11 +38,10 @@ pub(crate) fn session(
 
 /// One game seen before that is not open now.
 pub(crate) fn recent(seen: &SeenGame, knowledge: &Knowledge) -> RecentGame {
-    let reading = knowledge.reading(&seen.game);
     RecentGame {
         game: GameKey(seen.game.to_string()),
         title: seen.title.clone(),
-        loudness_lufs: reading.map(|reading| reading.loudness.get()),
+        loudness_lufs: knowledge.loudness(&seen.game).map(Lufs::get),
         gain_db: knowledge.gain(&seen.game).map(Decibels::get),
         last_seen_ms: seen.last_seen_ms,
         art: GameArt::default(),
@@ -55,7 +54,7 @@ fn whole_seconds(duration: Duration) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use stapes_core::{GainPolicy, GameId, Lufs, Reading, SessionId, SteamAppId, Timing};
+    use stapes_core::{GainPolicy, GameId, SessionId, SteamAppId, Timing};
 
     use super::*;
 
@@ -63,10 +62,7 @@ mod tests {
         Session::start(
             SessionId::new(3),
             GameId::Steam(SteamAppId::new(730)),
-            loudness.map(|loudness| Reading {
-                loudness: Lufs::new(loudness),
-                is_final: true,
-            }),
+            loudness.map(Lufs::new),
             Adjustment::NONE,
             GainPolicy::default(),
             Timing::default(),

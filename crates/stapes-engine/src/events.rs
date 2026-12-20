@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use stapes_audio_win::VolumeChange;
-use stapes_core::{GameId, Lufs, Reading, Session, SessionId, Volume};
+use stapes_core::{Lufs, Reading, Session, SessionId, Volume};
 use stapes_ipc::ToEngine;
 use stapes_steam::Catalog;
 use stapes_win::tray::TrayEvent;
@@ -18,7 +18,8 @@ pub(crate) enum EngineEvent {
     Opened(Box<Opened>),
     /// Something the player wants left alone opened audio.
     LeftAlone(LeftAlone),
-    /// A game that is not in the library opened audio: it was just installed.
+    /// A game opened audio and the library read so far does not name it: it was just installed, or
+    /// it runs from elsewhere.
     LibraryChanged,
     /// The Steam library was read, or could not be.
     CatalogRead(Option<Catalog>),
@@ -31,15 +32,15 @@ pub(crate) enum EngineEvent {
     },
     /// A game being measured played one more second of audible sound.
     Heard {
-        /// The game.
-        game: GameId,
+        /// The session it is measured through.
+        session: SessionId,
         /// How much was heard so far.
         audible: Duration,
     },
     /// A measurement got to a reading.
     Measured {
-        /// The measured game.
-        game: GameId,
+        /// The session the game is measured through.
+        session: SessionId,
         /// How loud it is.
         reading: Reading,
     },

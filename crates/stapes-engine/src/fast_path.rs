@@ -91,7 +91,7 @@ impl FastPath {
         };
         let decision = self.knowledge.lock().open(&identity.game, opening);
         let event = match decision {
-            Decision::Ignore => return,
+            Decision::CarryOn => return,
             Decision::LeaveAlone { give_back } => {
                 if let Some(volume) = give_back {
                     put(&*audio, volume, &identity);

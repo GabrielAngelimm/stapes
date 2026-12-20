@@ -10,7 +10,8 @@
 //! ```
 //!
 //! A [`Reading`] that is not final takes effect too, and the engine goes on listening: if the
-//! game then plays louder than that, it is turned down at once.
+//! game then plays louder than that, it is turned down at once. It holds for this session only,
+//! so the next one starts behind the shield again.
 //!
 //! The player can tell Stapes never to turn a game down, and change their mind, at any
 //! point: [`Session::ignore`] and [`Session::protect`] glide between the two.
@@ -23,7 +24,7 @@ use core::time::Duration;
 use crate::game::GameId;
 use crate::policy::{Adjustment, GainPolicy};
 use crate::reading::Reading;
-use crate::units::Decibels;
+use crate::units::{Decibels, Lufs};
 
 /// Smallest gain change worth sending to the mixer while ramping.
 const RAMP_STEP: Decibels = Decibels::new(0.25);
@@ -100,19 +101,19 @@ impl Session {
     /// Starts tracking a session the moment the game opens it.
     ///
     /// Its [`gain`](Self::gain) must be set at once, before the game plays its
-    /// first sound: the computed one if there is a reading of the game, the blind
+    /// first sound: the computed one if it is known how loud the game is, the blind
     /// shield if not.
     #[must_use]
     pub fn start(
         id: SessionId,
         game: GameId,
-        reading: Option<Reading>,
+        loudness: Option<Lufs>,
         adjustment: Adjustment,
         policy: GainPolicy,
         timing: Timing,
     ) -> Self {
-        let (phase, gain) = match reading {
-            Some(known) => (Phase::Holding, policy.gain_for(known.loudness, adjustment)),
+        let (phase, gain) = match loudness {
+            Some(known) => (Phase::Holding, policy.gain_for(known, adjustment)),
             None => (Phase::Measuring, policy.blind_shield()),
         };
         Self {
@@ -120,7 +121,7 @@ impl Session {
             game,
             phase,
             gain,
-            reading,
+            reading: loudness.map(Reading::last_word),
             adjustment,
             policy,
             timing,
@@ -323,10 +324,7 @@ mod tests {
     use crate::policy::Reference;
     use crate::units::Lufs;
 
-    const ARC_RAIDERS: Reading = Reading {
-        loudness: Lufs::new(-12.4),
-        is_final: true,
-    };
+    const ARC_RAIDERS: Reading = Reading::last_word(Lufs::new(-12.4));
     /// For Honor, heard only in its menu.
     const FAINT_MENU: Reading = Reading {
         loudness: Lufs::new(-42.5),
@@ -337,11 +335,11 @@ mod tests {
         Duration::from_secs_f32(s)
     }
 
-    fn start(reading: Option<Reading>) -> Session {
+    fn start(known: Option<Reading>) -> Session {
         Session::start(
             SessionId::new(1),
             GameId::Steam(SteamAppId::new(730)),
-            reading,
+            known.map(|reading| reading.loudness),
             Adjustment::NONE,
             GainPolicy::default(),
             Timing::default(),
@@ -439,10 +437,7 @@ mod tests {
     #[test]
     fn a_game_that_turns_out_quieter_glides_up() {
         let mut session = start(Some(ARC_RAIDERS));
-        let quieter = Reading {
-            loudness: Lufs::new(-16.0),
-            ..ARC_RAIDERS
-        };
+        let quieter = Reading::last_word(Lufs::new(-16.0));
         assert_eq!(session.on_measured(quieter, secs(0.0)), None);
         assert!(close(session.tick(secs(3.0)), -4.0));
     }

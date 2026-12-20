@@ -139,10 +139,12 @@ impl Orchestrator {
         }
     }
 
-    /// Like [`publish`](Self::publish), after something the library shows changed too.
+    /// Like [`publish`](Self::publish), after something the library shows changed too. The
+    /// library goes first: for a window, an open game with a measurement the library does not
+    /// have is one to be measured again the next time.
     pub(super) fn publish_all(&mut self) {
-        self.publish();
         self.publish_library();
+        self.publish();
     }
 
     fn snapshot(&mut self) -> Snapshot {
