@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   describeLevel,
   describeLouder,
-  describeNeverLowering,
   describeRemeasuring,
   describeSession,
   describeSource,
   describeState,
+  describeTurningOff,
+  describeTurningOn,
   describeVolume,
   describeWhen,
   formatAutomatic,
@@ -86,7 +87,7 @@ describe("textos de estado", () => {
   it("diz o que o Stapes fez com o jogo aberto", () => {
     expect(describeSession(session, -20)).toBe("No seu volume");
     expect(describeSession({ ...session, state: { kind: "adjusting" } }, -20)).toBe("Acabou de ser medido");
-    expect(describeSession({ ...session, gainDb: 0, state: { kind: "ignored" } }, -20)).toBe("Nunca é baixado");
+    expect(describeSession({ ...session, gainDb: 0, state: { kind: "ignored" } }, -20)).toBe("Sem proteção");
     const measuring = { kind: "measuring", heardSeconds: 3, neededSeconds: 20 } as const;
     expect(describeSession({ ...session, loudnessLufs: null, state: measuring }, -20)).toBe("Começa baixo até ser medido");
   });
@@ -108,20 +109,30 @@ describe("textos de estado", () => {
 
 describe("as perguntas antes de uma ação", () => {
   const reference = -20.893;
-  const never = (loudnessLufs: number | null, adjustmentDb = 0, playing = false) =>
-    describeNeverLowering({ loudnessLufs, adjustmentDb }, reference, playing)[0];
+  const off = (loudnessLufs: number | null, adjustmentDb = 0, playing = false) =>
+    describeTurningOff({ loudnessLufs, adjustmentDb }, reference, playing)[0];
+  const on = (loudnessLufs: number | null, adjustmentDb = 0, playing = false) =>
+    describeTurningOn({ loudnessLufs, adjustmentDb }, reference, playing)[0];
 
   it("diz a que volume o jogo volta sem o ajuste", () => {
     expect(formatAutomatic(-12, reference)).toBe("47");
     expect(formatAutomatic(-26, reference)).toBe(formatLevel(-26));
   });
-  it("diz o que muda em um jogo que nunca mais vai baixar", () => {
-    expect(never(-12)).toBe(`Vai tocar em ${formatLevel(-12)}, ${describeLouder(-12 - reference)}.`);
-    expect(never(-12, 0, true)).toMatch(/^Sobe para \d+ agora, /);
-    expect(never(-26)).toBe("Hoje nada muda: ele já é mais baixo.");
-    expect(never(-26, -4)).toBe(`Ele volta a tocar em ${formatLevel(-26)}, sem o seu ajuste.`);
-    expect(never(null)).toBe("Ele vai tocar no volume dele.");
-    expect(never(null, 0, true)).toBe("O jogo volta ao volume dele agora.");
+  it("diz o que muda ao desligar a proteção", () => {
+    expect(off(-12)).toBe(`Vai tocar em ${formatLevel(-12)}, ${describeLouder(-12 - reference)}.`);
+    expect(off(-12, 0, true)).toMatch(/^Sobe para \d+ agora, /);
+    expect(off(-26)).toBe("Hoje nada muda: ele já é mais baixo.");
+    expect(off(-26, -4)).toBe(`Ele volta a tocar em ${formatLevel(-26)}, sem o seu ajuste.`);
+    expect(off(null)).toBe("Ele vai tocar no volume dele.");
+    expect(off(null, 0, true)).toBe("O jogo volta ao volume dele agora.");
+  });
+  it("diz o que muda ao ligar a proteção de novo", () => {
+    expect(on(-12)).toBe("Vai tocar em 47, no seu volume.");
+    expect(on(-12, 0, true)).toBe("Baixa para 47 agora, no seu volume.");
+    expect(on(-12, -4)).toBe(`Vai tocar em ${formatLevel(reference - 4)}, com o seu ajuste.`);
+    expect(on(-26)).toBe("Hoje nada muda: ele já é mais baixo.");
+    expect(on(null)).toBe("Ele abre mais baixo até ser medido.");
+    expect(on(null, 0, true)).toBe("Ele baixa agora, até ser medido.");
   });
   it("medir de novo só mexe no que vem depois de fechar o jogo", () => {
     expect(describeRemeasuring(true)[0]).toBe("O volume de agora vale até o jogo fechar.");

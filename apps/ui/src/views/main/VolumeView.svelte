@@ -9,7 +9,7 @@
   import LevelBar from "../../lib/components/LevelBar.svelte";
   import Slider from "../../lib/components/Slider.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
-  import { NEVER_LOWERED, describeLevel } from "../../lib/format";
+  import { UNPROTECTED, describeLevel } from "../../lib/format";
   import {
     LEVEL_MAX,
     YOUR_VOLUME,
@@ -125,7 +125,7 @@
           <Cover game={game.game} title={game.title} art={game.art} />
           <span class="names">
             <span class="st-row__name">{game.title}</span>
-            {#if game.ignored}<span class="st-row__meta">{NEVER_LOWERED}</span>{/if}
+            {#if game.ignored}<span class="st-row__meta">{UNPROTECTED}</span>{/if}
           </span>
         </span>
         <LevelBar {volume} />

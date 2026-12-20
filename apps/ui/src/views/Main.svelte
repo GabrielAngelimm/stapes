@@ -11,7 +11,7 @@
   import { DEFAULT_REFERENCE } from "../lib/levels";
   import { moveTo } from "../lib/motion";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot } from "../lib/protocol";
-  import GameDetail from "./main/GameDetail.svelte";
+  import GameDetail, { type Arrival } from "./main/GameDetail.svelte";
   import LibraryView from "./main/LibraryView.svelte";
   import SettingsView from "./main/SettingsView.svelte";
   import VolumeView from "./main/VolumeView.svelte";
@@ -47,13 +47,20 @@
   const selectedSession = $derived(snapshot?.sessions.find((s) => s.game === selected));
 
   let body = $state<HTMLElement | null>(null);
+  /** Como o jogo aberto chegou ao detalhe: junto com a gaveta, com a capa voando, ou na hora. */
+  let arrival = $state<Arrival>("still");
+
   /** A capa de um jogo na lista aberta, se ela está à vista. */
   function coverOf(game: GameKey): HTMLElement | null {
     const cover = body?.querySelector<HTMLElement>(`[data-game="${CSS.escape(game)}"] .st-cover`);
     const list = cover?.closest(".st-scroll")?.getBoundingClientRect();
-    const place = cover?.getBoundingClientRect();
-    return cover && list && place && place.top >= list.top && place.bottom <= list.bottom ? cover : null;
+    if (!cover || !list) return null;
+    const { top, height } = cover.getBoundingClientRect();
+    const middle = top + height / 2;
+    return middle > list.top && middle < list.bottom ? cover : null;
   }
+  /** A arte do jogo aberto no detalhe, e não a do anterior, que ainda está sumindo. */
+  const heroArt = () => body?.querySelector<HTMLElement>("aside .art img:not([inert]), aside .who .st-cover") ?? null;
 
   /** Troca de seção: a página vem do lado do menu para onde o jogador foi. */
   function go(next: Section) {
@@ -61,24 +68,29 @@
     const change = SECTIONS.indexOf(next) > SECTIONS.indexOf(section) ? "down" : "up";
     moveTo([change], () => (section = next));
   }
-  /** Abre o detalhe: a gaveta entra pela direita, e a capa do jogo viaja até ela. */
-  function open(game: GameKey) {
-    // Com a gaveta já aberta, só o conteúdo dela troca: as setas do teclado andam sem esperar.
-    if (section === "library" && selectedGame) {
-      selected = game;
-      return;
-    }
+  /**
+   * Abre o detalhe: a gaveta entra pela direita, e a capa clicada voa até ela. Com a gaveta já
+   * aberta, só a capa voa. Sem capa (as setas do teclado), o jogo troca na hora.
+   */
+  function open(game: GameKey, cover: HTMLElement | null = null) {
+    const isOpen = section === "library" && selectedGame !== null;
+    if (isOpen && game === selected) return;
     const show = () => {
+      arrival = !isOpen ? "drawer" : cover ? "flight" : "still";
       section = "library";
       selected = game;
     };
-    moveTo(section === "library" ? ["open"] : ["up", "open"], show, { from: coverOf(game) });
+    const flight = cover ? { from: cover, to: heroArt } : undefined;
+    if (!isOpen) moveTo(section === "library" ? ["open"] : ["up", "open"], show, flight);
+    else if (flight) moveTo(["swap"], show, flight);
+    else show();
   }
-  /** Fecha o detalhe: a gaveta volta pela direita, e a capa volta para a lista. */
+  /** Fecha o detalhe: a gaveta volta pela direita, e a arte volta a ser a capa na lista. */
   function close() {
     const game = selected;
     if (section !== "library" || game === null) return;
-    moveTo(["close"], () => (selected = null), { to: () => coverOf(game) });
+    const art = coverOf(game) && heroArt();
+    moveTo(["close"], () => (selected = null), art ? { from: art, to: () => coverOf(game) } : undefined);
   }
 
   const status = $derived.by(() => {
@@ -136,7 +148,7 @@
         referenceLufs={snapshot.referenceLufs}
         chosen={snapshot.settings.referenceChosen}
         send={(message) => engine.send(message)}
-        onopen={open}
+        onopen={(game) => open(game)}
       />
     {:else}
       <LibraryView
@@ -154,6 +166,7 @@
         game={selectedGame}
         session={selectedSession}
         {referenceLufs}
+        {arrival}
         send={(message) => engine.send(message)}
         onclose={close}
       />

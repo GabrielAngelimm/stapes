@@ -14,7 +14,7 @@
   import StatusText from "../../lib/components/StatusText.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import { describeSession, formatLevel } from "../../lib/format";
-  import { gameImage, reveal } from "../../lib/image.svelte";
+  import { gameImage, openAhead, reveal } from "../../lib/image.svelte";
   import { gameVolume, sessionLevels, toLevel } from "../../lib/levels";
   import {
     FILTERS,
@@ -34,7 +34,8 @@
     games: LibraryGame[];
     meter: MeterFrame | null;
     selected: GameKey | null;
-    onselect: (game: GameKey) => void;
+    /** `cover` é a capa clicada, que voa até o detalhe. */
+    onselect: (game: GameKey, cover?: HTMLElement | null) => void;
     /** Vai para a seção em que o jogador escolhe o volume dele. */
     onpickvolume: () => void;
   }
@@ -59,6 +60,12 @@
     if (counts.measured === 0) return `${total}, nenhum medido ainda`;
     return `${total}, ${counts.measured} ${counts.measured === 1 ? "medido" : "medidos"}`;
   });
+
+  /** A arte do jogo tocando, na forma que cabe na página agora. */
+  let nowCard = $state<HTMLElement | null>(null);
+  const nowArt = () =>
+    [...(nowCard?.querySelectorAll<HTMLElement>(".now-art, .st-cover") ?? [])].find((art) => art.offsetWidth > 0) ?? null;
+  const coverIn = (row: HTMLElement) => row.querySelector<HTMLElement>(".st-cover");
 
   /** Setas para cima e para baixo andam pela lista, como em qualquer lista do Windows. */
   function onkeydown(event: KeyboardEvent) {
@@ -87,7 +94,7 @@
       {/if}
     </div>
     {#if games.length > 0}
-      <label class="st-field search">
+      <label class="st-field search" data-glide>
         <Icon name="search" />
         <input type="search" placeholder="Buscar jogo" aria-label="Buscar jogo" bind:value={query} />
       </label>
@@ -105,7 +112,12 @@
   {/if}
 
   {#if now}
-    <section class="now" aria-label={`Tocando agora: ${now.title}`}>
+    <section
+      class="now"
+      aria-label={`Tocando agora: ${now.title}`}
+      onpointerenter={() => openAhead(now.art.banner)}
+      bind:this={nowCard}
+    >
       {#if nowBanner.url}
         {#key nowBanner.url}
           <img class="now-art st-reveal" src={nowBanner.url} alt="" decoding="async" use:reveal onerror={nowBanner.fail} />
@@ -114,11 +126,11 @@
       <div class="now-cover" class:alone={!nowBanner.url}>
         <Cover game={now.game} title={now.title} art={now.art} large />
       </div>
-      <div class="now-body">
+      <div class="now-body" data-glide>
         <div class="now-top">
           <div class="who">
             <!-- O cartão inteiro abre o detalhe: a área do botão cobre ele todo. -->
-            <button class="heading name" type="button" onclick={() => onselect(now.game)}>{now.title}</button>
+            <button class="heading name" type="button" onclick={() => onselect(now.game, nowArt())}>{now.title}</button>
             <span class="caption muted">{describeSession(now, referenceLufs)}</span>
           </div>
           <!-- A medição ocupa o lugar do número que ela vai dar: o cartão nunca muda de altura. -->
@@ -158,7 +170,7 @@
 
     <div class="table">
       <div class="th label" aria-hidden="true">
-        <span>Jogo</span><span class="state">Estado</span><span class="volume">Volume</span>
+        <span>Jogo</span><span class="state" data-glide>Estado</span><span class="volume">Volume</span>
       </div>
       <div class="rows st-scroll" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} {onkeydown}>
         {#each visible as game (game.game)}
@@ -175,14 +187,19 @@
             aria-selected={current}
             tabindex={current || (selected === null && game === visible[0]) ? 0 : -1}
             data-game={game.game}
-            onclick={() => onselect(game.game)}
-            onkeydown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), onselect(game.game))}
+            onpointerenter={() => openAhead(game.art.banner)}
+            onclick={(event) => onselect(game.game, coverIn(event.currentTarget))}
+            onkeydown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              onselect(game.game, coverIn(event.currentTarget));
+            }}
           >
             <span class="cell-name">
               <Cover game={game.game} title={game.title} art={game.art} />
               <span class="st-row__name">{game.title}</span>
             </span>
-            <span class="cell-state state">
+            <span class="cell-state state" data-glide>
               {#if state.bars}
                 <StatusText text={state.text} tone={state.tone} />
               {:else}
@@ -190,7 +207,7 @@
               {/if}
             </span>
             <span class="cell-bar">{#if volume}<LevelBar {volume} yourLevel={toLevel(referenceLufs)} />{/if}</span>
-            <VolumeReadout {volume} />
+            <span class="cell-volume" data-glide><VolumeReadout {volume} /></span>
           </div>
         {:else}
           <p class="none body muted">
@@ -262,6 +279,17 @@
     background: var(--surface-raised);
     border-radius: var(--radius-md);
     overflow: hidden;
+  }
+  /* Enquanto a gaveta anda, quem recorta é a própria transição, na largura de cada instante. */
+  :global(:root:active-view-transition-type(open, close)) .now {
+    overflow: visible;
+  }
+  /* O texto desliza por trás da arte, e não por cima. */
+  .now-art,
+  .now-cover {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
   }
   .now-art {
     flex: none;
@@ -387,10 +415,31 @@
     padding: 0 var(--bleed) var(--space-6);
     outline: none;
   }
+  /* A gaveta empurra as colunas: até ela chegar, o que ainda está à direita continua à vista. */
+  :global(:root:active-view-transition-type(open)) .rows {
+    --under: 320px;
+    margin-right: calc(-1 * (var(--bleed) + var(--scrollbar) + var(--under)));
+    padding-right: calc(var(--bleed) + var(--under));
+  }
   .tr {
     height: 44px;
     font-size: 12px;
     color: var(--ink);
+  }
+  .tr :global(.st-cover) {
+    transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* Apertada, a capa se recolhe antes de saltar. */
+  .tr:active :global(.st-cover) {
+    transform: scale(0.9);
+  }
+  /* Ao fechar a gaveta, as barras esperam os números passarem. */
+  :global(:root:active-view-transition-type(close)) .cell-bar {
+    animation: st-appear 0.18s 0.2s backwards;
+  }
+  .cell-volume {
+    display: grid;
+    justify-items: end;
   }
   .cell-state {
     display: flex;

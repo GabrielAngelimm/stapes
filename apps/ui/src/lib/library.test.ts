@@ -69,7 +69,7 @@ describe("describeLibraryState", () => {
   });
   it("um jogo que nunca é baixado diz isso, parado ou tocando", () => {
     const kept = { ...r6, ignored: true };
-    const written = { text: "Nunca é baixado", tone: "idle", bars: false };
+    const written = { text: "Sem proteção", tone: "idle", bars: false };
     expect(describeLibraryState(kept, undefined, -21)).toEqual(written);
     expect(describeLibraryState(kept, playing({ kind: "ignored" }), -21)).toEqual(written);
   });

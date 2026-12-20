@@ -44,13 +44,13 @@ export function describeVolume(
   return playing < Math.round(toLevel(referenceLufs)) ? "Já é mais baixo" : "No seu volume";
 }
 
-/** Um jogo que o jogador não quer que o Stapes baixe. */
-export const NEVER_LOWERED = "Nunca é baixado";
+/** Um jogo em que o jogador desligou a proteção. */
+export const UNPROTECTED = "Sem proteção";
 
 /** O que o Stapes fez com um jogo aberto, em uma linha abaixo do nome. */
 export function describeSession(session: SessionView, referenceLufs: number): string {
   const { loudnessLufs } = session;
-  if (session.state.kind === "ignored") return NEVER_LOWERED;
+  if (session.state.kind === "ignored") return UNPROTECTED;
   if (session.state.kind === "measuring" || loudnessLufs === null) return "Começa baixo até ser medido";
   if (session.state.kind === "adjusting") return "Acabou de ser medido";
   return describeVolume({ ...session, loudnessLufs }, referenceLufs);
@@ -72,12 +72,14 @@ export function formatAutomatic(loudnessLufs: number, referenceLufs: number): st
   return formatLevel(loudnessLufs + gainFor(loudnessLufs, 0, referenceLufs));
 }
 
-/** O que muda se o Stapes nunca mais baixar um jogo, uma frase por linha. */
-export function describeNeverLowering(
-  game: { loudnessLufs: number | null; adjustmentDb: number },
-  referenceLufs: number,
-  playing: boolean,
-): [string, string] {
+/** O que o Stapes sabe de um jogo, para dizer o que muda nele. */
+interface KnownGame {
+  loudnessLufs: number | null;
+  adjustmentDb: number;
+}
+
+/** O que muda ao desligar a proteção de um jogo, uma frase por linha. */
+export function describeTurningOff(game: KnownGame, referenceLufs: number, playing: boolean): [string, string] {
   const { loudnessLufs } = game;
   if (loudnessLufs === null) {
     return [
@@ -93,6 +95,23 @@ export function describeNeverLowering(
   }
   if (isAdjusted(game.adjustmentDb)) return [`Ele volta a tocar em ${level}, sem o seu ajuste.`, warning];
   return ["Hoje nada muda: ele já é mais baixo.", warning];
+}
+
+/** O que muda ao ligar de novo a proteção de um jogo, uma frase por linha. */
+export function describeTurningOn(game: KnownGame, referenceLufs: number, playing: boolean): [string, string] {
+  const { loudnessLufs, adjustmentDb } = game;
+  if (loudnessLufs === null) {
+    return [
+      playing ? "Ele baixa agora, até ser medido." : "Ele abre mais baixo até ser medido.",
+      "Depois, nunca passa do seu volume.",
+    ];
+  }
+  const gainDb = gainFor(loudnessLufs, adjustmentDb, referenceLufs);
+  const always = "Se um dia abrir alto demais, o Stapes baixa.";
+  if (!gameVolume({ loudnessLufs, gainDb })?.lowered) return ["Hoje nada muda: ele já é mais baixo.", always];
+  const level = formatLevel(loudnessLufs + gainDb);
+  const reason = isAdjusted(adjustmentDb) ? "com o seu ajuste" : "no seu volume";
+  return [`${playing ? `Baixa para ${level} agora` : `Vai tocar em ${level}`}, ${reason}.`, always];
 }
 
 /** O que acontece depois de "Medir de novo", uma frase por linha. */

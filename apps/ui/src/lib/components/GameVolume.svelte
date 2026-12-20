@@ -29,7 +29,7 @@
     gainDb: number;
     adjustmentDb: number;
     referenceLufs: number;
-    /** O Stapes nunca baixa este jogo: o volume é o dele, e não há o que ajustar. */
+    /** Sem proteção, o volume é o do próprio jogo, e não há o que ajustar. */
     ignored: boolean;
     measuring: Extract<SessionState, { kind: "measuring" }> | null;
     /** O som de agora, para um jogo aberto. Sem ele, o medidor mostra o volume conhecido. */

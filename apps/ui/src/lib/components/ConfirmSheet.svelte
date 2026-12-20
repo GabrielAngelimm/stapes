@@ -4,8 +4,11 @@
 -->
 <script lang="ts">
   import { fade, sheet } from "../motion";
+  import ActionSign, { type Action } from "./ActionSign.svelte";
 
   interface Props {
+    /** O desenho da tecla que abriu a pergunta. */
+    action: Action;
     question: string;
     /** O que muda, uma frase por linha. */
     lines: readonly string[];
@@ -13,7 +16,7 @@
     confirm: string;
     onanswer: (confirmed: boolean) => void;
   }
-  let { question, lines, confirm, onanswer }: Props = $props();
+  let { action, question, lines, confirm, onanswer }: Props = $props();
 
   const id = $props.id();
   const focus = (node: HTMLElement) => node.focus();
@@ -45,7 +48,10 @@
   transition:sheet
   {onkeydown}
 >
-  <p class="heading" id="{id}-question">{question}</p>
+  <div class="st-sheet__head">
+    <ActionSign {action} />
+    <p class="heading" id="{id}-question">{question}</p>
+  </div>
   <p class="caption muted st-lines" id="{id}-lines">
     {#each lines as line (line)}<span>{line}</span>{/each}
   </p>

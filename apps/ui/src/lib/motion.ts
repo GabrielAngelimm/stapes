@@ -1,6 +1,6 @@
 // O movimento da janela principal diz onde cada coisa está. As seções ficam uma embaixo da outra,
 // como no menu: descer nele traz a página de baixo. O detalhe de um jogo é uma gaveta à direita, e
-// a capa do jogo viaja da lista até ela. Cada tipo de mudança tem o próprio CSS no kit
+// a capa do jogo voa da lista até ela. Cada tipo de mudança tem o próprio CSS no kit
 // (`:active-view-transition-type`). Com o movimento reduzido no Windows, ou sem suporte, a
 // mudança acontece de uma vez.
 
@@ -8,52 +8,99 @@ import { flushSync } from "svelte";
 import { cubicOut } from "svelte/easing";
 import type { TransitionConfig } from "svelte/transition";
 
-/** O que muda, e por isso como se move: a página desce ou sobe no menu, a gaveta abre ou fecha. */
-export type Change = "down" | "up" | "open" | "close" | "theme";
+/**
+ * O que muda, e por isso como se move: a página desce ou sobe no menu, a gaveta abre ou fecha, a
+ * gaveta aberta troca de jogo, ou as cores mudam.
+ */
+export type Change = "down" | "up" | "open" | "close" | "swap" | "theme";
 
-/** A capa de um jogo na lista. Na gaveta, a arte grande já é a outra ponta da viagem. */
-interface Cover {
-  /** A capa de onde a arte sai, antes da mudança. */
-  from?: HTMLElement | null;
-  /** A capa para onde a arte volta, procurada depois da mudança. */
-  to?: () => HTMLElement | null;
+/** O voo de uma capa, do lugar de onde ela sai até onde pousa. */
+export interface Flight {
+  from: HTMLElement;
+  /** Procurado depois da mudança, quando o lugar já existe. */
+  to: () => HTMLElement | null;
 }
+
+/** O ritmo da gaveta, igual a `--glide` e `--travel` no kit: a página sai do caminho junto com ela. */
+const GLIDE = { open: 460, close: 380, easing: "cubic-bezier(.34, .08, .1, 1)" } as const;
+/** Quanto o voo da capa se curva, em relação à altura que ela sobe ou desce, e até onde. */
+const ARC = { share: 0.16, most: 64 } as const;
+/** Uma arte que demora mais que isso para abrir não segura o movimento. */
+const ART_WAIT_MS = 120;
 
 export function stillScreen(): boolean {
   return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** De onde a próxima mudança se espalha: o centro deste elemento, com o raio que cobre a janela. */
-export function spreadFrom(element: Element): void {
-  const box = element.getBoundingClientRect();
-  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-  const { style } = document.documentElement;
-  style.setProperty("--spread-x", `${x}px`);
-  style.setProperty("--spread-y", `${y}px`);
-  style.setProperty("--spread", `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`);
+/** A última transição: outro clique no meio do caminho toma o lugar dela. */
+let latest: ViewTransition | null = null;
+/** Quem voa agora. Só um elemento por vez pode ter o nome, ou o navegador desiste da transição. */
+let flying: HTMLElement | null = null;
+
+function fly(element: HTMLElement | null): void {
+  if (flying) flying.style.viewTransitionName = "";
+  if (element) element.style.viewTransitionName = "art";
+  flying = element;
 }
 
 /** Faz `update` dentro de uma transição de vista com estes tipos. */
-export function moveTo(changes: Change[], update: () => void, cover: Cover = {}): void {
+export function moveTo(changes: Change[], update: () => void, flight?: Flight): void {
   if (stillScreen() || !document.startViewTransition) {
     update();
     return;
   }
-  const art = (element: HTMLElement | null | undefined, name: "art" | "") => {
-    if (element) element.style.viewTransitionName = name;
-  };
-  let landed: HTMLElement | null | undefined;
-  art(cover.from, "art");
+  let before: ReturnType<typeof gliders> = new Map();
+  fly(flight?.from ?? null);
   const transition = document.startViewTransition({
-    update: () => {
+    update: async () => {
+      before = gliders();
+      const start = flight?.from.getBoundingClientRect();
       flushSync(update);
-      art(cover.from, "");
-      landed = cover.to?.();
-      art(landed, "art");
+      const landing = flight?.to();
+      if (!start || !landing) return;
+      await opened(landing);
+      if (latest !== transition) return;
+      fly(landing);
+      const climb = Math.abs(landing.getBoundingClientRect().top - start.top);
+      document.documentElement.style.setProperty("--arc", `${Math.min(ARC.most, climb * ARC.share)}px`);
     },
     types: changes,
   });
-  void transition.finished.finally(() => art(landed, ""));
+  latest = transition;
+  const duration = changes.includes("close") ? GLIDE.close : GLIDE.open;
+  void transition.ready.then(() => glide(before, duration), () => {});
+  void transition.finished.finally(() => {
+    if (latest === transition) fly(null);
+  });
+}
+
+/** Onde está cada coisa que anda de lado quando a página muda de largura (`data-glide`). */
+function gliders(): Map<HTMLElement, number> {
+  const places = new Map<HTMLElement, number>();
+  for (const element of document.querySelectorAll<HTMLElement>("[data-glide]")) {
+    const { left, width, top, bottom } = element.getBoundingClientRect();
+    if (width > 0 && bottom > 0 && top < innerHeight) places.set(element, left);
+  }
+  return places;
+}
+
+/** Cada uma parte de onde estava e desliza até o lugar novo, sem sumir no caminho. */
+function glide(before: Map<HTMLElement, number>, duration: number): void {
+  for (const [element, left] of before) {
+    const now = element.getBoundingClientRect();
+    const moved = left - now.left;
+    if (now.width === 0 || Math.abs(moved) < 1) continue;
+    const { easing } = GLIDE;
+    element.animate([{ transform: `translateX(${moved}px)` }, { transform: "none" }], { duration, easing });
+  }
+}
+
+/** Espera a arte de um elemento abrir: ela já voa inteira. */
+async function opened(element: HTMLElement): Promise<void> {
+  const image = element instanceof HTMLImageElement ? element : element.querySelector("img");
+  if (!image) return;
+  const waited = new Promise<void>((done) => setTimeout(done, ART_WAIT_MS));
+  await Promise.race([image.decode().catch(() => {}), waited]);
 }
 
 /** Uma pergunta que sobe da borda de baixo, por cima do que está na tela, sem empurrar nada. */
@@ -65,7 +112,13 @@ export function sheet(_node: Element): TransitionConfig {
   };
 }
 
+interface Fade {
+  duration?: number;
+  delay?: number;
+}
+
 /** Aparece e some no lugar. */
-export function fade(_node: Element, { duration = 200 }: { duration?: number } = {}): TransitionConfig {
-  return { duration: stillScreen() ? 0 : duration, css: (shown) => `opacity: ${shown}` };
+export function fade(_node: Element, { duration = 200, delay = 0 }: Fade = {}): TransitionConfig {
+  if (stillScreen()) return { duration: 0 };
+  return { duration, delay, css: (shown) => `opacity: ${shown}` };
 }

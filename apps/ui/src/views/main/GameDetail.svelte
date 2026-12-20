@@ -1,7 +1,12 @@
 <!--
   O detalhe de um jogo: a arte, que joga a própria luz no painel, o volume dele, que se ajusta ali
-  mesmo, e o que dá para fazer. LUFS e dB ficam em "Detalhes técnicos".
+  mesmo, e o que dá para fazer. LUFS e dB ficam em "Detalhes técnicos", que sobe da borda de baixo.
 -->
+<script lang="ts" module>
+  /** Como o jogo chegou: com a gaveta, com a capa voando até a gaveta aberta, ou na hora. */
+  export type Arrival = "drawer" | "flight" | "still";
+</script>
+
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
   import GameActions from "../../lib/components/GameActions.svelte";
@@ -24,10 +29,11 @@
     game: LibraryGame;
     session: SessionView | undefined;
     referenceLufs: number;
+    arrival: Arrival;
     send: (message: ToEngine) => void;
     onclose: () => void;
   }
-  let { game, session, referenceLufs, send, onclose }: Props = $props();
+  let { game, session, referenceLufs, arrival, send, onclose }: Props = $props();
 
   const banner = gameImage(() => game.art.banner);
 
@@ -52,7 +58,7 @@
 
   /** Sempre duas frases, uma por linha: mudar o volume do jogo não empurra o que vem embaixo. */
   const explanation = $derived.by((): [string, string | null] => {
-    if (game.ignored) return ["O Stapes nunca baixa este jogo.", "Ele toca no volume que você deixou nele."];
+    if (game.ignored) return ["A proteção está desligada.", "Ele toca no volume que você deixou nele."];
     if (waitsForMeasure) return ["Este volume vale até o jogo fechar.", "Na próxima vez, o Stapes mede de novo."];
     if (measuring) return ["O jogo abre mais baixo até ser medido.", "Carregamento e silêncio não contam."];
     if (loudness === null) return ["O jogo abre mais baixo até ser medido.", "Depois, nunca passa do seu volume."];
@@ -64,90 +70,94 @@
     return [`${reason} que o seu volume.`, "O Stapes nunca aumenta o som de um jogo."];
   });
 
-  /** Só uma medição feita neste PC pode ser refeita. */
-  const canRemeasure = $derived(
-    loudness !== null && !game.ignored && !waitsForMeasure && game.source.kind !== "community",
-  );
+  /** Por que não dá para medir de novo agora: só uma medição feita neste PC pode ser refeita. */
+  const remeasureBlocked = $derived.by(() => {
+    if (game.ignored) return "Só com a proteção ligada";
+    if (waitsForMeasure) return "Fica para a próxima vez que abrir";
+    if (loudness === null) return "Ele ainda não foi medido";
+    if (game.source.kind === "community") return "Ele ainda não foi medido neste PC";
+    return null;
+  });
+
+  /** A arte antiga espera a capa pousar em cima dela. */
+  const leaving = $derived(arrival === "flight" ? { delay: 380, duration: 120 } : { duration: 300 });
 </script>
 
-<aside class="detail" aria-label={game.title}>
-  <div class="scroll st-scroll">
-    {#if banner.url}
-      <!-- Outro jogo escolhido: a arte nova surge por cima da antiga, sem um instante vazio. -->
-      <div class="hero">
-        <div class="art">
-          {#key banner.url}
-            <img class="st-reveal" src={banner.url} alt="" decoding="async" use:reveal onerror={banner.fail} out:fade={{ duration: 300 }} />
-          {/key}
-        </div>
+<aside class="detail {arrival}" aria-label={game.title}>
+  {#if banner.url}
+    <!-- Outro jogo escolhido: a arte nova surge por cima da antiga, sem um instante vazio. -->
+    <div class="hero">
+      <div class="art">
         {#key banner.url}
-          <img class="light st-reveal" src={banner.url} alt="" decoding="async" use:reveal out:fade={{ duration: 300 }} />
+          <img class="st-reveal" src={banner.url} alt="" decoding="async" use:reveal onerror={banner.fail} out:fade={leaving} />
         {/key}
       </div>
-    {/if}
+      {#key banner.url}
+        <img class="light st-reveal" src={banner.url} alt="" decoding="async" use:reveal out:fade={{ duration: 300 }} />
+      {/key}
+    </div>
+  {/if}
 
-    {#key game.game}
-      <div class="content">
-        <header class="who step">
-          {#if !banner.url}
-            <Cover game={game.game} title={game.title} art={game.art} large />
-          {/if}
-          <div class="names">
-            <h2 class="t">{game.title}</h2>
-            <div class="caption when">{when}</div>
-          </div>
-        </header>
-
-        <!-- Medido ou não, cada coisa fica no mesmo lugar: medir de novo não puxa a tela para cima. -->
-        <section class="card step" aria-label="Volume deste jogo">
-          <GameVolume
-            title={game.title}
-            loudnessLufs={loudness}
-            gainDb={gain}
-            adjustmentDb={adjustment}
-            {referenceLufs}
-            ignored={game.ignored}
-            {measuring}
-            onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-          />
-          <p class="caption muted st-lines">
-            <span>{explanation[0]}</span>
-            <span>
-              {#if explanation[1] !== null}
-                {explanation[1]}
-              {:else if loudness !== null}
-                <button class="st-link" type="button" onclick={() => send({ type: "setAdjustment", game: game.game, db: 0 })}>Voltar para {formatAutomatic(loudness, referenceLufs)}</button>
-              {/if}
-            </span>
-          </p>
-        </section>
-
-        <div class="step">
-          <GameActions
-            loudnessLufs={loudness}
-            adjustmentDb={adjustment}
-            {referenceLufs}
-            ignored={game.ignored}
-            playing={session !== undefined}
-            onignore={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
-            {canRemeasure}
-            onremeasure={() => send({ type: "remeasure", game: game.game })}
-          />
+  {#key game.game}
+    <div class="scroll st-scroll">
+      <header class="who step">
+        {#if !banner.url}
+          <Cover game={game.game} title={game.title} art={game.art} large />
+        {/if}
+        <div class="names">
+          <h2 class="t">{game.title}</h2>
+          <div class="caption when">{when}</div>
         </div>
-      </div>
+      </header>
 
-      {#if loudness !== null}
-        <details class="step">
-          <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
-          <dl class="caption">
-            <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
-            <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
-            <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
-          </dl>
-        </details>
-      {/if}
-    {/key}
-  </div>
+      <!-- Medido ou não, cada coisa fica no mesmo lugar: medir de novo não puxa a tela para cima. -->
+      <section class="card step" aria-label="Volume deste jogo">
+        <GameVolume
+          title={game.title}
+          loudnessLufs={loudness}
+          gainDb={gain}
+          adjustmentDb={adjustment}
+          {referenceLufs}
+          ignored={game.ignored}
+          {measuring}
+          onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+        />
+        <p class="caption muted st-lines">
+          <span>{explanation[0]}</span>
+          <span>
+            {#if explanation[1] !== null}
+              {explanation[1]}
+            {:else if loudness !== null}
+              <button class="st-link" type="button" onclick={() => send({ type: "setAdjustment", game: game.game, db: 0 })}>Voltar para {formatAutomatic(loudness, referenceLufs)}</button>
+            {/if}
+          </span>
+        </p>
+      </section>
+
+      <div class="step">
+        <GameActions
+          loudnessLufs={loudness}
+          adjustmentDb={adjustment}
+          {referenceLufs}
+          ignored={game.ignored}
+          playing={session !== undefined}
+          onignore={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
+          remeasure={{ blocked: remeasureBlocked, run: () => send({ type: "remeasure", game: game.game }) }}
+        />
+      </div>
+    </div>
+
+    {#if loudness !== null}
+      <details class="step">
+        <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
+        <dl class="caption">
+          <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
+          <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
+          <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
+        </dl>
+      </details>
+    {/if}
+  {/key}
 
   <button class="close" class:over-art={banner.url} type="button" aria-label="Fechar o detalhe" onclick={onclose}>
     <Icon name="close" />
@@ -155,26 +165,35 @@
 </aside>
 
 <style>
+  /* A arte em cima e "Detalhes técnicos" embaixo ficam parados: só rola o que está entre eles. */
   .detail {
     --inset: 20px;
+    /* Quanto o conteúdo espera antes de assentar: a gaveta ou a capa chega primeiro. */
+    --wait: 0s;
     position: relative;
     z-index: 0;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
     background: var(--surface);
     border-left: 1px solid var(--line);
     overflow: hidden;
   }
-  /* Nada aqui dentro é posicionado, fora a arte: a pergunta de uma ação sobe da borda da gaveta, e
-     não do que rola dentro dela. */
+  .detail.drawer {
+    --wait: 0.12s;
+  }
   .scroll {
-    /* A arte vai até a borda: só há vão para a rolagem quando ela é precisa. */
-    scrollbar-gutter: auto;
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    height: 100%;
+    gap: var(--space-4);
+    padding: var(--space-4) calc(var(--inset) - var(--scrollbar)) var(--inset) var(--inset);
   }
-  /* A proporção da arte da Steam. Numa janela baixa ela é menor, mas nunca muda com o que está
-     embaixo: senão, abrir "Detalhes técnicos" puxaria tudo para cima. */
+  .scroll > * {
+    flex: none;
+  }
+  /* A proporção da arte da Steam, menor numa janela baixa. */
   .hero {
     flex: none;
     position: relative;
@@ -211,28 +230,20 @@
   .light:global(.ready) {
     opacity: var(--strength);
   }
-  .content {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-4) var(--inset) var(--inset);
-  }
   /* Cada parte assenta logo depois da de cima. */
   .step {
-    animation: settle 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: settle 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) var(--wait) backwards;
   }
   .step:nth-child(2) {
-    animation-delay: 0.04s;
+    animation-delay: calc(var(--wait) + 0.05s);
   }
   .step:nth-child(3) {
-    animation-delay: 0.08s;
+    animation-delay: calc(var(--wait) + 0.1s);
   }
-  /* Encostado na borda de baixo, este só aparece: se também andasse, a gaveta ganharia uma rolagem
-     por um instante, e tudo dentro dela mudaria de largura. */
+  /* Encostado na borda de baixo, este só aparece. */
   details.step {
     animation-name: appear;
-    animation-delay: 0.08s;
+    animation-delay: calc(var(--wait) + 0.1s);
   }
   @keyframes settle {
     from {
@@ -304,6 +315,7 @@
     background: rgb(15 17 19 / 92%);
   }
 
+  /* Sobe da borda de baixo, e a seta aponta para onde ele vai. */
   details {
     flex: none;
   }
@@ -313,12 +325,26 @@
   summary :global(svg) {
     width: 14px;
     height: 14px;
-    /* O desenho da seta tem um respiro à direita: sem ele, ela termina na margem. */
-    margin-right: -4px;
-    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform: rotate(-90deg);
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  summary:hover :global(svg) {
+    transform: translateY(-2px) rotate(-90deg);
   }
   details[open] summary :global(svg) {
     transform: rotate(90deg);
+  }
+  details[open] summary:hover :global(svg) {
+    transform: translateY(2px) rotate(90deg);
+  }
+  details[open] dl > div {
+    animation: settle 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  details[open] dl > div:nth-child(2) {
+    animation-delay: 0.03s;
+  }
+  details[open] dl > div:nth-child(3) {
+    animation-delay: 0.06s;
   }
   dl {
     display: grid;

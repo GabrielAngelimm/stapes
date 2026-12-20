@@ -1,17 +1,17 @@
 // A biblioteca da janela principal: ordem, filtros, busca e o estado escrito de cada jogo.
 // Sem nada de tela aqui, para que as regras sejam testáveis.
 
-import { NEVER_LOWERED, describeState, describeVolume } from "./format";
+import { UNPROTECTED, describeState, describeVolume } from "./format";
 import type { GameKey, LibraryGame, SessionView } from "./protocol";
 
-/** "Ignorado" no motor é um jogo que o jogador pediu para nunca baixar: uma exceção à regra. */
+/** "Ignorado" no motor é um jogo em que o jogador desligou a proteção. */
 export type LibraryFilter = "all" | "measured" | "never" | "ignored";
 
 export const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "measured", label: "Medidos" },
   { id: "never", label: "Nunca abertos" },
-  { id: "ignored", label: "Exceções" },
+  { id: "ignored", label: "Sem proteção" },
 ];
 
 export function isMeasured(game: LibraryGame): boolean {
@@ -81,7 +81,7 @@ export function describeLibraryState(
 /** Um jogo em que o Stapes não está agindo agora. */
 function describeResting(game: LibraryGame, referenceLufs: number): string {
   const { loudnessLufs } = game;
-  if (game.ignored) return NEVER_LOWERED;
+  if (game.ignored) return UNPROTECTED;
   if (loudnessLufs !== null) return describeVolume({ ...game, loudnessLufs }, referenceLufs);
   return game.lastSeenMs === null ? "Nunca aberto" : "Ainda sem medição";
 }

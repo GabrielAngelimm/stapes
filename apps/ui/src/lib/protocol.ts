@@ -11,7 +11,7 @@ export type SessionState =
   /** Quanto som de verdade o Stapes já ouviu. Telas de carregamento e silêncio não contam. */
   | { kind: "measuring"; heardSeconds: number; neededSeconds: number }
   | { kind: "adjusting" }
-  /** O jogador pediu para nunca baixar este jogo, e o Stapes não mexe nele. */
+  /** O jogador desligou a proteção deste jogo, e o Stapes não mexe nele. */
   | { kind: "ignored" }
   | { kind: "paused" };
 
@@ -77,7 +77,7 @@ export interface Snapshot {
 export interface LibraryGame {
   game: GameKey;
   title: string;
-  /** O jogador pediu para o Stapes nunca baixar este jogo. */
+  /** O jogador desligou a proteção deste jogo. */
   ignored: boolean;
   /** O volume conhecido do jogo, medido aqui ou da comunidade. */
   loudnessLufs: number | null;
