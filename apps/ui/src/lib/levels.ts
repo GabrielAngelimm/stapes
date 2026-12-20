@@ -178,8 +178,12 @@ export function gameStops(loudnessLufs: number, referenceLufs: number): GameStop
  * largo também para no volume que o jogo teria sozinho e, depois do último múltiplo, vai até a ponta.
  */
 export function stopAfter(stops: GameStop[], adjustmentDb: number, { way, stride }: Step): GameStop | undefined {
+  const [first, last] = [stops[0], stops.at(-1)];
+  if (!first || !last) return undefined;
+  // Um ajuste antigo pode ter ficado além da ponta, onde o volume já não muda.
+  const from = clampTo({ min: first.adjustmentDb, max: last.adjustmentDb }, adjustmentDb);
   const side = way === "lower" ? -1 : 1;
-  const ahead = stops.filter((stop) => (stop.adjustmentDb - adjustmentDb) * side > SAME_DB);
+  const ahead = stops.filter((stop) => (stop.adjustmentDb - from) * side > SAME_DB);
   if (way === "lower") ahead.reverse();
   const isWide = (stop: GameStop) => stop.level % STRIDE.wide === 0 || stop.adjustmentDb === 0;
   switch (stride) {

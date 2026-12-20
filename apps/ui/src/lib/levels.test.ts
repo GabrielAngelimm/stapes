@@ -180,6 +180,14 @@ describe("os passos do volume de um jogo", () => {
       expect(from(87, "higher", stride)).toBeUndefined();
     }
   });
+  it("um ajuste que ficou além da ponta parte dela, e o primeiro passo já muda o volume", () => {
+    expect(stopAfter(stops, -60, { way: "higher", stride: "fine" })?.level).toBe(10);
+    expect(stopAfter(stops, -60, { way: "lower", stride: "fine" })).toBeUndefined();
+    expect(stopAfter(stops, 60, { way: "lower", stride: "fine" })?.level).toBe(86);
+  });
+  it("um jogo sem paradas não anda", () => {
+    expect(stopAfter([], 0, { way: "higher", stride: "fine" })).toBeUndefined();
+  });
 });
 
 describe("o que segura o volume de um jogo na ponta", () => {
