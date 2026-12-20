@@ -109,9 +109,23 @@ export function gameStops(loudnessLufs: number, referenceLufs: number): GameStop
     .sort((a, b) => a.level - b.level);
 }
 
+/** A parada mais próxima de um ponto da escala, para quem arrasta. */
+export function nearestStop(stops: GameStop[], level: number): GameStop | undefined {
+  const distance = (stop: GameStop) => Math.abs(stop.level - level);
+  return stops.reduce<GameStop | undefined>(
+    (best, stop) => (best && distance(best) <= distance(stop) ? best : stop),
+    undefined,
+  );
+}
+
+/** Dois ajustes são o mesmo, se a diferença some no arredondamento do motor? */
+export function isSameAdjustment(one: number, other: number): boolean {
+  return Math.abs(one - other) < 0.05;
+}
+
 /** O jogador mudou o volume só deste jogo? */
 export function isAdjusted(adjustmentDb: number): boolean {
-  return Math.round(adjustmentDb * 10) !== 0;
+  return !isSameAdjustment(adjustmentDb, 0);
 }
 
 // ----- A primeira abertura --------------------------------------------------------------------

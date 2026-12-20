@@ -1,25 +1,23 @@
 <!--
-  O detalhe de um jogo: em que volume ele toca e por quê, o volume só dele e o que dá para fazer.
-  LUFS e dB ficam em "Detalhes técnicos".
+  O detalhe de um jogo: a arte, que joga a própria luz no painel, o volume dele, que se ajusta ali
+  mesmo, e o que dá para fazer. LUFS e dB ficam em "Detalhes técnicos".
 -->
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
-  import GameVolumeStep from "../../lib/components/GameVolumeStep.svelte";
+  import GameActions from "../../lib/components/GameActions.svelte";
+  import GameVolume from "../../lib/components/GameVolume.svelte";
   import Icon from "../../lib/components/Icon.svelte";
-  import LevelMeter from "../../lib/components/LevelMeter.svelte";
-  import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
-  import NeverLower from "../../lib/components/NeverLower.svelte";
-  import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import {
     describeLouder,
     describeSource,
     describeVolume,
     describeWhen,
-    formatLevel,
+    formatAutomatic,
     formatTechnical,
   } from "../../lib/format";
   import { gameImage, reveal } from "../../lib/image.svelte";
-  import { gainFor, gameVolume, isAdjusted, toLevel } from "../../lib/levels";
+  import { gameVolume, isAdjusted, toLevel } from "../../lib/levels";
+  import { fade } from "../../lib/motion";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
   interface Props {
@@ -39,8 +37,6 @@
   const measuring = $derived(session?.state.kind === "measuring" ? session.state : null);
   const volume = $derived(gameVolume({ loudnessLufs: loudness, gainDb: gain }));
   const adjusted = $derived(!game.ignored && isAdjusted(adjustment));
-  /** O volume em que o jogo tocaria sem o ajuste do jogador. */
-  const automatic = $derived(loudness === null ? null : formatLevel(loudness + gainFor(loudness, 0, referenceLufs)));
   const isYourVolume = $derived(loudness !== null && Math.round(toLevel(loudness)) === Math.round(toLevel(referenceLufs)));
 
   const when = $derived(
@@ -55,79 +51,93 @@
   const waitsForMeasure = $derived(loudness !== null && game.loudnessLufs === null);
 
   /** Sempre duas frases, uma por linha: mudar o volume do jogo não empurra o que vem embaixo. */
-  const explanation = $derived.by((): [string, string] => {
+  const explanation = $derived.by((): [string, string | null] => {
     if (game.ignored) return ["O Stapes nunca baixa este jogo.", "Ele toca no volume que você deixou nele."];
     if (waitsForMeasure) return ["Este volume vale até o jogo fechar.", "Na próxima vez, o Stapes mede de novo."];
     if (measuring) return ["O jogo abre mais baixo até ser medido.", "Carregamento e silêncio não contam."];
     if (loudness === null) return ["O jogo abre mais baixo até ser medido.", "Depois, nunca passa do seu volume."];
     const reason = describeVolume({ loudnessLufs: loudness, gainDb: gain, adjustmentDb: adjustment }, referenceLufs);
-    if (adjusted) return [`${reason}.`, `Sem ele, o jogo tocaria em ${automatic}.`];
-    if (volume?.lowered) return [`${reason}.`, `Sem o Stapes, seria ${describeLouder(-gain)}.`];
+    // A segunda linha é o caminho de volta.
+    if (adjusted) return [`${reason}.`, null];
+    if (volume?.lowered) return ["Baixado até o seu volume.", `Sem isso, seria ${describeLouder(-gain)}.`];
     if (isYourVolume) return [`${reason}.`, "O Stapes não precisa mexer nele."];
     return [`${reason} que o seu volume.`, "O Stapes nunca aumenta o som de um jogo."];
   });
 
-  const canRemeasure = $derived(!game.ignored && !waitsForMeasure);
+  /** Só uma medição feita neste PC pode ser refeita. */
+  const canRemeasure = $derived(
+    loudness !== null && !game.ignored && !waitsForMeasure && game.source.kind !== "community",
+  );
 </script>
 
-<aside class="detail st-scroll" aria-label={game.title}>
-  <button class="close" class:over-art={banner.url} type="button" aria-label="Fechar o detalhe" onclick={onclose}>
-    <Icon name="close" />
-  </button>
-  <!-- Outro jogo escolhido: o conteúdo troca com um esmaecer rápido, e a arte surge quando carrega. -->
-  {#key game.game}
+<aside class="detail" aria-label={game.title}>
+  <div class="scroll st-scroll">
     {#if banner.url}
-      <img class="banner st-reveal" src={banner.url} alt="" decoding="async" use:reveal onerror={banner.fail} />
+      <!-- Outro jogo escolhido: a arte nova surge por cima da antiga, sem um instante vazio. -->
+      <div class="hero">
+        <div class="art">
+          {#key banner.url}
+            <img class="st-reveal" src={banner.url} alt="" decoding="async" use:reveal onerror={banner.fail} out:fade={{ duration: 300 }} />
+          {/key}
+        </div>
+        {#key banner.url}
+          <img class="light st-reveal" src={banner.url} alt="" decoding="async" use:reveal out:fade={{ duration: 300 }} />
+        {/key}
+      </div>
     {/if}
 
-    <div class="content st-fade">
-      <div class="d-top">
-        {#if !banner.url}
-          <Cover game={game.game} title={game.title} art={game.art} large />
-        {/if}
-        <div class="who">
-          <h2 class="t">{game.title}</h2>
-          <div class="caption muted">{when}</div>
+    {#key game.game}
+      <div class="content">
+        <header class="who step">
+          {#if !banner.url}
+            <Cover game={game.game} title={game.title} art={game.art} large />
+          {/if}
+          <div class="names">
+            <h2 class="t">{game.title}</h2>
+            <div class="caption when">{when}</div>
+          </div>
+        </header>
+
+        <!-- Medido ou não, cada coisa fica no mesmo lugar: medir de novo não puxa a tela para cima. -->
+        <section class="card step" aria-label="Volume deste jogo">
+          <GameVolume
+            title={game.title}
+            loudnessLufs={loudness}
+            gainDb={gain}
+            adjustmentDb={adjustment}
+            {referenceLufs}
+            ignored={game.ignored}
+            {measuring}
+            onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
+          />
+          <p class="caption muted st-lines">
+            <span>{explanation[0]}</span>
+            <span>
+              {#if explanation[1] !== null}
+                {explanation[1]}
+              {:else if loudness !== null}
+                <button class="st-link" type="button" onclick={() => send({ type: "setAdjustment", game: game.game, db: 0 })}>Voltar para {formatAutomatic(loudness, referenceLufs)}</button>
+              {/if}
+            </span>
+          </p>
+        </section>
+
+        <div class="step">
+          <GameActions
+            loudnessLufs={loudness}
+            adjustmentDb={adjustment}
+            {referenceLufs}
+            ignored={game.ignored}
+            playing={session !== undefined}
+            onignore={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
+            {canRemeasure}
+            onremeasure={() => send({ type: "remeasure", game: game.game })}
+          />
         </div>
       </div>
 
-      <!-- Medido ou não, cada coisa fica no mesmo lugar: medir de novo não puxa a tela para cima. -->
-      <div class="volume">
-        <div class="st-figure">
-          {#if measuring}<MeasureProgress {...measuring} />{:else}<VolumeReadout {volume} large />{/if}
-        </div>
-        <LevelMeter inputLufs={loudness} outputLufs={loudness === null ? null : loudness + gain} {referenceLufs} labelled />
-      </div>
-      <p class="caption muted st-lines">
-        {#each explanation as line (line)}<span>{line}</span>{/each}
-      </p>
-      <GameVolumeStep
-        title={game.title}
-        loudnessLufs={loudness}
-        adjustmentDb={adjustment}
-        {referenceLufs}
-        ignored={game.ignored}
-        onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-      />
-    </div>
-
-    <div class="acts st-fade">
-      <NeverLower
-        loudnessLufs={loudness}
-        {referenceLufs}
-        ignored={game.ignored}
-        playing={session !== undefined}
-        onchange={(ignored) => send({ type: ignored ? "ignore" : "protect", game: game.game })}
-      />
-      {#if loudness !== null && game.source.kind !== "community"}
-        <!-- Sem uso agora, a linha apaga no lugar: as de baixo não sobem. -->
-        <button class="st-act" type="button" disabled={!canRemeasure} onclick={() => send({ type: "remeasure", game: game.game })}>
-          <span>Medir de novo</span>
-          <span class="caption">Se você mudou o volume dentro do jogo.</span>
-        </button>
-      {/if}
       {#if loudness !== null}
-        <details>
+        <details class="step">
           <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
           <dl class="caption">
             <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
@@ -136,47 +146,111 @@
           </dl>
         </details>
       {/if}
-    </div>
-  {/key}
+    {/key}
+  </div>
+
+  <button class="close" class:over-art={banner.url} type="button" aria-label="Fechar o detalhe" onclick={onclose}>
+    <Icon name="close" />
+  </button>
 </aside>
 
 <style>
   .detail {
     --inset: 20px;
     position: relative;
-    display: flex;
-    flex-direction: column;
+    z-index: 0;
+    min-height: 0;
     background: var(--surface);
     border-left: 1px solid var(--line);
-    min-height: 0;
+    overflow: hidden;
+  }
+  /* Nada aqui dentro é posicionado, fora a arte: a pergunta de uma ação sobe da borda da gaveta, e
+     não do que rola dentro dela. */
+  .scroll {
     /* A arte vai até a borda: só há vão para a rolagem quando ela é precisa. */
     scrollbar-gutter: auto;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
   }
   /* A proporção da arte da Steam. Numa janela baixa ela é menor, mas nunca muda com o que está
      embaixo: senão, abrir "Detalhes técnicos" puxaria tudo para cima. */
-  .banner {
+  .hero {
     flex: none;
+    position: relative;
+    height: clamp(96px, 20vh, 146px);
+  }
+  .art {
+    display: grid;
+    height: 100%;
+    background: var(--surface-raised);
+  }
+  .art img {
+    grid-area: 1 / 1;
     display: block;
     width: 100%;
-    height: clamp(96px, 20vh, 146px);
+    height: 100%;
+    min-height: 0;
     object-fit: cover;
   }
+  /* A luz da arte no painel, como a de uma tela no escuro: a mesma imagem, refletida e desfocada.
+     Fica atrás do conteúdo, e cada jogo tem a própria cor. */
+  .light {
+    --strength: 0.34;
+    position: absolute;
+    z-index: -1;
+    top: 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleY(-1);
+    filter: blur(26px) saturate(1.3);
+    mask-image: linear-gradient(to top, black, transparent 92%);
+    pointer-events: none;
+  }
+  .light:global(.ready) {
+    opacity: var(--strength);
+  }
   .content {
-    flex: none;
-    display: grid;
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
     padding: var(--space-4) var(--inset) var(--inset);
   }
-  .volume {
-    display: grid;
-    gap: 14px;
+  /* Cada parte assenta logo depois da de cima. */
+  .step {
+    animation: settle 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
-  .d-top {
+  .step:nth-child(2) {
+    animation-delay: 0.04s;
+  }
+  .step:nth-child(3) {
+    animation-delay: 0.08s;
+  }
+  /* Encostado na borda de baixo, este só aparece: se também andasse, a gaveta ganharia uma rolagem
+     por um instante, e tudo dentro dela mudaria de largura. */
+  details.step {
+    animation-name: appear;
+    animation-delay: 0.08s;
+  }
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+  .who {
     display: flex;
     gap: 14px;
     align-items: center;
   }
-  .who {
+  .names {
     display: grid;
     gap: var(--space-1);
     min-width: 0;
@@ -188,6 +262,18 @@
     overflow-wrap: anywhere;
     text-wrap: balance;
   }
+  .when {
+    color: color-mix(in oklab, var(--ink), var(--ink-muted) 60%);
+  }
+  .card {
+    --behind: var(--surface-raised);
+    display: grid;
+    gap: 14px;
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+
   .close {
     position: absolute;
     top: var(--space-2);
@@ -201,6 +287,9 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-muted);
+    transition:
+      background-color 0.14s,
+      color 0.14s;
   }
   .close:hover {
     background: var(--control);
@@ -215,13 +304,10 @@
     background: rgb(15 17 19 / 92%);
   }
 
-  .acts {
+  details {
     flex: none;
-    border-bottom: 1px solid var(--line);
   }
   summary {
-    grid-template-columns: 1fr auto;
-    align-items: center;
     list-style: none;
   }
   summary :global(svg) {
@@ -229,8 +315,7 @@
     height: 14px;
     /* O desenho da seta tem um respiro à direita: sem ele, ela termina na margem. */
     margin-right: -4px;
-    color: var(--ink-muted);
-    transition: transform 0.12s;
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   details[open] summary :global(svg) {
     transform: rotate(90deg);

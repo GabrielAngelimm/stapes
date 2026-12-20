@@ -85,7 +85,7 @@
   <div class="st-slider__track"></div>
   <div class="st-slider__fill"></div>
   <button
-    class="st-slider__cap"
+    class="st-cap"
     type="button"
     role="slider"
     aria-labelledby={labelledby}
@@ -101,9 +101,5 @@
   .st-slider {
     touch-action: none;
     cursor: pointer;
-  }
-  .st-slider__cap:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
   }
 </style>

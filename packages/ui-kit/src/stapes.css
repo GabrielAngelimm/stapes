@@ -1,4 +1,9 @@
-/* Stapes UI kit: componentes da interface. Cores, espaços e tipos vêm de @stapes/design-tokens. */
+/* Stapes UI kit: componentes da interface. Cores, espaços e tipos vêm de @stapes/design-tokens.
+
+   Os controles são os de uma mesa de som, e cada forma diz o que fazer com ela:
+   - o que se aperta é uma tecla (`.st-btn`, `.st-pad`): tem face e frente, e afunda sem sair do lugar;
+   - o que desliza é uma capa de fader (`.st-cap`): reta, com o risco amarelo no meio;
+   - o que informa são luzes (`.st-meter`, `.st-bars`): osso é o som, amarelo é o que o Stapes tira. */
 
 html, body, h1, h2, p, ul, dl, dd { margin: 0; }
 body {
@@ -19,39 +24,54 @@ button:disabled { cursor: default; }
 .title { font-stretch: 112%; }
 .label { color: var(--ink-muted); }
 /* O espaço da fonte mono é largo demais entre o número e a unidade. */
-.readout-lg, .readout, .readout-sm, .st-step output { font-variant-numeric: tabular-nums; word-spacing: -.22em; }
+.readout-lg, .readout, .readout-sm { font-variant-numeric: tabular-nums; word-spacing: -.22em; }
 .muted { color: var(--ink-muted); }
 .gain { color: var(--muff-ink); }
 
 /* Ícones: grade de 16px, traço 1.5, pontas retas */
 .st-ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 
-/* Botões: preenchidos, sem contorno de rascunho. Um só primário por tela. */
+/* Tecla. A frente fica dentro da própria caixa, então apertar muda só o relevo: nada em volta se mexe. */
+.st-btn, .st-pad, .st-key {
+  --face: var(--control); --lip: var(--control-lip); --front: 3px;
+  border: 0; border-radius: var(--radius-sm); background: var(--face); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 calc(-1 * var(--front)) 0 var(--lip), inset 0 1px 0 rgba(255,255,255,.05);
+  transition: background-color .14s, color .14s, box-shadow .12s cubic-bezier(.2, .8, .2, 1);
+}
+.st-btn:not(:disabled):hover, .st-pad:not(:disabled):hover, .st-key:hover { --face: var(--control-hover); }
+.st-btn:not(:disabled):active, .st-pad:not(:disabled):active, .st-key:active {
+  --front: 1px;
+  box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 -1px 0 var(--lip), inset 0 3px 5px rgba(0,0,0,.22);
+  transition-duration: .04s;
+}
+.st-btn:disabled, .st-pad:disabled { color: var(--ink-muted); opacity: .5; }
+
 .st-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-  height: 32px; padding: 0 14px; border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--control); color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--control-edge);
-  font: 550 13px/1 var(--font-sans); letter-spacing: -.005em; cursor: pointer; white-space: nowrap;
-  transition: background-color .12s, color .12s, transform .08s;
+  height: 34px; padding: 0 14px 3px;
+  font: 550 13px/1 var(--font-sans); letter-spacing: -.005em; white-space: nowrap;
 }
-.st-btn:hover { background: var(--control-hover); }
-/* Apertado, encolhe no lugar: nada desce nem empurra o que está em volta. */
-.st-btn:active { transform: scale(.975); }
-.st-btn .st-ico { color: var(--ink-muted); }
-.st-btn--primary { background: var(--muff); color: var(--on-muff); box-shadow: none; font-weight: 620; }
-.st-btn--primary:hover { background: var(--muff); filter: brightness(1.05); }
-.st-btn--primary .st-ico { color: var(--on-muff); }
-.st-btn--quiet { background: transparent; box-shadow: none; color: var(--ink-muted); }
-.st-btn--quiet:hover { background: var(--control); color: var(--ink); }
-.st-btn--icon { width: 32px; padding: 0; }
-.st-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; }
-.st-btn--sm.st-btn--icon { width: 28px; padding: 0; }
+.st-btn .st-ico, .st-pad .st-ico { color: var(--ink-muted); transition: color .14s; }
+.st-btn:not(:disabled):hover .st-ico, .st-pad:not(:disabled):hover .st-ico { color: var(--muff-ink); }
+/* Uma só tecla amarela por tela. */
+.st-btn--primary { --face: var(--muff); --lip: var(--muff-lip); color: var(--on-muff); font-weight: 620; }
+.st-btn--primary:not(:disabled):hover { --face: color-mix(in oklab, var(--muff), white 14%); }
+.st-btn--primary .st-ico, .st-btn--primary:not(:disabled):hover .st-ico { color: var(--on-muff); }
+.st-btn--icon { width: 36px; padding: 0 0 3px; }
+.st-btn--sm { height: 30px; padding: 0 10px 3px; font-size: 12px; }
+
+/* Tecla grande, com o desenho em cima do nome: o que dá para fazer com um jogo */
+.st-pad {
+  --front: 4px;
+  display: grid; align-content: space-between; justify-items: start; min-width: 0; height: 68px;
+  padding: 11px 12px 13px; font: 550 13px/18px var(--font-sans); text-align: left; white-space: nowrap;
+}
+/* O desenho tem um respiro em volta: sem ele, ícone e nome começam no mesmo ponto. */
+.st-pad .st-ico { width: 18px; height: 18px; margin-left: -2px; }
 
 /* Um botão no meio do texto */
 .st-link {
-  padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer;
+  padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer;
   text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px;
   transition: text-decoration-color .12s;
 }
@@ -60,18 +80,25 @@ button:disabled { cursor: default; }
 /* Um texto em que cada frase tem a própria linha: a quebra é escolhida, e não onde couber */
 .st-lines > span { display: block; text-wrap: balance; }
 
-/* Controle segmentado: filtros e escolhas de 2 a 4 opções */
+/* Controle segmentado: filtros e escolhas de 2 a 4 opções. A capa desliza até a opção escolhida. */
 .st-seg {
-  display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm);
+  position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-sm);
   background: var(--control-track);
 }
+.st-seg::before {
+  content: ""; position: absolute; position-anchor: --st-seg-on;
+  top: anchor(top); left: anchor(left); width: anchor-size(width); height: anchor-size(height);
+  border-radius: 3px; background: var(--control-on);
+  box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 -2px 0 var(--control-lip);
+  transition: left .3s cubic-bezier(.2, .8, .2, 1), width .3s cubic-bezier(.2, .8, .2, 1);
+}
 .st-seg button {
-  height: 26px; padding: 0 10px; border: 0; border-radius: 3px; background: transparent;
-  color: var(--ink-muted); font: 500 12px/1 var(--font-sans); cursor: pointer; white-space: nowrap;
-  transition: background-color .14s, color .14s, box-shadow .14s;
+  position: relative; height: 28px; padding: 0 10px 2px; border: 0; border-radius: 3px; background: transparent;
+  color: var(--ink-muted); font: 500 12px/1 var(--font-sans); white-space: nowrap;
+  transition: color .14s;
 }
 .st-seg button:hover { color: var(--ink); }
-.st-seg button[aria-pressed="true"] { background: var(--control-on); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.16); }
+.st-seg button[aria-pressed="true"] { anchor-name: --st-seg-on; color: var(--ink); }
 .st-seg .num { margin-left: 6px; font: 500 11px var(--font-mono); color: var(--ink-muted); }
 
 /* Um radio de verdade, invisível: o rótulo em volta é quem aparece e mostra o foco */
@@ -100,30 +127,47 @@ button:disabled { cursor: default; }
 /* Grupo de ajustes: um título e o que ele reúne, no mesmo fundo da barra lateral */
 .st-panel { display: grid; align-content: start; gap: var(--space-4); padding: var(--space-6); border-radius: var(--radius-md); background: var(--surface); }
 
-/* Campo de busca */
+/* Campo de busca: um rebaixo no painel, e não uma tecla */
 .st-field {
-  display: flex; align-items: center; gap: var(--space-2); height: 32px; padding: 0 10px;
-  border-radius: var(--radius-sm); background: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge);
-  color: var(--ink-muted);
+  display: flex; align-items: center; gap: var(--space-2); height: 34px; padding: 0 10px;
+  border-radius: var(--radius-sm); background: var(--control-track);
+  box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 2px 3px rgba(0,0,0,.12);
+  color: var(--ink-muted); transition: box-shadow .14s;
 }
+.st-field:hover { box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 2px 3px rgba(0,0,0,.12); }
+.st-field:focus-within { box-shadow: inset 0 0 0 2px var(--focus); }
 
-/* Toggle */
+/* Capa de fader: o que o jogador arrasta. O risco é a linha amarela do volume dele, que passa por ela. */
+.st-cap {
+  position: absolute; width: 16px; height: 28px; padding: 0; border: 0; cursor: grab;
+  border-radius: 3px; background: var(--ink); transform: translateX(-50%);
+  box-shadow: inset 0 -3px 0 color-mix(in oklab, var(--ink), var(--ground) 45%), 0 0 0 2px var(--behind, var(--ground));
+}
+.st-cap::after {
+  content: ""; position: absolute; inset: 5px auto 8px 50%; width: 2px; margin-left: -1px; background: var(--muff);
+  transition: transform .16s cubic-bezier(.2, .8, .2, 1);
+}
+.st-cap:hover::after, :active > .st-cap::after { transform: scaleY(1.3); }
+:active > .st-cap { cursor: grabbing; }
+.st-cap:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* Chave de ligar: um fader de duas posições */
 .st-toggle {
-  position: relative; flex: none; width: 36px; height: 20px; padding: 0;
-  border-radius: var(--radius-pill); border: 1px solid var(--line-strong);
-  background: transparent; cursor: pointer;
-  transition: background-color .18s, border-color .18s;
+  position: relative; flex: none; width: 42px; height: 24px; padding: 0; border: 0;
+  border-radius: var(--radius-sm); background: var(--control-track);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: background-color .2s, box-shadow .2s;
 }
-.st-toggle::after {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px;
-  border-radius: var(--radius-pill); background: var(--ink-muted);
-  transition: transform .26s cubic-bezier(.2, .8, .2, 1), width .16s cubic-bezier(.2, .8, .2, 1), background-color .18s;
-}
-.st-toggle[aria-checked="true"] { background: var(--muff); border-color: var(--muff); }
-.st-toggle[aria-checked="true"]::after { transform: translateX(16px); background: var(--on-muff); }
-/* Apertado, o botão se estica para o lado em que vai, como um interruptor de verdade. */
-.st-toggle:active::after { width: 15px; }
-.st-toggle[aria-checked="true"]:active::after { transform: translateX(13px); }
+.st-toggle::before, .st-toggle::after { content: ""; position: absolute; transition: transform .28s cubic-bezier(.2, .8, .2, 1), background-color .2s; }
+.st-toggle::before { inset: 3px auto 3px 3px; width: 16px; border-radius: 2px; background: var(--ink-muted); }
+.st-toggle::after { inset: 8px auto 8px 10px; width: 2px; background: var(--control-track); }
+.st-toggle:hover { box-shadow: inset 0 0 0 1px var(--ink-muted); }
+.st-toggle[aria-checked="true"] { background: var(--muff); box-shadow: inset 0 0 0 1px var(--muff-lip); }
+.st-toggle[aria-checked="true"]::before { transform: translateX(20px); background: var(--on-muff); }
+.st-toggle[aria-checked="true"]::after { transform: translateX(20px); background: var(--muff); }
+/* Apertada, a capa já começa a ir para o outro lado. */
+.st-toggle:active::before, .st-toggle:active::after { transform: translateX(3px); }
+.st-toggle[aria-checked="true"]:active::before, .st-toggle[aria-checked="true"]:active::after { transform: translateX(17px); }
 
 /* Estado em texto: sem caixa, sem caixa alta. Três barras como um medidor em miniatura. */
 .st-state {
@@ -186,7 +230,7 @@ button:disabled { cursor: default; }
 .st-volume--lg svg { width: 18px; height: 18px; }
 
 /* O lugar do volume de um jogo. Durante a medição, o progresso cabe nele, com a mesma altura. */
-.st-figure { display: grid; align-items: center; min-height: 32px; }
+.st-figure { display: grid; align-items: center; min-height: 34px; }
 
 /* Capa do jogo: a arte da biblioteca Steam, ou as iniciais */
 .st-cover {
@@ -208,19 +252,22 @@ button:disabled { cursor: default; }
 .st-hit:focus-visible { outline: none; }
 .st-hit:focus-visible::before { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-/* O que dá para fazer com um jogo, uma linha por ação: o nome e o que ela muda. Vai até a borda
-   de quem a contém, com a margem dele (`--inset`). */
+/* Uma linha que abre o que está embaixo dela, de uma borda à outra de quem a contém (`--inset`) */
 .st-act {
-  display: grid; gap: 2px; width: 100%; padding: 10px var(--inset); border: 0; border-top: 1px solid var(--line);
-  background: transparent; color: var(--ink); font: 550 13px/18px var(--font-sans); text-align: left;
-  transition: background-color .12s, color .12s;
+  display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 11px var(--inset); border-top: 1px solid var(--line);
+  color: var(--ink-muted); font: 550 13px/18px var(--font-sans); transition: background-color .12s, color .12s;
 }
-.st-act:not(:disabled):hover { background: var(--control); }
-.st-act:disabled { color: var(--ink-muted); opacity: .55; }
+.st-act:hover { background: var(--control); color: var(--ink); }
 .st-act:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.st-act .caption { color: var(--ink-muted); font-weight: 400; }
-.st-act--quiet { color: var(--ink-muted); }
-.st-act--quiet:hover { color: var(--ink); }
+
+/* Uma pergunta: sobe da borda de baixo de quem a contém (`position: relative`), e o resto escurece. */
+.st-scrim { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--ground) 72%, transparent); }
+.st-sheet {
+  position: absolute; inset: auto 0 0; z-index: 3; display: grid; gap: var(--space-1);
+  padding: var(--inset); background: var(--sheet, var(--surface-raised)); outline: none;
+  box-shadow: 0 -1px 0 var(--line), 0 -16px 32px rgba(0,0,0,.18);
+}
+.st-sheet__answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-3); }
 
 /* Linha de jogo */
 .st-row {
@@ -231,45 +278,27 @@ button:disabled { cursor: default; }
 .st-row__name { font-weight: 600; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-row__meta { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Um número com menos e mais, como o volume de uma TV */
-.st-step {
-  display: inline-grid; grid-template-columns: 28px auto 28px; align-items: center; height: 28px; padding: 0;
-  border-radius: var(--radius-sm); background: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge);
-}
-.st-step button {
-  height: 28px; border: 0; background: transparent; color: var(--ink-muted); cursor: pointer;
-  display: grid; place-items: center; border-radius: var(--radius-sm);
-}
-.st-step button:hover { background: var(--control-hover); color: var(--ink); }
-.st-step button:disabled { opacity: .35; cursor: default; background: transparent; color: var(--ink-muted); }
-.st-step output { padding: 0 var(--space-2); font: 500 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
-
 /* Slider com capa de fader */
 .st-slider { position: relative; height: 28px; --v: .5; --from: 0; --to: 1; }
 /* A escala além do que o controle alcança */
 .st-slider::before { content: ""; position: absolute; left: 0; right: 0; top: 13px; height: 2px; background: repeating-linear-gradient(90deg, var(--line-strong) 0 2px, transparent 2px 6px); }
 .st-slider__track { position: absolute; left: calc(var(--from) * 100%); right: calc((1 - var(--to)) * 100%); top: 13px; height: 2px; background: var(--line-strong); }
 .st-slider__fill { position: absolute; left: calc(var(--from) * 100%); top: 13px; height: 2px; width: calc((var(--v) - var(--from)) * 100%); background: var(--ink); }
-.st-slider__cap {
-  position: absolute; top: 2px; left: calc(var(--v) * 100% - 7px); width: 14px; height: 24px;
-  background: var(--ink); border-radius: var(--radius-xs); border: 0; padding: 0; cursor: grab;
-}
-.st-slider__cap::after { content: ""; position: absolute; left: 2px; right: 2px; top: 11px; height: 2px; background: var(--ground); }
+.st-slider > .st-cap { top: 0; left: calc(var(--v) * 100%); }
 
 /* Painel da bandeja */
 .st-flyout {
-  width: 360px; background: var(--surface); border-radius: var(--radius-md);
+  position: relative; width: 360px; background: var(--surface); border-radius: var(--radius-md);
   box-shadow: var(--shadow-float); overflow: hidden;
 }
 .st-flyout__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
 .st-flyout__head .grow { flex: 1; }
 .st-flyout__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
-/* O texto do botão sem fundo termina na mesma margem do resto do painel. */
-.st-flyout__foot .st-btn--quiet { margin-right: -10px; }
 .st-now { --behind: var(--surface-raised); --inset: var(--space-4); margin: var(--space-2) var(--space-4) 0; background: var(--surface-raised); border-radius: var(--radius-md); overflow: hidden; }
 .st-now:has(+ .st-flyout__foot) { margin-bottom: var(--space-4); }
 .st-now__body { display: grid; gap: var(--space-4); padding: var(--inset); }
-.st-now__top { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; }
+.st-now__top { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-3); align-items: center; }
+.st-now__top .st-cover { width: 40px; height: 40px; }
 .st-section { display: flex; align-items: baseline; justify-content: space-between; padding: 0 var(--space-4); margin: var(--space-4) 0 var(--space-1); }
 .st-list { padding: 0 var(--space-1) var(--space-2); display: grid; }
 
@@ -300,6 +329,9 @@ button:disabled { cursor: default; }
 .st-reveal { opacity: 0; transition: opacity .3s ease-out; }
 .st-reveal.ready { opacity: 1; }
 
+/* Trocar o tema: as cores novas se espalham a partir do botão escolhido (`spreadFrom`). */
+@keyframes st-spread { from { clip-path: circle(0 at var(--spread-x) var(--spread-y)); } to { clip-path: circle(var(--spread) at var(--spread-x) var(--spread-y)); } }
+
 /* Abrir e fechar um <details> acompanha a altura do que ele mostra. */
 :root { interpolate-size: allow-keywords; }
 details::details-content {
@@ -325,7 +357,7 @@ details[open]::details-content { block-size: auto; }
   & .win aside { view-transition-name: detail; }
 }
 :root:active-view-transition-type(open, close) {
-  & aside .banner { view-transition-name: art; }
+  & aside .art { view-transition-name: art; }
   & aside .close { view-transition-name: shut; }
 }
 
@@ -345,6 +377,11 @@ details[open]::details-content { block-size: auto; }
 }
 /* Abrir ou fechar a gaveta: a página só troca de largura, e as duas versões se fundem. */
 :root:active-view-transition-type(open, close)::view-transition-image-pair(page) { animation-duration: .2s; }
+
+:root:active-view-transition-type(theme) {
+  &::view-transition-old(root) { animation: none; }
+  &::view-transition-new(root) { animation: st-spread .52s cubic-bezier(.4, 0, .2, 1) both; }
+}
 
 /* O detalhe é uma gaveta: entra inteira pela direita e volta por onde veio. */
 ::view-transition-group(detail) { z-index: 1; }

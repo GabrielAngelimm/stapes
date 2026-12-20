@@ -6,18 +6,16 @@
   import { invoke, isTauri } from "@tauri-apps/api/core";
 
   import GameRow from "../lib/components/GameRow.svelte";
-  import GameVolumeStep from "../lib/components/GameVolumeStep.svelte";
+  import GameActions from "../lib/components/GameActions.svelte";
+  import GameVolume from "../lib/components/GameVolume.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import Cover from "../lib/components/Cover.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
-  import MeasureProgress from "../lib/components/MeasureProgress.svelte";
   import Mark from "../lib/components/Mark.svelte";
-  import NeverLower from "../lib/components/NeverLower.svelte";
   import StatusText from "../lib/components/StatusText.svelte";
-  import VolumeReadout from "../lib/components/VolumeReadout.svelte";
   import type { EngineLink } from "../lib/engine";
-  import { describeSession, describeState, formatLevel } from "../lib/format";
-  import { DEFAULT_REFERENCE, gameVolume, sessionLevels } from "../lib/levels";
+  import { describeSession, describeState, formatAutomatic, formatLevel } from "../lib/format";
+  import { DEFAULT_REFERENCE, isAdjusted, sessionLevels } from "../lib/levels";
   import type { MeterFrame, Snapshot } from "../lib/protocol";
 
   interface Props {
@@ -47,7 +45,7 @@
   });
 
   const now = $derived(snapshot?.sessions[0] ?? null);
-  const volume = $derived(now && gameVolume(now));
+  const ignored = $derived(now?.state.kind === "ignored");
   const referenceLufs = $derived(snapshot?.referenceLufs ?? DEFAULT_REFERENCE);
   const status = $derived(now ? describeState(now.state) : { text: "Em espera", tone: "idle" as const });
   const plate = $derived(status.tone === "on" ? "muff" : status.tone === "idle" && snapshot?.pausedUntilMs ? "dim" : "ink");
@@ -69,36 +67,39 @@
 
   {#if now}
     <section class="st-now" aria-label={now.title}>
-      <div class="st-now__body">
-        <div class="st-now__top">
-          <Cover game={now.game} title={now.title} art={now.art} large />
-          <div class="text">
-            <div class="heading title-line">{now.title}</div>
-            <div class="caption muted">{describeSession(now, referenceLufs)}</div>
-            <div class="st-figure">
-              {#if now.state.kind === "measuring"}<MeasureProgress {...now.state} />{:else}<VolumeReadout {volume} large />{/if}
+      {#key now.game}
+        <div class="st-now__body">
+          <div class="st-now__top">
+            <Cover game={now.game} title={now.title} art={now.art} />
+            <div class="text">
+              <div class="heading title-line">{now.title}</div>
+              <div class="caption muted">
+                {describeSession(now, referenceLufs)}{#if now.loudnessLufs !== null && !ignored && isAdjusted(now.adjustmentDb)}.
+                  <button class="st-link" type="button" onclick={() => engine.send({ type: "setAdjustment", game: now.game, db: 0 })}>Voltar para {formatAutomatic(now.loudnessLufs, referenceLufs)}</button>
+                {/if}
+              </div>
             </div>
           </div>
+          <GameVolume
+            title={now.title}
+            loudnessLufs={now.loudnessLufs}
+            gainDb={now.gainDb}
+            adjustmentDb={now.adjustmentDb}
+            {referenceLufs}
+            {ignored}
+            measuring={now.state.kind === "measuring" ? now.state : null}
+            live={sessionLevels(now, meter)}
+            onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
+          />
+          <GameActions
+            loudnessLufs={now.loudnessLufs}
+            adjustmentDb={now.adjustmentDb}
+            {referenceLufs}
+            {ignored}
+            playing
+            onignore={(never) => engine.send({ type: never ? "ignore" : "protect", game: now.game })}
+          />
         </div>
-        <LevelMeter {...sessionLevels(now, meter)} {referenceLufs} large labelled />
-        <GameVolumeStep
-          title={now.title}
-          loudnessLufs={now.loudnessLufs}
-          adjustmentDb={now.adjustmentDb}
-          {referenceLufs}
-          ignored={now.state.kind === "ignored"}
-          onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
-        />
-      </div>
-      {#key now.game}
-        <NeverLower
-          loudnessLufs={now.loudnessLufs}
-          {referenceLufs}
-          ignored={now.state.kind === "ignored"}
-          playing
-          brief
-          onchange={(ignored) => engine.send({ type: ignored ? "ignore" : "protect", game: now.game })}
-        />
       {/key}
     </section>
   {:else}
@@ -133,7 +134,7 @@
 
   <footer class="st-flyout__foot">
     <span class="caption muted">Seu volume <span class="readout ref">{formatLevel(referenceLufs)}</span></span>
-    <button class="st-btn st-btn--quiet st-btn--sm" type="button" onclick={openMain}><Icon name="open" />Abrir o Stapes</button>
+    <button class="st-btn st-btn--sm" type="button" onclick={openMain}><Icon name="open" />Abrir o Stapes</button>
   </footer>
 </div>
 
@@ -146,9 +147,6 @@
   }
   .text {
     min-width: 0;
-  }
-  .text .st-figure {
-    margin-top: 6px;
   }
   .title-line {
     white-space: nowrap;

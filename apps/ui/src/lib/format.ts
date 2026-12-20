@@ -1,7 +1,7 @@
 // Como números e estados viram texto, seguindo a voz do design system.
 // O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes técnicos".
 
-import { YOUR_VOLUME, gameVolume, isAdjusted, toLevel } from "./levels";
+import { YOUR_VOLUME, gainFor, gameVolume, isAdjusted, isLouder, toLevel } from "./levels";
 import type { ProfileSource, SessionState, SessionView } from "./protocol";
 
 const MINUS = "−";
@@ -65,6 +65,42 @@ export function describeLouder(db: number): string {
   if (times < 2.75) return "duas vezes e meia mais alto";
   if (times < 3.5) return "umas três vezes mais alto";
   return "mais de três vezes mais alto";
+}
+
+/** O volume em que um jogo toca sem o ajuste do jogador. */
+export function formatAutomatic(loudnessLufs: number, referenceLufs: number): string {
+  return formatLevel(loudnessLufs + gainFor(loudnessLufs, 0, referenceLufs));
+}
+
+/** O que muda se o Stapes nunca mais baixar um jogo, uma frase por linha. */
+export function describeNeverLowering(
+  game: { loudnessLufs: number | null; adjustmentDb: number },
+  referenceLufs: number,
+  playing: boolean,
+): [string, string] {
+  const { loudnessLufs } = game;
+  if (loudnessLufs === null) {
+    return [
+      playing ? "O jogo volta ao volume dele agora." : "Ele vai tocar no volume dele.",
+      "Ainda não foi medido: pode ser alto demais.",
+    ];
+  }
+  const level = formatLevel(loudnessLufs);
+  const warning = "Se um dia abrir alto demais, o Stapes não baixa.";
+  if (isLouder(loudnessLufs, referenceLufs)) {
+    const louder = describeLouder(loudnessLufs - referenceLufs);
+    return [`${playing ? `Sobe para ${level} agora` : `Vai tocar em ${level}`}, ${louder}.`, warning];
+  }
+  if (isAdjusted(game.adjustmentDb)) return [`Ele volta a tocar em ${level}, sem o seu ajuste.`, warning];
+  return ["Hoje nada muda: ele já é mais baixo.", warning];
+}
+
+/** O que acontece depois de "Medir de novo", uma frase por linha. */
+export function describeRemeasuring(playing: boolean): [string, string] {
+  return [
+    playing ? "O volume de agora vale até o jogo fechar." : "Use se você mudou o volume dentro do jogo.",
+    "Na próxima vez, ele abre baixo até ser medido.",
+  ];
 }
 
 /** O que um número da escala quer dizer, comparado com os jogos mais altos. Cabe numa linha. */

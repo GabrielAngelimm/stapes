@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   describeLevel,
   describeLouder,
+  describeNeverLowering,
+  describeRemeasuring,
   describeSession,
   describeSource,
   describeState,
   describeVolume,
   describeWhen,
+  formatAutomatic,
   formatLevel,
   formatTechnical,
 } from "./format";
@@ -100,5 +103,28 @@ describe("textos de estado", () => {
     expect(describeWhen(new Date(2026, 10, 29, 21, 12).getTime(), now)).toBe("hoje às 21:12");
     expect(describeWhen(new Date(2026, 10, 28, 20, 0).getTime(), now)).toBe("ontem");
     expect(describeWhen(new Date(2026, 10, 25, 20, 0).getTime(), now)).toBe("há 4 dias");
+  });
+});
+
+describe("as perguntas antes de uma ação", () => {
+  const reference = -20.893;
+  const never = (loudnessLufs: number | null, adjustmentDb = 0, playing = false) =>
+    describeNeverLowering({ loudnessLufs, adjustmentDb }, reference, playing)[0];
+
+  it("diz a que volume o jogo volta sem o ajuste", () => {
+    expect(formatAutomatic(-12, reference)).toBe("47");
+    expect(formatAutomatic(-26, reference)).toBe(formatLevel(-26));
+  });
+  it("diz o que muda em um jogo que nunca mais vai baixar", () => {
+    expect(never(-12)).toBe(`Vai tocar em ${formatLevel(-12)}, ${describeLouder(-12 - reference)}.`);
+    expect(never(-12, 0, true)).toMatch(/^Sobe para \d+ agora, /);
+    expect(never(-26)).toBe("Hoje nada muda: ele já é mais baixo.");
+    expect(never(-26, -4)).toBe(`Ele volta a tocar em ${formatLevel(-26)}, sem o seu ajuste.`);
+    expect(never(null)).toBe("Ele vai tocar no volume dele.");
+    expect(never(null, 0, true)).toBe("O jogo volta ao volume dele agora.");
+  });
+  it("medir de novo só mexe no que vem depois de fechar o jogo", () => {
+    expect(describeRemeasuring(true)[0]).toBe("O volume de agora vale até o jogo fechar.");
+    expect(describeRemeasuring(false)[0]).toBe("Use se você mudou o volume dentro do jogo.");
   });
 });

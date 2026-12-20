@@ -179,7 +179,7 @@
     min-height: 0;
   }
   .body.with-detail {
-    grid-template-columns: 196px minmax(0, 1fr) 312px;
+    grid-template-columns: 196px minmax(0, 1fr) 320px;
   }
 
   .side {

@@ -9,9 +9,12 @@ import {
   gainFor,
   gameStops,
   gameVolume,
+  isAdjusted,
   isLouder,
+  isSameAdjustment,
   measuredGames,
   meterSegments,
+  nearestStop,
   sessionLevels,
   toLevel,
   toLufs,
@@ -130,6 +133,22 @@ describe("meterSegments", () => {
   it("limita a escala nas pontas", () => {
     expect(meterSegments(-80)).toBe(0);
     expect(meterSegments(10)).toBe(METER_SEGMENTS);
+  });
+});
+
+describe("arrastar o volume de um jogo", () => {
+  it("encaixa na parada mais próxima", () => {
+    const stops = [20, 25, 30].map((level) => ({ level, adjustmentDb: level - 30 }));
+    expect(nearestStop(stops, 26)?.level).toBe(25);
+    expect(nearestStop(stops, 2)?.level).toBe(20);
+    expect(nearestStop(stops, 99)?.level).toBe(30);
+    expect(nearestStop([], 26)).toBeUndefined();
+  });
+  it("reconhece o mesmo ajuste, apesar do arredondamento", () => {
+    expect(isSameAdjustment(-4.21, -4.2)).toBe(true);
+    expect(isSameAdjustment(-4.3, -4.2)).toBe(false);
+    expect(isAdjusted(0.01)).toBe(false);
+    expect(isAdjusted(-0.5)).toBe(true);
   });
 });
 
