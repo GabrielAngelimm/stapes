@@ -8,7 +8,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  import { pull, stepOfKey } from "../fader";
+  import { pull, walk } from "../fader";
   import { LIMITS } from "../format";
   import {
     LEVEL_MAX,
@@ -78,22 +78,20 @@
   $effect(() => () => clearTimeout(noteTimer));
 
   /** Uma tecla, da tela ou do teclado: anda até a parada ou, na ponta, diz por que não dá. */
-  function press(step: Step, repeated = false) {
+  function press(step: Step, held = false) {
     const stop = stopFor(step);
     if (stop) {
       forget();
-      tuning.choose(stop.adjustmentDb);
+      if (held) tuning.hold(stop.adjustmentDb);
+      else tuning.choose(stop.adjustmentDb);
       return;
     }
     // Uma tecla segurada na ponta é uma tentativa só.
-    if (!repeated || !refusal) refuse(step.way);
+    if (!held || !refusal) refuse(step.way);
     forgetSoon();
   }
-  function onkeydown(event: KeyboardEvent) {
-    const step = stepOfKey(event.key);
-    if (!step) return;
-    event.preventDefault();
-    press(step, event.repeat);
+  function onsettle() {
+    if (tuning.held) tuning.choose(game.adjustmentDb);
   }
 
   /** Quanto a capa é puxada além da ponta até contar como tentativa: encostar nela, não conta. */
@@ -174,7 +172,7 @@
           aria-valuemax={stops.at(-1)?.level}
           aria-valuenow={Math.round(level)}
           style:left="{(100 * level) / LEVEL_MAX}%"
-          {onkeydown}
+          use:walk={{ onstep: press, onsettle }}
           bind:this={cap}
         ></button>
       </div>

@@ -3,20 +3,22 @@
   inteira, de 0 a 100, e o que o controle não alcança fica pontilhado.
 -->
 <script lang="ts">
-  import { pull, stepOfKey } from "../fader";
-  import { LEVEL_MAX, YOUR_VOLUME, clampTo, levelAfter } from "../levels";
+  import { pull, walk } from "../fader";
+  import { LEVEL_MAX, YOUR_VOLUME, clampTo, levelAfter, type Step } from "../levels";
   import type { YourVolume } from "../tuning.svelte";
 
   let { volume, labelledby }: { volume: YourVolume; labelledby: string } = $props();
 
   const levelAt = (at: number) => clampTo(YOUR_VOLUME, Math.round(at * LEVEL_MAX));
 
-  function onkeydown(event: KeyboardEvent) {
-    const step = stepOfKey(event.key);
-    if (!step) return;
-    event.preventDefault();
+  function onstep(step: Step, held: boolean) {
     const level = levelAfter(volume.level, step);
-    if (level !== volume.level) volume.choose(level);
+    if (level === volume.level) return;
+    if (held) volume.hold(level);
+    else volume.choose(level);
+  }
+  function onsettle() {
+    if (volume.held) volume.choose(volume.level);
   }
 </script>
 
@@ -42,6 +44,6 @@
     aria-valuemin={YOUR_VOLUME.min}
     aria-valuemax={YOUR_VOLUME.max}
     aria-valuenow={volume.level}
-    {onkeydown}
+    use:walk={{ onstep, onsettle }}
   ></button>
 </div>

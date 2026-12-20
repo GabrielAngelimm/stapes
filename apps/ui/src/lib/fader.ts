@@ -12,21 +12,37 @@ export interface Pull {
 
 const PRIMARY_BUTTON = 0;
 
-/** Deixa arrastar a partir de qualquer ponto do trilho (`use:pull`). */
+/** A mão que segura a capa. Um segundo dedo não a disputa. */
+interface Hand {
+  pointer: number;
+  /** Onde ela apertou. */
+  pressedAt: number;
+  /** A que distância do meio da capa ela a pegou: a capa anda junto, sem pular para debaixo dela. */
+  grip: number;
+  /** A capa já saiu do lugar. Só segurá-la não muda nada. */
+  moved: boolean;
+}
+
+/** Deixa arrastar a partir de qualquer ponto do trilho (`use:pull`). Fora da capa, ela vai até o ponto apertado. */
 export function pull(rail: HTMLElement, { onmove, ondrop, oncancel }: Pull): { destroy: () => void } {
-  /** O ponteiro que segura a capa. Um segundo dedo não a disputa. */
-  let holder: number | null = null;
-  const at = ({ clientX }: PointerEvent) => {
+  let hand: Hand | null = null;
+  const findCap = () => rail.querySelector<HTMLElement>('[role="slider"]');
+  /** A que distância do meio da capa a mão apertou, ou `null` fora dela. */
+  function gripOf({ target, clientX }: PointerEvent): number | null {
+    const cap = findCap();
+    if (!cap?.contains(target as Node)) return null;
+    const { left, width } = cap.getBoundingClientRect();
+    return clientX - left - width / 2;
+  }
+  /** Onde o meio da capa fica no trilho, com a mão neste ponto. */
+  function placeOf({ clientX }: PointerEvent, grip: number): number {
     const { left, width } = rail.getBoundingClientRect();
-    return (clientX - left) / width;
-  };
-  function letGo(): boolean {
-    const wasHeld = holder !== null;
-    holder = null;
-    return wasHeld;
+    return (clientX - grip - left) / width;
   }
   function cancel() {
-    if (letGo()) oncancel();
+    if (!hand) return;
+    hand = null;
+    oncancel();
   }
 
   const gone = new AbortController();
@@ -36,31 +52,38 @@ export function pull(rail: HTMLElement, { onmove, ondrop, oncancel }: Pull): { d
   ) => rail.addEventListener(type, listener, { signal: gone.signal });
 
   listen("pointerdown", (event) => {
-    if (event.button !== PRIMARY_BUTTON || holder !== null) return;
-    holder = event.pointerId;
-    rail.setPointerCapture(holder);
-    onmove(at(event));
+    if (event.button !== PRIMARY_BUTTON || hand) return;
+    const grip = gripOf(event);
+    hand = { pointer: event.pointerId, pressedAt: event.clientX, grip: grip ?? 0, moved: grip === null };
+    rail.setPointerCapture(event.pointerId);
+    if (hand.moved) onmove(placeOf(event, hand.grip));
   });
   listen("pointermove", (event) => {
-    if (event.pointerId === holder) onmove(at(event));
+    if (event.pointerId !== hand?.pointer) return;
+    hand.moved ||= event.clientX !== hand.pressedAt;
+    if (hand.moved) onmove(placeOf(event, hand.grip));
   });
   listen("pointerup", (event) => {
-    if (event.pointerId === holder && letGo()) ondrop(at(event));
+    if (event.pointerId !== hand?.pointer) return;
+    const { grip, moved } = hand;
+    hand = null;
+    if (moved) ondrop(placeOf(event, grip));
+    else oncancel();
   });
   // Ao soltar, isto também chega, e aí não há mais nada na mão.
   listen("lostpointercapture", cancel);
   // Esc desiste só do arrasto: o que está em volta, e também fecha com Esc, não chega a saber.
   const desist = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || holder === null) return;
+    if (event.key !== "Escape" || !hand) return;
     event.stopPropagation();
-    rail.releasePointerCapture(holder);
+    rail.releasePointerCapture(hand.pointer);
     cancel();
   };
   window.addEventListener("keydown", desist, { capture: true, signal: gone.signal });
   // O foco vai para a capa, para acertar com as setas depois de soltar.
   listen("mousedown", (event) => {
     event.preventDefault();
-    rail.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true });
+    findCap()?.focus({ preventScroll: true });
   });
 
   return {
@@ -69,6 +92,32 @@ export function pull(rail: HTMLElement, { onmove, ondrop, oncancel }: Pull): { d
       cancel();
     },
   };
+}
+
+/** O que o teclado faz com a capa. */
+export interface Walk {
+  /** Um passo. `held`: a tecla está segurada, e a capa ainda não parou. */
+  onstep: (step: Step, held: boolean) => void;
+  /** A tecla que ele segurava foi solta: vale onde a capa parou. */
+  onsettle: () => void;
+}
+
+/** As teclas de um controle deslizante (`use:walk`, na capa). */
+export function walk(cap: HTMLElement, { onstep, onsettle }: Walk): void {
+  let held = false;
+  const settle = () => {
+    if (held) onsettle();
+    held = false;
+  };
+  cap.addEventListener("keydown", (event) => {
+    const step = KEYS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    held ||= event.repeat;
+    onstep(step, event.repeat);
+  });
+  cap.addEventListener("keyup", settle);
+  cap.addEventListener("blur", settle);
 }
 
 const KEYS: Record<string, Step> = {
@@ -81,8 +130,3 @@ const KEYS: Record<string, Step> = {
   End: { way: "higher", stride: "end" },
   Home: { way: "lower", stride: "end" },
 };
-
-/** Para onde uma tecla leva um fader, como em qualquer controle deslizante. As outras não mexem nele. */
-export function stepOfKey(key: string): Step | null {
-  return KEYS[key] ?? null;
-}
