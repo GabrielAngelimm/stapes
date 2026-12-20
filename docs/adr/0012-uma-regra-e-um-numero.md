@@ -1,7 +1,7 @@
 # 0012. Uma regra e um número de 0 a 100
 
 - Status: Aceito
-- Data: 2026-12-03, revisto em 2026-12-04 (as exceções viraram uma só) e em 2026-12-20 (a exceção é desligar a proteção do jogo)
+- Data: 2026-12-03, revisto em 2026-12-04 (as exceções viraram uma só) e em 2026-12-20 (a exceção é desligar a proteção do jogo, e um programa pode sair da biblioteca)
 
 ## Contexto
 
@@ -33,7 +33,7 @@ A conversão fica só na interface (`apps/ui/src/lib/levels.ts`). O motor, o ban
 
 **O jogador escolhe o volume dele ouvindo.** A seção "Seu volume" toca uma cena, que só começa quando ele clica e entra do silêncio. Também mostra os jogos medidos na mesma escala, e o que acontece com cada um enquanto ele move o controle. Até ele escolher, a biblioteca o convida.
 
-**O Stapes protege todos os jogos, e o jogador pode tirar um.** Quem joga um competitivo pode querer ouvi-lo acima do próprio volume. "Desligar a proteção", no painel da bandeja e no detalhe, faz isso. A tecla diz embaixo do nome o que acontece, "Ele toca no volume original", e tem o escudo do Stapes riscado:
+**O Stapes protege todos os jogos, e o jogador pode tirar um.** Quem joga um competitivo pode querer ouvi-lo acima do próprio volume. "Desligar a proteção", no painel da bandeja e no detalhe, faz isso. A tecla diz embaixo do nome o que acontece, "O jogo toca no volume original", e tem o escudo do Stapes riscado:
 
 - Pede confirmação, porque tira a proteção, e diz o que muda: para que número o jogo vai, quanto isso é mais alto que o volume do jogador, e que o Stapes não o segura se um dia ele abrir alto demais.
 - Com o jogo aberto, o volume sobe em 3 s até o que o jogador deixou no mixer, sem degrau. O jogo continua no painel, como "Sem proteção", até fechar.
@@ -41,9 +41,15 @@ A conversão fica só na interface (`apps/ui/src/lib/levels.ts`). O motor, o ban
 - "Ligar a proteção" também pede confirmação, porque muda o som na hora, e diz para que número o jogo desce. Um jogo ainda sem medição volta para trás do escudo e é medido.
 - Num jogo que já é mais baixo que o volume do jogador, a pergunta diz que hoje nada muda.
 
-"Volume deste jogo" continua existindo para o meio-termo: muda só aquele jogo, até o volume original dele, e mantém a proteção.
+"Volume deste jogo" continua existindo para o meio-termo: muda só aquele jogo, até o volume original dele, e mantém a proteção. As teclas − e + andam de 5 em 5, para chegar logo, e arrastar a capa ou usar as setas do teclado anda de 1 em 1, para o ajuste fino.
 
-**A proteção na primeira vez se explica com um exemplo.** É a onda do som de um jogo de 87 abrindo pela primeira vez. As pontas amarelas são o que o Stapes tira, e o miolo é o que o jogador ouve enquanto o jogo é medido. Ao lado da barra mais alta ficam os dois números, "87 sem o Stapes" e "38 com o Stapes", cada um na sua altura. Embaixo, Leve, Médio e Forte (−6, −12 e −20 dB) são três teclas lado a lado, com o efeito de cada uma escrito. Escolher uma aperta ou solta só o miolo, num movimento curto, e o número vai junto: 57, 38 ou 22. O resto do desenho não se mexe, porque a primeira versão, com as barras chegando e uma placa atravessando a onda, distraía do que mudou. Antes as três opções eram marcas em cima do medidor, e não pareciam clicáveis.
+**O que não é jogo sai da biblioteca.** A Steam também vende programas, como o DSX, que controla o gatilho do controle. "Não é um jogo" fica na borda de baixo do detalhe, ao lado de "Detalhes técnicos": quase nunca se usa, e por isso não disputa com as teclas de proteção. Pergunta antes e diz onde achar de volta.
+
+- O programa some da biblioteca, das contagens, do painel e de "Seu volume", e o Stapes não mexe mais no som dele. Se estiver aberto, o volume sobe até o original em 3 s, sem degrau, e só então o motor o solta.
+- Ele fica guardado no filtro "Não são jogos", que só existe quando há algum. De lá, "É um jogo" o traz de volta com tudo o que o Stapes já sabia dele.
+- É diferente de desligar a proteção: um jogo sem proteção continua sendo um jogo, e continua na lista.
+
+**A proteção na primeira vez se explica com um exemplo.** É o volume de um jogo de 87 no tempo: o silêncio, o jogo abrindo baixo, e a virada até o volume do jogador depois de medido. A linha clara é o que ele ouve. A pontilhada é o salto que o jogo daria, "87 sem o Stapes", e o amarelo entre as duas é o que o Stapes tira. Embaixo, Leve, Médio e Forte (−6, −12 e −20 dB) são três teclas, cada uma com o próprio escudo: só o contorno, meio escudo e o escudo inteiro, com três, duas e uma barra de som dentro. Escolher uma só muda a altura em que o jogo abre, 57, 38 ou 22. Onde ele acaba não se mexe, porque é sempre o volume do jogador.
 
 ## O que o Stapes não sabe
 
@@ -63,9 +69,16 @@ Ele também mede só na primeira abertura, para não pesar durante a partida. De
 - **Esquecer na hora um jogo aberto sem proteção.** Ele sumiria do painel logo depois do clique, sem o botão para voltar atrás.
 - **Um tom ou ruído como som de teste.** Ninguém joga ouvindo ruído rosa. A cena tem passos, música, chuva e uma explosão ao longe, toda gerada por `tools/scene/scene.py`, então não há nada para licenciar.
 
+- **Um botão "Não é um jogo" junto das teclas de proteção.** Três teclas iguais dariam o mesmo peso a algo que se usa uma vez na vida.
+- **Apagar o programa da biblioteca, sem filtro.** Um clique errado não teria volta, porque a Steam o lista de novo a cada leitura.
+- **Descobrir sozinho o que não é jogo.** O manifesto que o Stapes lê de cada jogo não diz o tipo. Ele está no `appinfo.vdf`, um arquivo binário da Steam sem documentação, que já mudou de formato. Se muita gente precisar do botão, vale reconsiderar.
+- **O volume de um jogo de 1 em 1 também nas teclas.** De 87 a 47 seriam 40 cliques.
+- **Explicar a primeira vez com barras.** Foram três versões: marcas no medidor, que não pareciam clicáveis; barras chegando com uma placa atravessando, que distraíam; e uma onda de som cortada. Todas diziam quanto o Stapes tira, e nenhuma dizia quando, nem que depois o jogo vai para o volume do jogador.
+
 ## Consequências
 
 - O contrato vai para a versão 5: saem os modos, entra `referenceChosen`, um jogo aberto pode estar `ignored`, e `protect` desfaz `ignore`.
+- Na versão 6 entram `isGame`, `notAGame` e `isAGame`, e o banco ganha a tabela `not_games`. Motor e interface precisam ser atualizados juntos.
 - A referência guardada é apagada na atualização, porque queria dizer outra coisa. Vale 50 até o jogador escolher.
 - Um jogo um pouco acima do volume do jogador, que o "Contra susto" deixava passar, agora é baixado.
 - Os limites de "Seu volume" são 20 e 90, e o ajuste de um jogo vai de −24 a +24 dB, para alcançar o volume original de qualquer um.
