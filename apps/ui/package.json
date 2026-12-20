@@ -1,26 +1,24 @@
 {
   "name": "@stapes/ui",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
-  "description": "Interface do Stapes: painel da bandeja, aviso de abertura e janela principal (Tauri 2 + Svelte 5).",
+  "description": "As telas do Stapes: painel da bandeja, aviso de abertura e janela principal.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "test": "vitest run",
-    "tauri": "tauri"
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@stapes/design-tokens": "0.1.0",
-    "@stapes/ui-kit": "0.1.0",
+    "@stapes/design-tokens": "*",
+    "@stapes/ui-kit": "*",
     "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
-    "@tauri-apps/cli": "^2.13.0",
     "@tsconfig/svelte": "^5.0.9",
     "svelte": "^5.59.2",
     "svelte-check": "^4.7.8",

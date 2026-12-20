@@ -1,13 +1,13 @@
 {
   "name": "@stapes/ui-kit",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
-  "description": "Componentes visuais do Stapes em CSS: medidor, botões, toggle, estados, linhas de jogo.",
+  "description": "Os componentes visuais do Stapes em CSS: teclas, faders, luzes e linhas de jogo.",
   "type": "module",
   "exports": {
     "./stapes.css": "./src/stapes.css"
   },
   "peerDependencies": {
-    "@stapes/design-tokens": "0.1.0"
+    "@stapes/design-tokens": "*"
   }
 }
