@@ -21,7 +21,10 @@ export interface Game {
   playing: boolean;
   /** Quanto dele o Stapes já ouviu, enquanto o mede. */
   measuring: Extract<SessionState, { kind: "measuring" }> | null;
-  /** O jogador pediu "Medir de novo" com ele aberto: o volume de agora vale até ele fechar. */
+  /**
+   * O volume de agora vale só até o jogo fechar, e na próxima vez ele é medido: o jogador pediu "Medir de novo", ou
+   * até aqui ele só tocou baixo demais para a medição valer.
+   */
   remeasuresNextTime: boolean;
 }
 
@@ -48,17 +51,22 @@ export function openGame({ game, title, art, state, loudnessLufs, gainDb, adjust
   };
 }
 
-/** A biblioteca com o que acontece agora: enquanto um jogo está aberto, vale o que a sessão dele diz. */
-export function withSessions(games: LibraryGame[], sessions: SessionView[]): LibraryEntry[] {
+/** Um jogo da biblioteca, fechado. */
+export function closedGame(game: LibraryGame): LibraryEntry {
+  return { ...game, gainDb: game.gainDb ?? 0, playing: false, measuring: null, remeasuresNextTime: false };
+}
+
+/**
+ * A biblioteca com o que acontece agora: enquanto um jogo está aberto, vale o que a sessão dele diz. Os fechados
+ * continuam os mesmos objetos, e as linhas deles não se refazem enquanto o som de um jogo desliza.
+ */
+export function withSessions(closed: LibraryEntry[], sessions: SessionView[]): LibraryEntry[] {
   const open = new Map(sessions.map((session) => [session.game, session]));
-  return games.map((row) => {
-    const { isGame, ignored, lastSeenMs } = row;
-    const session = open.get(row.game);
-    if (!session) {
-      const closed = { playing: false, measuring: null, remeasuresNextTime: false };
-      return { ...row, ...closed, gainDb: row.gainDb ?? 0 };
-    }
-    const remeasuresNextTime = row.loudnessLufs === null && session.loudnessLufs !== null;
+  return closed.map((game) => {
+    const session = open.get(game.game);
+    if (!session) return game;
+    const { isGame, ignored, lastSeenMs } = game;
+    const remeasuresNextTime = game.loudnessLufs === null && session.loudnessLufs !== null;
     return { ...openGame(session), isGame, ignored, lastSeenMs, remeasuresNextTime };
   });
 }

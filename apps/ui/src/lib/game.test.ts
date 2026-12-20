@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { openGame, withAdjustment, withSessions } from "./game";
+import { closedGame, openGame, withAdjustment, withSessions } from "./game";
 import type { LibraryGame, SessionView } from "./protocol";
 
 const art = { cover: null, banner: null, hero: null };
@@ -35,18 +35,22 @@ describe("um jogo aberto", () => {
 });
 
 describe("a biblioteca com o que acontece agora", () => {
+  const closed = closedGame(row);
+  const unmeasured = closedGame({ ...row, loudnessLufs: null, gainDb: null });
+
   it("de um jogo fechado, vale o que foi guardado", () => {
-    expect(withSessions([row], [])).toEqual([
-      { ...row, playing: false, measuring: null, remeasuresNextTime: false },
-    ]);
-    expect(withSessions([{ ...row, loudnessLufs: null, gainDb: null }], [])[0]?.gainDb).toBe(0);
+    expect(closed).toEqual({ ...row, playing: false, measuring: null, remeasuresNextTime: false });
+    expect(unmeasured.gainDb).toBe(0);
   });
-  it("de um jogo aberto, vale o que a sessão dele diz", () => {
-    const [open] = withSessions([row], [session]);
+  it("de um jogo aberto, vale o que a sessão dele diz, e os outros continuam os mesmos", () => {
+    const other = closedGame({ ...row, game: "steam:2" });
+    const [open, still] = withSessions([closed, other], [session]);
     expect(open).toMatchObject({ playing: true, loudnessLufs: -14, gainDb: -6, adjustmentDb: 2, lastSeenMs: 5 });
+    expect(open?.remeasuresNextTime).toBe(false);
+    expect(still).toBe(other);
   });
-  it("quem pediu para medir de novo com o jogo aberto ouve o volume antigo até ele fechar", () => {
-    const [open] = withSessions([{ ...row, loudnessLufs: null, gainDb: null }], [session]);
+  it("um volume que o motor não guardou vale só até o jogo fechar", () => {
+    const [open] = withSessions([unmeasured], [session]);
     expect(open).toMatchObject({ loudnessLufs: -14, remeasuresNextTime: true });
   });
 });

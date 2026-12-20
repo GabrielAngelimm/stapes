@@ -7,7 +7,7 @@
   import Icon from "../../lib/components/Icon.svelte";
   import StatusText from "../../lib/components/StatusText.svelte";
   import { describeStatus } from "../../lib/format";
-  import { withSessions } from "../../lib/game";
+  import { closedGame, withSessions } from "../../lib/game";
   import { levelOf, liveSound } from "../../lib/levels";
   import { countByFilter } from "../../lib/library";
   import { moveTo } from "../../lib/motion";
@@ -40,7 +40,8 @@
   let selected = $state<GameKey | null>(null);
 
   const { referenceLufs, sessions, settings } = $derived(snapshot);
-  const library = $derived(withSessions(games, sessions));
+  const closed = $derived(games.map(closedGame));
+  const library = $derived(withSessions(closed, sessions));
   /** O jogo na gaveta. */
   const detail = $derived(section === "library" ? library.find(({ game }) => game === selected) : undefined);
   const detailSession = $derived(sessions.find(({ game }) => game === selected));
