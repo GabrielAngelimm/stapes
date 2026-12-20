@@ -124,7 +124,7 @@
       />
     {:else}
       <h1 id="welcome-title">O Stapes fica ao lado do relógio</h1>
-      <p>Ele abre com o Windows e trabalha mesmo com esta janela fechada.</p>
+      <p>Ele {settings.startWithWindows ? "abre com o Windows e " : ""}trabalha mesmo com esta janela fechada.</p>
       <p>Clique no ícone para mudar o volume do jogo aberto. Experimente ao lado, nada muda de verdade.</p>
       <p class="caption tip">Não achou o ícone? O Windows guarda os novos na setinha. Abra e arraste o do Stapes para a barra.</p>
     {/if}
