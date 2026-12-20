@@ -136,6 +136,8 @@ pub(crate) mod fake {
         /// How many captures of the game are open, and the most that ever were at once.
         ears: usize,
         most_ears: usize,
+        /// How long Windows takes to open a capture.
+        opening_takes: Duration,
     }
 
     impl FakeAudio {
@@ -147,6 +149,7 @@ pub(crate) mod fake {
                 loudness: None,
                 ears: 0,
                 most_ears: 0,
+                opening_takes: Duration::ZERO,
             };
             Arc::new(Self {
                 id: id.to_owned(),
@@ -192,6 +195,11 @@ pub(crate) mod fake {
         /// refuse a second one.
         pub(crate) fn most_ears_at_once(&self) -> usize {
             self.mixer.lock().unwrap().most_ears
+        }
+
+        /// Windows takes this long to open each capture of the game.
+        pub(crate) fn opens_captures_in(&self, time: Duration) {
+            self.mixer.lock().unwrap().opening_takes = time;
         }
 
         /// The game closes the session, and exits or goes on running.
@@ -246,6 +254,8 @@ pub(crate) mod fake {
         }
 
         fn listen(&self) -> Result<Box<dyn Ears>, AudioError> {
+            let opening_takes = self.mixer.lock().unwrap().opening_takes;
+            thread::sleep(opening_takes);
             let mut mixer = self.mixer.lock().unwrap();
             mixer.ears += 1;
             mixer.most_ears = mixer.most_ears.max(mixer.ears);

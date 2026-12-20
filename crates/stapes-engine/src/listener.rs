@@ -2,7 +2,8 @@
 //!
 //! Everyone who listens to a game shares one capture of it, which lets go of the game before
 //! anyone can hear it again: a second capture would cost as much again, and some versions of
-//! Windows refuse it.
+//! Windows refuse it. Letting go can take a while when Windows is still opening the capture, so
+//! the next capture of the game waits for it, and not whoever stopped listening.
 //!
 //! Windows keeps only the last 30 ms of what a game plays, in packets of 10 ms. So while someone
 //! wants to hear the game, its capture is read at each packet.
@@ -54,7 +55,12 @@ type Job = Box<dyn FnMut(&Sound<'_>) -> Option<Duration> + Send>;
 pub(crate) struct Captures {
     /// By the session each game is heard through.
     by_session: RefCell<HashMap<SessionId, Weak<Capture>>>,
+    ending: Ending,
 }
+
+/// The threads of the captures nobody listens to any more, by session, until they let go of
+/// their game.
+type Ending = Arc<Mutex<HashMap<SessionId, JoinHandle<()>>>>;
 
 impl Captures {
     /// Starts hearing a game through `session`, for what `job` does with it, until the listener
@@ -71,7 +77,7 @@ impl Captures {
             .get(&session)
             .and_then(Weak::upgrade)
             .unwrap_or_else(|| {
-                let capture = Arc::new(Capture::start(audio));
+                let capture = Arc::new(Capture::start(session, audio, &self.ending));
                 captures.insert(session, Arc::downgrade(&capture));
                 capture
             });
@@ -94,24 +100,40 @@ impl Drop for Listener {
 
 /// One capture of a game, on a thread of its own, and the jobs it hears for.
 struct Capture {
+    session: SessionId,
     jobs: Arc<Mutex<Jobs>>,
     /// Wakes the thread up. Dropping it stops the thread.
     wake: Option<Sender<()>>,
     thread: Option<JoinHandle<()>>,
+    ending: Ending,
 }
 
 impl Capture {
-    fn start(audio: Arc<dyn GameAudio>) -> Self {
+    /// Hears the game through `session`, once the capture before, if one is still letting go of
+    /// it, is done.
+    fn start(session: SessionId, audio: Arc<dyn GameAudio>, ending: &Ending) -> Self {
+        let before = {
+            let mut ending = lock(ending);
+            ending.retain(|_, thread| !thread.is_finished());
+            ending.remove(&session)
+        };
         let jobs = Arc::new(Mutex::new(Jobs::default()));
         let (wake, woken) = mpsc::channel();
         let thread = thread::spawn({
             let jobs = Arc::clone(&jobs);
-            move || hear(audio, &jobs, &woken)
+            move || {
+                if let Some(before) = before {
+                    let _ = before.join();
+                }
+                hear(audio, &jobs, &woken);
+            }
         });
         Self {
+            session,
             jobs,
             wake: Some(wake),
             thread: Some(thread),
+            ending: Arc::clone(ending),
         }
     }
 
@@ -130,7 +152,7 @@ impl Drop for Capture {
         drop(self.wake.take());
         // Until the thread is done, Windows still counts the capture as open.
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            lock(&self.ending).insert(self.session, thread);
         }
     }
 }
@@ -162,9 +184,10 @@ impl Jobs {
     }
 }
 
-/// A job that panicked left nothing half done: each one is whole between two sounds.
-fn lock(jobs: &Mutex<Jobs>) -> MutexGuard<'_, Jobs> {
-    jobs.lock().unwrap_or_else(PoisonError::into_inner)
+/// A thread that panicked left nothing half done: each job is whole between two sounds, and the
+/// threads that are ending are only kept and taken.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Hears the game until the capture is dropped, starting over whenever Windows takes it away.
@@ -357,11 +380,42 @@ mod tests {
 
         drop(first);
         drop(second);
-        assert_eq!(game.ears(), 0, "the game was not let go of");
         let third = captures.listen(session, game.clone(), job("third"));
         assert!(hearing.iter().any(|name| name == "third"));
         drop(third);
         assert_eq!(game.most_ears_at_once(), 1);
+        assert!(is_let_go(&game), "the game was not let go of");
+    }
+
+    #[test]
+    fn whoever_stops_listening_does_not_wait_for_windows() {
+        let captures = Captures::default();
+        let game = FakeAudio::new("game", 1.0);
+        game.opens_captures_in(Duration::from_secs(1));
+        let session = SessionId::new(1);
+        let first = captures.listen(session, game.clone(), |_: &Sound<'_>| Some(COLLECT_EVERY));
+        let stopping = Instant::now();
+        drop(first);
+        let waited = stopping.elapsed();
+        assert!(waited < Duration::from_millis(100), "it waited {waited:?}");
+        let (heard, hearing) = mpsc::channel();
+        let second = captures.listen(session, game.clone(), move |_: &Sound<'_>| {
+            heard.send(()).ok()?;
+            Some(COLLECT_EVERY)
+        });
+        assert!(hearing.recv_timeout(Duration::from_secs(10)).is_ok());
+        drop(second);
+        assert_eq!(game.most_ears_at_once(), 1);
+        assert!(is_let_go(&game), "the game was not let go of");
+    }
+
+    /// Waits for every capture of the game to let go of it.
+    fn is_let_go(game: &FakeAudio) -> bool {
+        let give_up_at = Instant::now() + Duration::from_secs(10);
+        while game.ears() > 0 && Instant::now() < give_up_at {
+            thread::sleep(Duration::from_millis(10));
+        }
+        game.ears() == 0
     }
 
     #[test]

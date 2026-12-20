@@ -348,6 +348,27 @@ fn a_change_of_mind_turns_it_back_halfway() {
 }
 
 #[test]
+fn what_is_not_a_game_glides_back_even_while_windows_opens_its_capture() {
+    let mut engine = Engine::start();
+    let audio = FakeAudio::new("game", 1.0);
+    audio.opens_captures_in(Duration::from_secs(2));
+    engine.reports(GAME, &audio);
+    engine.catch_up();
+    let stopping = Instant::now();
+    engine.command(ToEngine::NotAGame { game: key(&game()) });
+    let waited = stopping.elapsed();
+    assert!(waited < Duration::from_millis(500), "it waited {waited:?}");
+
+    let mut last = audio.slider();
+    engine.until(|_| {
+        let now = audio.slider();
+        assert!(now - last < 0.1, "from {last} to {now}");
+        last = now;
+        is_at(&audio, 1.0)
+    });
+}
+
+#[test]
 fn the_players_own_slider_is_where_everything_starts_from() {
     let mut engine = Engine::remembering(twice_too_loud);
     let audio = engine.opens(GAME, "game", 1.0);
@@ -542,7 +563,7 @@ fn a_game_measured_while_a_window_meters_it_is_heard_once() {
     assert_eq!(audio.most_ears_at_once(), 1);
 
     engine.command(ToEngine::WatchMeters { enabled: false });
-    assert_eq!(audio.ears(), 0);
+    engine.until(|_| audio.ears() == 0);
 }
 
 #[test]
