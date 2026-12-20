@@ -34,7 +34,7 @@ pub(crate) fn set(starts_with_windows: bool) -> io::Result<()> {
         let command = format!("\"{}\" {}", env::current_exe()?.display(), args::BACKGROUND);
         if entry.as_ref() != Some(&command) {
             key.set_string(ENTRY, &command)?;
-            tracing::info!(%command, "Stapes will start with Windows");
+            tracing::info!("Stapes will start with Windows");
         }
     } else if entry.is_some() {
         key.remove_value(ENTRY)?;

@@ -63,7 +63,10 @@ impl StoreError {
 #[derive(Debug, thiserror::Error)]
 pub enum Trouble {
     /// It was damaged, so Stapes started over with an empty one.
-    #[error("started over with an empty database ({reason}); the old one is at {}", kept_at.display())]
+    #[error(
+        "started over with an empty database ({reason}); the old one, beside it, is {}",
+        kept_at.file_name().unwrap_or_default().display()
+    )]
     StartedOver {
         /// What was wrong.
         reason: StoreError,

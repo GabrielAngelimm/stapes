@@ -190,7 +190,6 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         steam_games = catalog.games().len(),
-        data = %data_dir.display(),
         "engine starting"
     );
     let knowledge = Knowledge::load(&store, catalog, args.managed, timing)?;
