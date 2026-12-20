@@ -56,7 +56,7 @@
   </div>
 
   <footer class="caption muted">
-    <span class="promise">O Stapes só usa o mixer de volume do Windows. Nunca injeta código nem lê a memória dos jogos.</span>
+    <span class="promise">O Stapes só mexe no mixer de volume do Windows e ouve o jogo como um app de gravação. Nunca injeta código nem lê a memória dos jogos.</span>
     <span class="about">
       <button class="st-link" type="button" onclick={onpresent}>Ver a apresentação</button>
       <span>Versão {version}</span>
