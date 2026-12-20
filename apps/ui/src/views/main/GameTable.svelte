@@ -13,7 +13,7 @@
   import { describeChange } from "../../lib/format";
   import type { LibraryEntry } from "../../lib/game";
   import { openAhead } from "../../lib/image.svelte";
-  import { LEVEL_MAX, gameVolume, levelOf, toLevel } from "../../lib/levels";
+  import { LEVEL_MAX, isMeasured, levelOf, settledVolume, toLevel } from "../../lib/levels";
   import { describeState } from "../../lib/library";
   import { fade, stillScreen } from "../../lib/motion";
   import type { GameKey } from "../../lib/protocol";
@@ -61,7 +61,7 @@
   <div class="rows st-scroll" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} onkeydown={walk}>
     {#each games as game (game.game)}
       {@const state = describeState(game, referenceLufs)}
-      {@const volume = game.isGame ? gameVolume(game) : null}
+      {@const volume = game.isGame && isMeasured(game) ? settledVolume(game, referenceLufs) : null}
       <!-- Filtrar, buscar ou abrir um jogo: as linhas andam até o lugar novo. -->
       <div
         class="tr st-hit"

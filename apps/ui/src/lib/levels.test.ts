@@ -17,6 +17,7 @@ import {
   measuredGames,
   meterSegments,
   nearestStop,
+  settledVolume,
   standingOf,
   stopAfter,
   toLevel,
@@ -113,6 +114,18 @@ describe("como um jogo medido fica", () => {
   it("diz em que número ele tocaria sem o ajuste", () => {
     expect(automaticLevel(-12, REFERENCE)).toBe(47);
     expect(automaticLevel(-32, REFERENCE)).toBe(22);
+  });
+});
+
+describe("settledVolume", () => {
+  const game = { loudnessLufs: -12, adjustmentDb: 0, ignored: false };
+
+  it("é onde o jogo vai ficar, mesmo que o som ainda esteja descendo", () => {
+    expect(settledVolume(game, REFERENCE)).toEqual({ original: 87, playing: 47, lowered: true });
+    expect(settledVolume({ ...game, adjustmentDb: toLufs(60) - REFERENCE }, REFERENCE).playing).toBe(60);
+  });
+  it("sem proteção, é o original", () => {
+    expect(settledVolume({ ...game, ignored: true }, REFERENCE)).toEqual({ original: 87, playing: 87, lowered: false });
   });
 });
 

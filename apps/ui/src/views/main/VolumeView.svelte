@@ -11,7 +11,7 @@
   import VolumeSlider from "../../lib/components/VolumeSlider.svelte";
   import { UNPROTECTED, describeLevel } from "../../lib/format";
   import type { LibraryEntry } from "../../lib/game";
-  import { LEVEL_MAX, gainFor, measuredGames, volumeWith } from "../../lib/levels";
+  import { LEVEL_MAX, measuredGames, settledVolume } from "../../lib/levels";
   import type { GameKey, ToEngine } from "../../lib/protocol";
   import { ScenePlayer } from "../../lib/scene.svelte";
   import { YourVolume } from "../../lib/tuning.svelte";
@@ -36,18 +36,12 @@
   $effect(() => () => scene.stop());
   $effect(() => scene.follow(yours.lufs));
 
-  /** Cada jogo medido, com o volume que ele teria neste ponto do controle. */
-  const rows = $derived(
-    measuredGames(games).map((game) => {
-      const gainDb = game.ignored ? 0 : gainFor(game.loudnessLufs, game.adjustmentDb, yours.lufs);
-      return { game, volume: volumeWith(game.loudnessLufs, gainDb) };
-    }),
-  );
+  const measured = $derived(measuredGames(games));
   /** Os jogos crescem um depois do outro, e numa lista longa os do fim não esperam por todos. */
   const LAST_TO_WAIT = 8;
   const summary = $derived.by(() => {
-    const lowered = rows.filter(({ volume }) => volume.lowered).length;
-    const kept = rows.length - lowered;
+    const lowered = measured.filter((game) => settledVolume(game, yours.lufs).lowered).length;
+    const kept = measured.length - lowered;
     const parts = [
       lowered > 0 && `${lowered} ${lowered === 1 ? "baixado" : "baixados"}`,
       kept > 0 && `${kept} como ${kept === 1 ? "está" : "estão"}`,
@@ -96,11 +90,13 @@
 
     <div class="row games">
       <h2 class="heading">Seus jogos</h2>
-      {#if rows.length > 0}
+      {#if measured.length > 0}
         <span class="caption muted effect">{summary}</span>
       {/if}
     </div>
-    {#each rows as { game, volume }, index (game.game)}
+    {#each measured as game, index (game.game)}
+      <!-- O volume que ele teria neste ponto do controle. -->
+      {@const volume = settledVolume(game, yours.lufs)}
       <button class="row game st-hit" type="button" style:--i={Math.min(index, LAST_TO_WAIT)} onclick={() => onopen(game.game)}>
         <span class="who">
           <Cover game={game.game} title={game.title} art={game.art} />

@@ -82,13 +82,13 @@ export interface GameVolume {
   lowered: boolean;
 }
 
-/** `null` enquanto o Stapes não mediu o jogo. */
+/** O volume de agora, com o que o Stapes já tirou. `null` enquanto ele não mediu o jogo. */
 export function gameVolume(game: { loudnessLufs: number | null; gainDb: number | null }): GameVolume | null {
   return isMeasured(game) ? volumeWith(game.loudnessLufs, game.gainDb ?? 0) : null;
 }
 
 /** O volume de um jogo medido, com um ganho. */
-export function volumeWith(loudnessLufs: number, gainDb: number): GameVolume {
+function volumeWith(loudnessLufs: number, gainDb: number): GameVolume {
   const original = levelOf(loudnessLufs);
   const playing = levelOf(loudnessLufs + gainDb);
   return { original, playing, lowered: playing < original };
@@ -109,6 +109,11 @@ export function automaticLevel(loudnessLufs: number, referenceLufs: number): num
 
 /** O que define onde um jogo medido toca. */
 type Tuned = Measured<{ loudnessLufs: number; adjustmentDb: number }>;
+
+/** O volume em que um jogo medido vai ficar, mesmo enquanto o som ainda desliza até lá. */
+export function settledVolume(game: Tuned & { ignored: boolean }, referenceLufs: number): GameVolume {
+  return volumeWith(game.loudnessLufs, game.ignored ? 0 : -loweredBy(game, referenceLufs));
+}
 
 /** Quantos dB o Stapes tira de um jogo medido. */
 export function loweredBy({ loudnessLufs, adjustmentDb }: Tuned, referenceLufs: number): number {
