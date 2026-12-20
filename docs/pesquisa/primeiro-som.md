@@ -39,7 +39,7 @@ Aplicar o volume inclui descobrir qual executável abriu a sessão. Mesmo aqui, 
 
 ## A captura ouve o jogo antes ou depois do mixer?
 
-Para medir, o motor captura só o som do processo do jogo. A documentação do Windows não diz se esse som vem antes ou depois do volume do jogo no mixer. Faz diferença: enquanto mede, o jogo está 12 dB mais baixo.
+Para medir, o motor captura só o som do processo do jogo. A documentação do Windows não diz se esse som vem antes ou depois do volume do jogo no mixer. Faz diferença, porque o jogo está 12 dB mais baixo enquanto é medido.
 
 **Depois.** Um programa tocou um tom com pico de 0,001, e outro o capturou. Deu o mesmo no Windows Server 2022 e no 2025:
 
@@ -53,7 +53,7 @@ Então o motor soma de volta o que tirou, e chega ao volume em que o jogo toca d
 
 O teste mostrou mais uma coisa. **Quem captura também é uma sessão no mixer**, com o próprio controle, e ele também baixa o que se ouve. Um jogador que abaixasse o Stapes faria o motor medir todo jogo como mais baixo do que é, e depois deixá-lo tocar alto demais.
 
-A captura não aceita ficar escondida nem entrega esse controle. Então o motor prepara a sessão dele antes de ouvir, pelo gerenciador de sessões do Windows: fora do mixer, e sempre em volume máximo.
+A captura não aceita ficar escondida nem entrega esse controle. Então o motor prepara a sessão dele antes de ouvir, pelo gerenciador de sessões do Windows, fora do mixer e sempre em volume máximo.
 
 ## Quanto do som a captura guarda?
 

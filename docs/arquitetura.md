@@ -100,7 +100,7 @@ sequenceDiagram
 
 Cada thread tem um dono e um motivo:
 
-- **A de notificação, do Windows**, decide e aplica o primeiro volume, sem rede. Ela só lê o disco por um jogo instalado depois que o motor leu a biblioteca: o manifesto dele é lido ali.
+- **A de notificação, do Windows**, decide e aplica o primeiro volume, sem rede. Ela só lê o disco por um jogo instalado depois que o motor leu a biblioteca, cujo manifesto é lido ali.
 - **A do orquestrador** é a única que mexe no estado das sessões, então as regras não precisam de locks.
 - **Uma por jogo ouvido**, enquanto ele é medido ou uma janela mostra o som dele. A medição e o medidor ao vivo dividem a mesma captura, porque uma segunda custaria o mesmo de novo. Ela acorda a cada pedaço de 10 ms que o Windows entrega, porque ele guarda só os últimos 30 ms.
 - **As dos pipes e a do ícone**, que só esperam.

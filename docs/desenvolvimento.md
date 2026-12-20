@@ -68,7 +68,7 @@ cargo test --workspace
 | O motor no mixer do Windows, com um programa que toca de verdade, e os [limites](desempenho.md) dele | `crates/stapes-engine/tests/sound` |
 | O instalador: instalar, atualizar com o Stapes aberto e desinstalar | `installer/check.ps1`, só no GitHub |
 
-Os testes com o mixer de verdade precisam de uma saída de áudio e do Stapes fechado, e só rodam quando pedidos. No GitHub, rodam com uma placa de som virtual. Ninguém os ouve: o programa toca silêncio, ou um tom de 60 Hz mais de 60 dB abaixo do máximo.
+Os testes com o mixer de verdade precisam de uma saída de áudio e do Stapes fechado, e só rodam quando pedidos. No GitHub, rodam com uma placa de som virtual. Ninguém os ouve, porque o programa toca silêncio, ou um tom de 60 Hz mais de 60 dB abaixo do máximo.
 
 ```powershell
 cargo build --release -p stapes-audio-win --example fake_game

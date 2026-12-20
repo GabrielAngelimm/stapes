@@ -12,7 +12,7 @@ O Stapes fica ligado o dia inteiro, e quem joga desinstala o que pesa em segundo
 Dois programas:
 
 - `stapes-engine.exe`, sempre ligado: áudio, Steam, banco local e o ícone ao lado do relógio.
-- `stapes-ui.exe`, a interface: o motor a inicia quando o jogador clica no ícone, e ela fecha depois de 10 minutos sem uso.
+- `stapes-ui.exe`, a interface. O motor a inicia quando o jogador clica no ícone, e ela fecha depois de 10 minutos sem uso.
 
 Os dois conversam por named pipes ([0006](0006-ipc-pipe-json.md)).
 

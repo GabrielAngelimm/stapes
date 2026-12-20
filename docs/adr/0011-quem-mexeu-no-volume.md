@@ -6,7 +6,7 @@
 
 ## Contexto
 
-A [0010](0010-devolver-o-volume-ao-fechar.md) tratava todo volume que o Stapes não aplicou como escolha do jogador. O ponto fraco era um jogo que muda o próprio volume: ele perderia a proteção.
+A [0010](0010-devolver-o-volume-ao-fechar.md) tratava todo volume que o Stapes não aplicou como escolha do jogador. O ponto fraco era um jogo que muda o próprio volume, porque ele perderia a proteção.
 
 O For Honor faz isso. Ele abre a sessão principal e, 34 s depois, outra, a do chat de voz, que 1,6 s depois vai a 100% sozinha. O motor achou que era o jogador e deixou. O mesmo teste mostrou mais três problemas:
 
@@ -26,8 +26,8 @@ O Windows diz quem mudou um volume. Cada mudança chega por `IAudioSessionEvents
 
 **O que uma mudança significa depende de quem a fez.**
 
-- **O jogador**, com qualquer assinatura que não seja a do Stapes nem a zerada: o controle fica onde ele deixou, e o volume dele é calculado a partir do ganho em vigor.
-- **O próprio jogo**, com a assinatura zerada: o volume que ele escolheu passa a ser o dele sem o Stapes, e o ganho do Stapes volta na hora por cima. Um jogo que insistir 500 vezes seguidas tem a última palavra, para os dois não brigarem para sempre.
+- **O jogador**, com qualquer assinatura que não seja a do Stapes nem a zerada. O controle fica onde ele deixou, e o volume dele é calculado a partir do ganho em vigor.
+- **O próprio jogo**, com a assinatura zerada. O volume que ele escolheu passa a ser o dele sem o Stapes, e o ganho do Stapes volta na hora por cima. Um jogo que insistir 500 vezes seguidas tem a última palavra, para os dois não brigarem para sempre.
 
 O registro no diário espera a verificação de 1 s. Assim, um controle arrastado conta como uma mudança só, e o que vale é onde ele parou.
 

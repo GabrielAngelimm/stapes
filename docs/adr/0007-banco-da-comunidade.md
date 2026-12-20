@@ -18,6 +18,6 @@ Quando for feito, será uma API em Cloudflare Workers com banco D1, e participar
 
 ## Consequências
 
-- A primeira versão sai sem isso: abrir mais baixo e medir já resolve o susto, e um app sem internet é mais simples de confiar.
+- A primeira versão sai sem isso. Abrir mais baixo e medir já resolve o susto, e um app sem internet é mais simples de confiar.
 - Nenhum dado pessoal seria guardado, nem o IP.
 - Seria preciso se proteger de abuso: limite por instalação e descarte de valores impossíveis.

@@ -6,7 +6,7 @@
 
 ## Contexto
 
-A [0011](0011-quem-mexeu-no-volume.md) separa o jogador do jogo pela assinatura de cada mudança de volume: um mixer assina, um jogo não. Um teste com o motor e os mixers de verdade mostrou que nem todo mixer assina. Ele rodou no Windows Server 2022 e no 2025, que têm as Configurações do Windows 10 e as do 11:
+A [0011](0011-quem-mexeu-no-volume.md) separa o jogador do jogo pela assinatura de cada mudança de volume. Um mixer assina, e um jogo não. Um teste com o motor e os mixers de verdade mostrou que nem todo mixer assina. Ele rodou no Windows Server 2022 e no 2025, que têm as Configurações do Windows 10 e as do 11:
 
 | Onde o jogador mexe | Assinatura |
 | --- | --- |
@@ -31,6 +31,6 @@ As Configurações do Windows 10 aparecem dentro de uma moldura que pertence a o
 
 ## Consequências
 
-- O mixer do Windows 10 funciona como o do 11: o controle fica onde o jogador o deixou.
+- O mixer do Windows 10 funciona como o do 11, e o controle fica onde o jogador o deixou.
 - Um mixer que não assina e não está na lista ainda passa pelo jogo. O volume que ele escolhe vira o teto, e o ganho do Stapes vale por baixo.
 - Se um jogo abaixar o próprio volume no instante em que o jogador troca dele para um desses mixers, isso conta como escolha do jogador até o jogo voltar.

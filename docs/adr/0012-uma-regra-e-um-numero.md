@@ -7,7 +7,7 @@
 
 O Stapes tinha dois modos. Um deixava um jogo tocar até 4 dB acima de uma referência, e o outro levava todos até ela. As telas mostravam LUFS e dB, com números negativos.
 
-Quem testou não entendeu o que era a referência, o que significava −21, nem por que um jogo acima dela não era baixado. O valor da referência também nunca tinha sido escolhido por ninguém: era o inicial do código.
+Quem testou não entendeu o que era a referência, o que significava −21, nem por que um jogo acima dela não era baixado. O valor da referência também nunca tinha sido escolhido por ninguém. Era o inicial do código.
 
 ## Decisão
 
