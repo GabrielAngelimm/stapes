@@ -52,7 +52,8 @@ pub enum Packet<'a> {
 /// Uses the same mechanism as recording apps that capture a single game. The
 /// game itself is not touched.
 ///
-/// It hears the game after its volume in the mixer.
+/// It hears the game after its volume in the mixer. On Windows 10, a process can have only one
+/// capture of a game open: a second one fails with `E_UNEXPECTED` until the first is dropped.
 pub struct ProcessCapture {
     client: IAudioClient,
     capture: IAudioCaptureClient,

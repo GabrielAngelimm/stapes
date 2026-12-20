@@ -30,7 +30,7 @@ use stapes_win::tray::{Tray, TrayEvent, TrayState};
 use crate::artwork::Artwork;
 use crate::events::EngineEvent;
 use crate::ipc::UiOutbox;
-use crate::listener::Listener;
+use crate::listener::{Captures, Listener};
 use crate::outputs::Outputs;
 use crate::records::Records;
 use crate::shell::{Launcher, View};
@@ -73,6 +73,8 @@ pub(crate) struct Orchestrator {
     /// When the engine started: the clock sessions run on.
     epoch: Instant,
     open: HashMap<SessionId, Tracked>,
+    /// What hears the games: the measurements and the live meter.
+    captures: Captures,
     measurements: HashMap<GameId, Listening>,
     live_meter: Option<(SessionId, Listener)>,
     last_check: Instant,
@@ -97,6 +99,7 @@ impl Orchestrator {
             is_development: parts.is_development,
             epoch: Instant::now(),
             open: HashMap::new(),
+            captures: Captures::default(),
             measurements: HashMap::new(),
             live_meter: None,
             last_check: Instant::now(),

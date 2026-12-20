@@ -1,4 +1,5 @@
 //! What the engine listens to: games that have to be measured, and the one the panel meters.
+//! A game that is both is heard once, for both.
 
 use std::cmp::Reverse;
 use std::collections::HashSet;
@@ -78,6 +79,7 @@ impl Orchestrator {
         let game = main.session.game();
         tracing::info!(%game, known = main.session.reading().is_some(), "measuring");
         let listener = measure::start(
+            &self.captures,
             main.session.id(),
             main.audio().clone(),
             main.session.reading(),
@@ -104,10 +106,15 @@ impl Orchestrator {
         }
         let live_meter = wanted.and_then(|open| {
             let session = open.session.id();
-            live_meter::start(session, open.audio().clone(), self.events.clone())
-                .inspect_err(|error| tracing::error!(%error, "no live meter"))
-                .ok()
-                .map(|listener| (session, listener))
+            live_meter::start(
+                &self.captures,
+                session,
+                open.audio().clone(),
+                self.events.clone(),
+            )
+            .inspect_err(|error| tracing::error!(%error, "no live meter"))
+            .ok()
+            .map(|listener| (session, listener))
         });
         tracing::debug!(running = live_meter.is_some(), "live meter");
         self.live_meter = live_meter;

@@ -9,7 +9,7 @@ use stapes_loudness::{GameMeter, LoudnessError};
 
 use crate::audio::GameAudio;
 use crate::events::EngineEvent;
-use crate::listener::{COLLECT_EVERY, FORMAT, Listener, Sound};
+use crate::listener::{COLLECT_EVERY, Captures, FORMAT, Listener, Sound};
 
 /// How often a game that has been quiet for a while is checked on.
 const CHECK_QUIET_EVERY: Duration = Duration::from_millis(500);
@@ -21,6 +21,7 @@ const CHECK_QUIET_EVERY: Duration = Duration::from_millis(500);
 /// [`EngineEvent::Measured`] at each reading, and ends with the final one, however long that
 /// takes.
 pub(crate) fn start(
+    captures: &Captures,
     session: SessionId,
     audio: Arc<dyn GameAudio>,
     known: Option<Reading>,
@@ -29,7 +30,7 @@ pub(crate) fn start(
 ) -> Result<Listener, LoudnessError> {
     let mut meter = GameMeter::new(FORMAT, window, known.map(|known| known.loudness))?;
     let mut reported = 0;
-    Ok(Listener::start(audio, move |sound: Sound<'_>| {
+    Ok(captures.listen(session, audio, move |sound: &Sound<'_>| {
         let reading = match meter.push(sound.samples) {
             Ok(reading) => reading,
             Err(error) => {

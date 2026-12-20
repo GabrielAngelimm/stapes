@@ -508,6 +508,30 @@ fn the_interface_gets_the_state_and_then_the_meter() {
 }
 
 #[test]
+fn a_game_measured_while_a_window_meters_it_is_heard_once() {
+    let mut engine = Engine::start();
+    engine.command(ToEngine::Hello {
+        protocol: PROTOCOL_VERSION,
+    });
+    let audio = engine.opens(GAME, "game", 1.0);
+    audio.play(-14.0);
+    engine.command(ToEngine::WatchMeters { enabled: true });
+    let mut metered = false;
+    engine.until(|engine| {
+        metered |= engine
+            .interface
+            .try_iter()
+            .any(|message| matches!(message, ToUi::Meter(_)));
+        metered && engine.loudness(&game()).is_some()
+    });
+    // Windows 10 refuses a second capture of the same game.
+    assert_eq!(audio.most_ears_at_once(), 1);
+
+    engine.command(ToEngine::WatchMeters { enabled: false });
+    assert_eq!(audio.ears(), 0);
+}
+
+#[test]
 fn an_interface_from_another_version_gets_nothing_but_the_version() {
     let mut engine = Engine::start();
     engine.command(ToEngine::Hello { protocol: 1 });

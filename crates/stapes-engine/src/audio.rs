@@ -117,6 +117,9 @@ pub(crate) mod fake {
         on_change: Option<OnVolumeChange>,
         /// How loud the game plays before the mixer.
         loudness: Option<f32>,
+        /// How many captures of the game are open, and the most that ever were at once.
+        ears: usize,
+        most_ears: usize,
     }
 
     impl FakeAudio {
@@ -126,6 +129,8 @@ pub(crate) mod fake {
                 volume: Volume::new(volume),
                 on_change: None,
                 loudness: None,
+                ears: 0,
+                most_ears: 0,
             };
             Arc::new(Self {
                 id: id.to_owned(),
@@ -153,6 +158,17 @@ pub(crate) mod fake {
         /// The game plays a steady tone this loud, in LUFS, from now on.
         pub(crate) fn play(&self, loudness: f32) {
             self.mixer.lock().unwrap().loudness = Some(loudness);
+        }
+
+        /// How many captures of the game are open.
+        pub(crate) fn ears(&self) -> usize {
+            self.mixer.lock().unwrap().ears
+        }
+
+        /// The most captures of the game that were ever open at once. Windows 10 refuses a
+        /// second one.
+        pub(crate) fn most_ears_at_once(&self) -> usize {
+            self.mixer.lock().unwrap().most_ears
         }
 
         /// The game closes the session, and exits or goes on running.
@@ -194,6 +210,9 @@ pub(crate) mod fake {
         }
 
         fn listen(&self) -> Result<Box<dyn Ears>, AudioError> {
+            let mut mixer = self.mixer.lock().unwrap();
+            mixer.ears += 1;
+            mixer.most_ears = mixer.most_ears.max(mixer.ears);
             Ok(Box::new(FakeEars(Arc::clone(&self.mixer))))
         }
     }
@@ -205,6 +224,12 @@ pub(crate) mod fake {
     const HALF_A_SECOND: u16 = 24_000;
     /// One cycle of a 1 kHz tone, likewise.
     const CYCLE: u16 = 48;
+
+    impl Drop for FakeEars {
+        fn drop(&mut self) {
+            self.0.lock().unwrap().ears -= 1;
+        }
+    }
 
     impl Ears for FakeEars {
         fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError> {
