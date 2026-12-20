@@ -64,7 +64,12 @@ impl Setup {
 }
 
 impl Drop for Setup {
+    // Shown only when the test fails, and then the engine's log tells why.
+    #[allow(clippy::print_stdout)]
     fn drop(&mut self) {
+        if let Ok(log) = fs::read_to_string(self.data().join("logs").join("engine.log")) {
+            println!("--- the engine's log\n{log}");
+        }
         let _ = fs::remove_dir_all(&self.folder);
     }
 }
