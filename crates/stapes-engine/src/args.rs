@@ -15,7 +15,7 @@ pub(crate) const BACKGROUND: &str = "--background";
 pub(crate) enum Mode {
     /// Run the engine.
     Run,
-    /// Print the recognized Steam games and exit.
+    /// Log the recognized Steam games and exit.
     ListGames,
     /// Remove the Windows startup entry and exit.
     DisableAutostart,
@@ -84,18 +84,20 @@ impl Args {
         Ok(args)
     }
 
-    /// Any testing option: a development run must not register itself to start with Windows.
-    pub(crate) fn is_development(&self) -> bool {
+    /// Whether any option only meant for tests is there.
+    pub(crate) fn is_test(&self) -> bool {
         !self.managed.is_empty()
             || self.data_dir.is_some()
-            || !self.use_steam
+            || self.measure_for != Timing::default().measure_for
             || self.run_for.is_some()
+            || !self.use_steam
+            || !self.use_tray
     }
 
     /// Whether the player opened Stapes, so they get to see it and not only a new icon in the
-    /// tray. Not when Windows did, or a development run.
+    /// tray. Not when Windows did, or a test.
     pub(crate) fn shows_itself(&self) -> bool {
-        !self.in_background && !self.is_development()
+        !self.in_background && !self.is_test()
     }
 }
 
@@ -117,20 +119,30 @@ mod tests {
     fn a_normal_start_runs_the_engine_for_the_steam_library() {
         let args = parse("").unwrap();
         assert_eq!(args.mode, Mode::Run);
-        assert!(args.use_steam && args.use_tray && !args.is_development());
+        assert!(args.use_steam && args.use_tray && !args.is_test());
         assert!(args.shows_itself());
     }
 
     #[test]
     fn windows_starts_it_in_the_background() {
         let args = parse(BACKGROUND).unwrap();
-        assert!(args.in_background && !args.is_development() && !args.shows_itself());
+        assert!(args.in_background && !args.is_test() && !args.shows_itself());
     }
 
     #[test]
-    fn testing_options_mark_a_development_run() {
-        let args = parse("--no-steam --manage C:\\tone.exe --run-for 5").unwrap();
-        assert!(args.is_development() && !args.shows_itself());
+    fn the_options_for_tests_are_recognized() {
+        for options in [
+            "--manage C:\\tone.exe",
+            "--data-dir C:\\test",
+            "--measure-seconds 2",
+            "--run-for 5",
+            "--no-steam",
+            "--no-tray",
+        ] {
+            let args = parse(options).unwrap();
+            assert!(args.is_test() && !args.shows_itself(), "{options}");
+        }
+        let args = parse("--manage C:\\tone.exe --run-for 5").unwrap();
         assert_eq!(args.run_for, Some(Duration::from_secs(5)));
         assert_eq!(args.managed[0].as_str(), "tone.exe");
     }

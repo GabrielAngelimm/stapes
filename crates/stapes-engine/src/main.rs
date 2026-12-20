@@ -152,7 +152,8 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
         }
         return Ok(());
     };
-    let is_development = args.is_development();
+    // Neither a test nor a debug build is what should start with Windows.
+    let is_development = args.is_test() || cfg!(debug_assertions);
     let shows_itself = args.shows_itself();
     let _com = Com::init_mta()?;
     if let Err(error) = memory::keep_resident(RESIDENT_AT_LEAST, RESIDENT_UP_TO) {
@@ -165,12 +166,8 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     if let Some(trouble) = &trouble {
         tracing::error!("{trouble}");
     }
-    // If what the player chose cannot be read, the startup entry stays as it is.
-    if !is_development
-        && trouble.is_none()
-        && let Err(error) = autostart::set(Switch::StartWithWindows.is_on(&store))
-    {
-        tracing::warn!(%error, "could not update the Windows startup entry");
+    if !is_development {
+        settle_startup_entry(&store, trouble.is_some());
     }
 
     let steam = Steam::find();
@@ -221,6 +218,17 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     };
     Orchestrator::new(parts).run(&received);
     Ok(())
+}
+
+/// Makes the Windows startup entry what the player chose. If that was lost with the database,
+/// the entry itself still tells.
+fn settle_startup_entry(store: &Store, is_choice_lost: bool) {
+    let switch = Switch::StartWithWindows;
+    if is_choice_lost {
+        records::report("a preference", switch.turn(store, autostart::is_on()));
+    } else if let Err(error) = autostart::set(switch.is_on(store)) {
+        tracing::warn!(%error, "could not update the Windows startup entry");
+    }
 }
 
 /// Makes this the one engine of the Windows session, or returns `None` if there is one.

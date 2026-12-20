@@ -55,7 +55,7 @@ pub(crate) struct Parts {
     pub(crate) ui: UiOutbox,
     pub(crate) tray: Option<Tray>,
     pub(crate) events: Sender<EngineEvent>,
-    /// A development run leaves the Windows startup entry alone.
+    /// A test or a debug build leaves the Windows startup entry alone.
     pub(crate) is_development: bool,
 }
 

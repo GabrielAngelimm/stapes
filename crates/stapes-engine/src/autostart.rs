@@ -13,6 +13,14 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// The entry's name, as Task Manager shows it.
 const ENTRY: &str = "Stapes";
 
+/// Whether there is a startup entry.
+pub(crate) fn is_on() -> bool {
+    windows_registry::CURRENT_USER
+        .open(RUN_KEY)
+        .and_then(|key| key.get_string(ENTRY))
+        .is_ok()
+}
+
 /// Creates or removes the startup entry. An entry that is there already follows this
 /// executable if it moved.
 ///
