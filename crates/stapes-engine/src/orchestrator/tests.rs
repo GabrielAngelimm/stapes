@@ -165,13 +165,20 @@ impl Engine {
 
     /// The state the interface shows next.
     fn next_snapshot(&mut self) -> Snapshot {
-        while self.interface.try_recv().is_ok() {}
+        // Messages arrive in order, from another thread. Whatever was still on its way is older
+        // than this one, which nothing else here sends.
+        self.orchestrator.ui.send(&ToUi::ShowMain);
+        while self.next_message() != ToUi::ShowMain {}
         self.orchestrator.publish();
         loop {
-            if let ToUi::Snapshot(snapshot) = self.interface.recv_timeout(PATIENCE).unwrap() {
+            if let ToUi::Snapshot(snapshot) = self.next_message() {
                 return snapshot;
             }
         }
+    }
+
+    fn next_message(&self) -> ToUi {
+        self.interface.recv_timeout(PATIENCE).unwrap()
     }
 
     /// The player's volume and what Stapes set under it, as the database has them.
@@ -427,8 +434,7 @@ fn the_interface_gets_the_state_and_then_the_meter() {
 fn an_interface_from_another_version_gets_nothing_but_the_version() {
     let mut engine = Engine::start();
     engine.command(ToEngine::Hello { protocol: 1 });
-    let first = engine.interface.recv_timeout(PATIENCE).unwrap();
-    assert!(matches!(first, ToUi::Hello { .. }));
+    assert!(matches!(engine.next_message(), ToUi::Hello { .. }));
     let more = engine.interface.recv_timeout(Duration::from_millis(50));
     assert!(more.is_err());
 }
