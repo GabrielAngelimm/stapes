@@ -72,12 +72,17 @@ function follow(listen: (window: WebviewWindow) => Promise<UnlistenFn>): () => v
 export const onFocusLost = (callback: () => void) =>
   follow((window) => window.onFocusChanged(({ payload: focused }) => focused || callback()));
 
-/** Diz se a janela está maximizada, agora e a cada mudança de tamanho. */
-export function onMaximized(callback: (maximized: boolean) => void): () => void {
-  const tell = () => ask((window) => window.isMaximized().then(callback));
-  tell();
-  return follow((window) => window.onResized(tell));
+/** Responde agora e a cada mudança de tamanho da janela, o que inclui minimizar e maximizar. */
+function onResized(answer: (window: WebviewWindow) => Promise<void>): () => void {
+  ask(answer);
+  return follow((window) => window.onResized(() => ask(answer)));
 }
+/** Diz se a janela está maximizada, agora e quando isso muda. */
+export const onMaximized = (callback: (maximized: boolean) => void) =>
+  onResized((window) => window.isMaximized().then(callback));
+/** Diz se a janela está minimizada, agora e quando isso muda. */
+export const onMinimized = (callback: (minimized: boolean) => void) =>
+  onResized((window) => window.isMinimized().then(callback));
 
 /** O endereço de uma imagem deste PC. No navegador, os caminhos já são da web. */
 export const fileUrl = (path: string) => (isNative ? convertFileSrc(path) : path);

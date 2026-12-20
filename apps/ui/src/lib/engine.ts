@@ -19,7 +19,7 @@ export type WatchSubject = "meters" | "library";
 
 /** O que uma janela quer ouvir. */
 export interface EngineHandlers {
-  /** A primeira resposta. Se o motor é de outra versão (`understood` falso), ele não diz mais nada. */
+  /** O motor se apresenta, antes de tudo. Se ele é de outra versão (`understood` falso), não diz mais nada. */
   hello?: (engineVersion: string, understood: boolean) => void;
   snapshot?: (snapshot: Snapshot) => void;
   /** Só chega a quem acompanha `meters`. */

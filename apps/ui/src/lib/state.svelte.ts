@@ -10,6 +10,7 @@ const LATE_AFTER_MS = 300;
 type Listeners = Pick<EngineHandlers, "snapshot" | "showPanel" | "gameOpened">;
 
 export class EngineState {
+  readonly #engine: EngineLink;
   // O motor sempre manda tudo de novo, e nada aqui muda por dentro.
   snapshot = $state.raw<Snapshot | null>(null);
   /** A biblioteca, ou `null` até ela chegar. */
@@ -24,6 +25,7 @@ export class EngineState {
 
   /** Só dentro de um componente: ao sair da tela, para de ouvir. Cada `listener` ouve antes de as telas mudarem. */
   constructor(engine: EngineLink, listeners: Listeners = {}) {
+    this.#engine = engine;
     $effect(() => {
       const timer = setTimeout(() => (this.late = true), LATE_AFTER_MS);
       const disconnect = engine.connect({
@@ -31,6 +33,8 @@ export class EngineState {
         hello: (version, understood) => {
           this.version = version;
           this.outdated = !understood;
+          // O que o motor anterior disse não vale mais.
+          if (!understood) this.snapshot = this.games = null;
         },
         snapshot: (snapshot) => {
           listeners.snapshot?.(snapshot);
@@ -44,5 +48,11 @@ export class EngineState {
         disconnect();
       };
     });
+  }
+
+  /** O motor só mede o som ao vivo enquanto alguém o vê. Ao voltar, a tela não mostra o de antes. */
+  watchSound(seen: boolean): void {
+    this.#engine.watch("meters", seen);
+    if (!seen) this.meter = null;
   }
 }

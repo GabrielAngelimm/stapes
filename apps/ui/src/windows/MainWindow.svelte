@@ -7,7 +7,7 @@
   import type { EngineLink } from "../lib/engine";
   import { WELCOME, recall, remember } from "../lib/memory";
   import { moveTo } from "../lib/motion";
-  import { showWindow } from "../lib/native";
+  import { onMinimized, showWindow } from "../lib/native";
   import type { Snapshot, ToEngine } from "../lib/protocol";
   import { EngineState } from "../lib/state.svelte";
   import Waiting from "../views/Waiting.svelte";
@@ -30,10 +30,11 @@
 
   // svelte-ignore state_referenced_locally
   const stapes = new EngineState(engine, { snapshot: greet });
-  $effect(() => {
-    engine.watch("library", true);
-    engine.watch("meters", true);
-  });
+  $effect(() => engine.watch("library", true));
+
+  let minimized = $state(false);
+  $effect(() => onMinimized((value) => (minimized = value)));
+  $effect(() => stapes.watchSound(!minimized));
 
   // A janela nasce escondida e só aparece com o que mostrar, sem piscar vazia.
   const ready = $derived(stapes.games !== null || stapes.outdated || stapes.late);

@@ -12,10 +12,20 @@
 
   let { engine }: { engine: EngineLink } = $props();
 
+  /** Quanto dura, no máximo, um clique no ícone da bandeja. */
+  const CLICK_MS = 400;
+
   /** O painel está na tela. No navegador, sempre. */
   let visible = $state(!isNative);
+  /** Quando ele se escondeu por perder o foco. */
+  let leftAt = -Infinity;
   // svelte-ignore state_referenced_locally
-  const stapes = new EngineState(engine, { showPanel: () => (visible = true) });
+  const stapes = new EngineState(engine, {
+    showPanel() {
+      // Um clique no ícone com o painel aberto: apertar já o escondeu, e soltar não o traz de volta.
+      if (performance.now() - leftAt > CLICK_MS) visible = true;
+    },
+  });
   const ready = $derived(stapes.snapshot !== null || stapes.outdated || stapes.late);
 
   $effect(() => {
@@ -26,12 +36,13 @@
     visible = false;
     hideWindow();
   }
-  $effect(() => onFocusLost(hide));
-  // O motor só mede o som ao vivo enquanto alguém o vê. Ao reabrir, o painel não mostra o de antes.
-  $effect(() => {
-    engine.watch("meters", visible);
-    if (!visible) stapes.meter = null;
-  });
+  $effect(() =>
+    onFocusLost(() => {
+      if (visible) leftAt = performance.now();
+      hide();
+    }),
+  );
+  $effect(() => stapes.watchSound(visible));
 </script>
 
 <svelte:window onkeydown={({ key }) => key === "Escape" && hide()} />
