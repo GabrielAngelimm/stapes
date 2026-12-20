@@ -23,10 +23,13 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 
 - [ ] A lista de ajustes de quem usa, que vem primeiro.
 - [x] Volume em um número de 0 a 100, em vez de LUFS e dB, e uma regra só no lugar dos dois modos ([ADR 0012](adr/0012-uma-regra-e-um-numero.md)). _2026-12-03: pedido de quem usa, que não entendia a referência nem os números negativos. Aprovado por ele._
-- [x] "Nunca baixar este jogo", com confirmação, no lugar de "Usar como meu volume" e "Deixar como está". _2026-12-04: pedido de quem usa. Falta ele usar com um jogo de verdade._
+- [x] Uma exceção por jogo, com confirmação, no lugar de "Usar como meu volume" e "Deixar como está". _2026-12-04: pedido de quem usa. Falta ele usar com um jogo de verdade._
 - [x] Leve, Médio e Forte explicados com um exemplo desenhado, e espaçamentos, colunas e cartões iguais em todas as telas. _2026-12-04: conferido nos dois temas e em três tamanhos de janela. Falta o OK de quem usa._
 - [x] Ajustes sem poluição, com a proteção e o tema bem diferentes um do outro, e uma revisão geral das telas. _2026-12-04: a proteção virou um som só e o tema, o símbolo em três luzes. As ações de um jogo são uma lista única, as listas terminam na margem da página e a linha escolhida é neutra, porque amarelo é o que o Stapes tira. Falta o OK de quem usa._
 - [x] Botões com a cara do Stapes, os de uma mesa de som: o que se aperta é uma tecla, o que desliza é uma capa de fader, o que informa são luzes. _2026-12-20: "Nunca baixar" e "Medir de novo" ficaram iguais, os dois com confirmação, e o volume de um jogo também se arrasta. Falta o OK de quem usa._
+- [x] A capa clicada voa até o detalhe, enquanto a gaveta entra pela direita e as colunas da página saem do caminho junto com ela. _2026-12-20: pedido de quem usa. Fechar faz o caminho de volta, e trocar de jogo voa até a gaveta aberta._
+- [x] "Desligar a proteção", "Ligar a proteção" e "Medir de novo": cada tecla com o próprio desenho e o que ela faz embaixo do nome, e as três perguntam antes. _2026-12-20: pedido de quem usa, que achou "Nunca baixar" confuso._
+- [x] Ajustes que respondem no clique: os interruptores não esperam o motor gravar, o tema troca num esmaecer curto, e a proteção na primeira vez só move o que mudou. _2026-12-20: pedido de quem usa._
 - [x] Capas dos jogos também no painel e no aviso, como na biblioteca. _2026-12-03: as da Steam deste PC, conferidas no app; o detalhe do jogo ganhou a arte larga._
 - [x] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor. _2026-12-03._
 - [x] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão. _2026-12-03: virou "Começa baixo até ser medido"._
@@ -114,7 +117,7 @@ Decisões de produto, 2026-12-01:
 | --- | --- | --- | --- |
 | 3.1 | Janela principal: criada sob demanda, barra de título própria, navegação, tema | 4 | Feito |
 | 3.2 | Biblioteca: jogos da Steam pelo IPC, estados, filtros, busca, capas da biblioteca Steam | 5 | Feito |
-| 3.3 | Detalhe do jogo: volume só dele, nunca baixar (com confirmação), medir de novo | 3 | Feito |
+| 3.3 | Detalhe do jogo: volume só dele, desligar a proteção e medir de novo (com confirmação) | 3 | Feito |
 | 3.4 | "Seu volume" e Ajustes: proteção na primeira vez, aviso, iniciar com o Windows, tema, atalhos globais | 7 | Feito, menos os atalhos globais |
 | 3.5 | Primeira execução: os quatro passos e o destaque do ícone na bandeja | 3 | |
 | 3.6 | A cena para escolher "Seu volume", entrando do silêncio e seguindo o controle | 5 | Feito, falta alguém ouvir |
