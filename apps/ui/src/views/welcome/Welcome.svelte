@@ -62,6 +62,10 @@
     };
   });
 
+  let forwardKey = $state<HTMLElement>();
+  /** A tecla que segue adiante recebe o foco. */
+  export const focus = () => forwardKey?.focus();
+
   function go(to: Step) {
     if (step === "volume") scene.stop();
     const way = STEPS.indexOf(to) > at ? "next" : "back";
@@ -80,7 +84,10 @@
   }
   function back() {
     const to = STEPS[at - 1];
-    if (to) go(to);
+    if (!to) return;
+    // No começo, "Voltar" some, e o foco não pode sumir com ela.
+    if (at === 1) focus();
+    go(to);
   }
   /** Um clique duplo anda um passo só. */
   const once = (walk: () => void) => (event: MouseEvent) => {
@@ -156,7 +163,7 @@
     </div>
     <button class="st-link caption skip" class:gone={step === "tray"} type="button" onclick={onend}>Pular</button>
     <button class="st-btn back" class:gone={at === 0} type="button" onclick={once(back)}>Voltar</button>
-    <button class="st-btn st-btn--primary forward" type="button" onclick={once(next)}>
+    <button class="st-btn st-btn--primary forward" type="button" onclick={once(next)} bind:this={forwardKey}>
       {forward}
     </button>
   </footer>

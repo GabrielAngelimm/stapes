@@ -9,6 +9,7 @@
   import GameActions from "../../lib/components/GameActions.svelte";
   import GameVolume from "../../lib/components/GameVolume.svelte";
   import Icon from "../../lib/components/Icon.svelte";
+  import WayBack from "../../lib/components/WayBack.svelte";
   import { NOT_A_GAME, describeWhen, explainVolume, formatTechnical } from "../../lib/format";
   import type { LibraryEntry } from "../../lib/game";
   import type { Sound } from "../../lib/levels";
@@ -66,11 +67,7 @@
         <p class="caption muted st-lines">
           <span>{explanation[0]}</span>
           <span>
-            {#if explanation[1] !== null}
-              {explanation[1]}
-            {:else}
-              <button class="st-link" type="button" onclick={() => tuning.choose(0)}>Voltar para {tuning.wayBack}</button>
-            {/if}
+            {#if explanation[1] !== null}{explanation[1]}{:else}<WayBack {tuning} />{/if}
           </span>
         </p>
       </GameVolume>

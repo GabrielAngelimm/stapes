@@ -35,11 +35,17 @@
   }
 </script>
 
-<!-- Sem chave: a tecla que liga e a que desliga são a mesma, e o foco continua nela. -->
+<!-- O foco continua na tecla usada: a que liga e a que desliga são a mesma (sem chave), e a que não dá para
+     usar de novo só se apaga. -->
 <div class="actions" inert={asking !== null}>
   {#each actions as action}
     {@const blocked = blockedBy(action, game)}
-    <button class="st-pad" type="button" disabled={blocked !== null} onclick={() => (asking = action)}>
+    <button
+      class="st-pad"
+      type="button"
+      aria-disabled={blocked !== null}
+      onclick={() => blocked === null && (asking = action)}
+    >
       <ActionSign {action} />
       <span>
         <span class="st-pad__name">{ACTIONS[action].name}</span>

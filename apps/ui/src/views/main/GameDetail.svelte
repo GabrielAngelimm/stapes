@@ -31,11 +31,14 @@
   let { game, live, referenceLufs, arrival, send, onconfirm, onclose }: Props = $props();
 
   const banner = gameImage(() => [game.art.banner]);
+  let detail = $state<HTMLElement>();
+  /** A arte deste jogo, e não a do anterior, que ainda está sumindo. */
+  export const art = () => detail?.querySelector<HTMLElement>(".art img:not([inert]), .st-cover") ?? null;
   /** Na troca, a gaveta inteira já se dissolve. Pelo teclado, só a arte: a nova ainda vai abrir. */
   const leaving = $derived({ duration: arrival === "swap" ? 0 : 300 });
 </script>
 
-<aside class="detail" aria-label={game.title}>
+<aside class="detail" aria-label={game.title} bind:this={detail}>
   {#if banner.url}
     <!-- A arte de outro jogo surge por cima da antiga, sem um instante vazio. -->
     <div class="hero">

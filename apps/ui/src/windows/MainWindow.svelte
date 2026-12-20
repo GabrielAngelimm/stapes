@@ -50,7 +50,12 @@
     engine.send(message);
   }
 
-  const present = (wanted: boolean) => void moveTo(["dissolve"], () => (presenting = wanted));
+  let view = $state<Welcome | Workspace>();
+  /** Entra ou sai da apresentação. Quem usa o teclado continua na tela que chegou. */
+  async function present(wanted: boolean) {
+    await moveTo(["dissolve"], () => (presenting = wanted));
+    view?.focus();
+  }
 </script>
 
 <div class="win">
@@ -63,7 +68,8 @@
       settings={stapes.snapshot.settings}
       referenceLufs={stapes.snapshot.referenceLufs}
       {send}
-      onend={() => present(false)}
+      onend={() => void present(false)}
+      bind:this={view}
     />
   {:else}
     <Workspace
@@ -72,7 +78,8 @@
       meter={stapes.meter}
       version={stapes.version}
       {send}
-      onpresent={() => present(true)}
+      onpresent={() => void present(true)}
+      bind:this={view}
     />
   {/if}
 </div>

@@ -52,6 +52,7 @@
   });
 
   let body = $state<HTMLElement>();
+  let drawer = $state<GameDetail>();
   /** Como o jogo chegou à gaveta. */
   let arrival = $state<Arrival>("still");
 
@@ -66,8 +67,12 @@
     const middle = top + height / 2;
     return middle > list.top && middle < list.bottom ? cover : null;
   }
-  /** A arte do jogo aberto na gaveta, e não a do anterior, que ainda está sumindo. */
-  const heroArt = () => body?.querySelector<HTMLElement>("aside .art img:not([inert]), aside .who .st-cover") ?? null;
+  const heroArt = () => drawer?.art() ?? null;
+
+  /** A seção aberta recebe o foco, no menu. */
+  export function focus() {
+    body?.querySelector<HTMLElement>("[aria-current=page]")?.focus();
+  }
 
   /** Troca de seção: a página vem do lado do menu para onde o jogador foi. */
   function go(next: Section) {
@@ -84,12 +89,22 @@
     if (isOpen && game === selected) return;
     const show = () => {
       arrival = !isOpen ? "drawer" : cover ? "swap" : "still";
-      section = "library";
       selected = game;
     };
-    if (!isOpen) void moveTo(section === "library" ? ["open"] : ["up", "open"], show, { from: cover, to: heroArt });
+    if (!isOpen) void moveTo(["open"], show, { from: cover, to: heroArt });
     else if (cover) void moveTo(["swap"], show, { to: heroArt });
     else show();
+  }
+
+  /** Abre um jogo a partir de outra seção: a biblioteca vem junto, com a linha dele à vista e em foco. */
+  async function openInLibrary(game: GameKey) {
+    const show = () => {
+      section = "library";
+      arrival = "drawer";
+      selected = game;
+    };
+    await moveTo(["up", "open"], show, { to: heroArt });
+    rowOf(game)?.focus();
   }
 
   /**
@@ -141,7 +156,13 @@
   {#if section === "library"}
     <LibraryView {snapshot} games={library} {meter} {selected} onselect={open} onpickvolume={() => go("volume")} />
   {:else if section === "volume"}
-    <VolumeView games={library} {referenceLufs} chosen={settings.referenceChosen} {send} onopen={open} />
+    <VolumeView
+      games={library}
+      {referenceLufs}
+      chosen={settings.referenceChosen}
+      {send}
+      onopen={(game) => void openInLibrary(game)}
+    />
   {:else}
     <SettingsView {settings} {referenceLufs} {version} {send} {onpresent} />
   {/if}
@@ -155,6 +176,7 @@
       {send}
       onconfirm={(action) => act(action, game)}
       onclose={() => void close()}
+      bind:this={drawer}
     />
   {/if}
 </div>

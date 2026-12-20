@@ -29,6 +29,7 @@
     aria-valuemin={0}
     aria-valuemax={LEVEL_MAX}
     aria-valuenow={sound ? levelOf(sound.outputLufs) : 0}
+    aria-valuetext={sound ? undefined : "Sem medição"}
     aria-label={`Volume do jogo. O seu é ${levelOf(referenceLufs)}`}
   >
     {#each { length: segments }, segment}

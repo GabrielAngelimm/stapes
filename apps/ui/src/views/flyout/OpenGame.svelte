@@ -4,6 +4,7 @@
   import Cover from "../../lib/components/Cover.svelte";
   import GameActions from "../../lib/components/GameActions.svelte";
   import GameVolume from "../../lib/components/GameVolume.svelte";
+  import WayBack from "../../lib/components/WayBack.svelte";
   import { describeOpenGame } from "../../lib/format";
   import { openGame } from "../../lib/game";
   import { liveSound } from "../../lib/levels";
@@ -39,10 +40,10 @@
     <div class="st-now__top">
       <Cover game={game.game} title={game.title} art={game.art} />
       <div class="text">
-        <div class="heading title">{game.title}</div>
+        <div class="heading name">{game.title}</div>
         <div class="caption muted">
           {describeOpenGame(game, referenceLufs)}{#if tuning.wayBack !== null}.
-            <button class="st-link" type="button" onclick={() => tuning.choose(0)}>Voltar para {tuning.wayBack}</button>
+            <WayBack {tuning} />
           {/if}
         </div>
       </div>
@@ -62,7 +63,9 @@
   .text {
     min-width: 0;
   }
-  .title {
+  .name {
+    font-stretch: 112%;
+    letter-spacing: -0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

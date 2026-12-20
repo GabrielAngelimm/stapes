@@ -20,7 +20,7 @@ input, dd { user-select: text; }
 * { box-sizing: border-box; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button, label, summary { cursor: pointer; }
-button:disabled { cursor: default; }
+button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
 
 /* Larguras do Archivo: os títulos são um pouco largos, a interface é normal */
 .title { font-stretch: 112%; }
@@ -40,14 +40,14 @@ button:disabled { cursor: default; }
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 calc(-1 * var(--front)) 0 var(--lip), inset 0 1px 0 rgba(255,255,255,.05);
   transition: background-color .14s, color .14s, box-shadow .12s var(--ease-settle);
 }
-.st-btn:not(:disabled, [aria-disabled="true"]):hover, .st-pad:not(:disabled):hover, .st-key:hover { --face: var(--control-hover); }
-.st-btn:not(:disabled, [aria-disabled="true"]):active, .st-pad:not(:disabled):active, .st-key:active {
+:is(.st-btn, .st-pad, .st-key):not(:disabled, [aria-disabled="true"]):hover { --face: var(--control-hover); }
+:is(.st-btn, .st-pad, .st-key):not(:disabled, [aria-disabled="true"]):active {
   --front: 1px;
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 -1px 0 var(--lip), inset 0 3px 5px rgba(0,0,0,.22);
   transition-duration: .04s;
 }
-/* Com `aria-disabled`, a tecla está apagada e ainda diz por quê. */
-.st-btn:is(:disabled, [aria-disabled="true"]), .st-pad:disabled { color: var(--ink-muted); opacity: .5; }
+/* Com `aria-disabled`, a tecla está apagada e ainda recebe o foco: ela diz por quê, ou acabou de ser usada. */
+:is(.st-btn, .st-pad):is(:disabled, [aria-disabled="true"]) { color: var(--ink-muted); opacity: .5; }
 
 .st-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
@@ -81,7 +81,7 @@ button:disabled { cursor: default; }
 .st-sign .tone { fill: currentColor; fill-opacity: .12; }
 .st-sign .bars { stroke-width: 2; stroke-linecap: butt; transition: stroke .16s; }
 .st-sign .slash { transition: stroke .16s; }
-.st-pad:not(:disabled):hover .st-sign .bars, .st-pad:not(:disabled):hover .st-sign .slash { stroke: var(--muff-ink); }
+.st-pad:not(:disabled, [aria-disabled="true"]):hover .st-sign :is(.bars, .slash) { stroke: var(--muff-ink); }
 
 /* Um botão no meio do texto */
 .st-link {
