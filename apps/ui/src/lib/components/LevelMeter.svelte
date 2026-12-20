@@ -3,32 +3,21 @@
   tirou, o entalhe é o volume do jogador. Só desenha o que o motor mediu: sem medição, fica vazio.
 -->
 <script lang="ts">
-  import { formatLevel } from "../format";
-  import { LEVEL_MAX, METER_SEGMENTS, meterSegments, toLevel } from "../levels";
+  import { LEVEL_MAX, levelOf, meterSegments, type Sound } from "../levels";
 
   interface Props {
-    inputLufs: number | null;
-    outputLufs: number | null;
+    sound: Sound | null;
     referenceLufs: number;
     large?: boolean;
     /** Escreve embaixo o que o entalhe é. */
     labelled?: boolean;
-    /** Com 100, cada luz é um número do volume. */
+    /** Quantas luzes ele tem. Com 100, cada uma é um número do volume. */
     segments?: number;
   }
-  let {
-    inputLufs: measuredInput,
-    outputLufs: measuredOutput,
-    referenceLufs,
-    large = false,
-    labelled = false,
-    segments = METER_SEGMENTS,
-  }: Props = $props();
+  let { sound, referenceLufs, large = false, labelled = false, segments = 40 }: Props = $props();
 
-  const inputLufs = $derived(measuredInput ?? -Infinity);
-  const outputLufs = $derived(measuredOutput ?? -Infinity);
-  const input = $derived(meterSegments(inputLufs, segments));
-  const output = $derived(meterSegments(outputLufs, segments));
+  const input = $derived(sound ? meterSegments(sound.inputLufs, segments) : 0);
+  const output = $derived(sound ? meterSegments(sound.outputLufs, segments) : 0);
 </script>
 
 <div style:--ref={meterSegments(referenceLufs, segments) / segments}>
@@ -39,8 +28,8 @@
     role="meter"
     aria-valuemin={0}
     aria-valuemax={LEVEL_MAX}
-    aria-valuenow={Math.round(toLevel(outputLufs))}
-    aria-label={`Volume do jogo. O seu é ${formatLevel(referenceLufs)}`}
+    aria-valuenow={sound ? levelOf(sound.outputLufs) : 0}
+    aria-label={`Volume do jogo. O seu é ${levelOf(referenceLufs)}`}
   >
     {#each { length: segments }, segment}
       <i class:out={segment < output} class:cut={segment >= output && segment < input} style:--s={segment}></i>

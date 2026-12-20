@@ -4,6 +4,13 @@
 import { LOUD_GAME_LUFS, measuredGames, toLevel } from "../../lib/levels";
 import type { LibraryGame } from "../../lib/protocol";
 
+/** Sem jogo nenhum para mostrar, a tela diz o que abriria ali, em vez de inventar um. */
+export const ANY_GAME: Pick<LibraryGame, "game" | "title" | "art"> = {
+  game: "exe:jogo.exe",
+  title: "Seu jogo",
+  art: { cover: null, banner: null, hero: null },
+};
+
 export interface Cast {
   /** Um jogo alto demais. */
   loud: LibraryGame | null;

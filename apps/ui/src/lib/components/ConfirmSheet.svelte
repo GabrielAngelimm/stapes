@@ -3,21 +3,19 @@
   o resto e não empurra nada. Esc, clicar fora e "Cancelar" dizem a mesma coisa: deixe como está.
 -->
 <script lang="ts">
+  import { ACTIONS, type Action } from "../actions";
   import { fade, sheet } from "../motion";
-  import ActionSign, { type Action } from "./ActionSign.svelte";
+  import ActionSign from "./ActionSign.svelte";
 
   interface Props {
-    /** O desenho da tecla que abriu a pergunta. */
     action: Action;
-    question: string;
     /** O que muda, uma frase por linha. */
     lines: readonly string[];
-    /** O verbo do botão que confirma. */
-    confirm: string;
     onanswer: (confirmed: boolean) => void;
   }
-  let { action, question, lines, confirm, onanswer }: Props = $props();
+  let { action, lines, onanswer }: Props = $props();
 
+  const { question, confirm } = $derived(ACTIONS[action]);
   const id = $props.id();
   const focus = (node: HTMLElement) => node.focus();
 

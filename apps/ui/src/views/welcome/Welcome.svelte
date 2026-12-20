@@ -7,11 +7,12 @@
 <script lang="ts">
   import Icon from "../../lib/components/Icon.svelte";
   import StrengthKeys from "../../lib/components/StrengthKeys.svelte";
-  import { YOUR_VOLUME, clampTo, toLevel, toLufs } from "../../lib/levels";
-  import { moveTo } from "../../lib/motion";
+  import type { Sound } from "../../lib/levels";
+  import { moveTo, type Change } from "../../lib/motion";
   import { Optimistic } from "../../lib/optimistic.svelte";
   import type { LibraryGame, Settings, ToEngine } from "../../lib/protocol";
-  import { ScenePlayer, type SceneSound } from "../../lib/scene.svelte";
+  import { ScenePlayer } from "../../lib/scene.svelte";
+  import { YourVolume } from "../../lib/tuning.svelte";
   import { pickCast } from "./cast";
   import Screen from "./Screen.svelte";
   import Wall from "./Wall.svelte";
@@ -37,15 +38,16 @@
   /** O primeiro jogo só abre uma vez: voltar ao começo não repete a chegada dele. */
   let arriving = $state(true);
 
-  /** O número enquanto o jogador arrasta; o motor só recebe quando ele solta. */
-  let dragging = $state<number | null>(null);
-  const level = $derived(dragging ?? clampTo(YOUR_VOLUME, Math.round(toLevel(referenceLufs))));
+  const yours = new YourVolume(
+    () => referenceLufs,
+    (message) => send(message),
+  );
   const shield = new Optimistic(() => settings.blindShieldDb);
 
   const scene = new ScenePlayer();
-  let sound = $state<SceneSound | null>(null);
+  let sound = $state.raw<Sound | null>(null);
   $effect(() => () => scene.stop());
-  $effect(() => scene.follow(toLufs(level)));
+  $effect(() => scene.follow(yours.lufs));
   // Enquanto a cena toca, as luzes mostram o som dela a cada quadro.
   $effect(() => {
     if (!scene.playing) return;
@@ -60,20 +62,18 @@
     };
   });
 
-  const choose = (to: number) => send({ type: "setReference", lufs: toLufs(to) });
-
   function go(to: Step) {
     if (step === "volume") scene.stop();
     const way = STEPS.indexOf(to) > at ? "next" : "back";
-    const moves = to === "tray" || step === "tray" ? ([way, "dock"] as const) : ([way] as const);
-    moveTo([...moves], () => {
+    const changes: Change[] = to === "tray" || step === "tray" ? [way, "dock"] : [way];
+    void moveTo(changes, () => {
       arriving = false;
       step = to;
     });
   }
 
   function next() {
-    if (step === "volume") choose(level);
+    if (step === "volume") yours.choose(yours.level);
     const to = STEPS[at + 1];
     if (to) go(to);
     else onend();
@@ -83,7 +83,9 @@
     if (to) go(to);
   }
 
-  const FORWARD: Record<Step, string> = { loud: "Continuar", volume: "", first: "Continuar", tray: "Ver meus jogos" };
+  const forward = $derived(
+    { loud: "Continuar", volume: `Usar ${yours.level}`, first: "Continuar", tray: "Ver meus jogos" }[step],
+  );
 </script>
 
 <main class="welcome st-fade" class:docked={step === "tray"}>
@@ -98,7 +100,7 @@
       <h1 id="welcome-title">Escolha o seu volume</h1>
       <p>É o mais alto que um jogo pode tocar. Arraste a linha amarela até ficar confortável para você.</p>
       <div class="listen">
-        <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(toLufs(level)))}>
+        <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(yours.lufs))}>
           {#if scene.playing}<Icon name="stop" />Parar{:else}<Icon name="play" />Ouvir uma cena{/if}
         </button>
         <span class="caption muted st-lines"><span>Passos, música e uma explosão.</span><span>Começa baixinho.</span></span>
@@ -127,7 +129,8 @@
     isNew={step === "first"}
     opening={step === "first" ? shield.current : 0}
     tray={step === "tray"}
-    {referenceLufs}
+    referenceLufs={yours.lufs}
+    onopen={onend}
   />
 
   {#if step !== "tray"}
@@ -135,16 +138,10 @@
       <Wall
         story={step}
         loudnessLufs={cast.loudnessLufs}
-        {level}
-        dragging={dragging !== null}
+        {yours}
         blindShieldDb={shield.current}
         {sound}
         {arriving}
-        oninput={(value) => (dragging = value)}
-        oncommit={(value) => {
-          dragging = null;
-          choose(value);
-        }}
       />
     </div>
   {/if}
@@ -156,7 +153,7 @@
     <button class="st-link caption skip" class:gone={step === "tray"} type="button" onclick={onend}>Pular</button>
     <button class="st-btn back" class:gone={at === 0} type="button" onclick={back}>Voltar</button>
     <button class="st-btn st-btn--primary forward" type="button" onclick={next}>
-      {step === "volume" ? `Usar ${level}` : FORWARD[step]}
+      {forward}
     </button>
   </footer>
 </main>

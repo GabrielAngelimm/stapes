@@ -1,7 +1,4 @@
-// Gera dist/tokens.css e dist/tokens.ts a partir de src/tokens.json.
-//
-// src/tokens.json é a mesma fonte do design system publicado: quando um token
-// muda lá, ele é copiado para cá e este script regenera o CSS usado pelo app.
+// Gera dist/tokens.css a partir de src/tokens.json, a única fonte de cores, tipos, espaços e raios.
 // Sem dependências: roda com o Node puro.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -21,7 +18,7 @@ const valueFor = (token, theme) =>
   typeof token.value === "string" ? token.value : (token.value[theme] ?? token.value[primary]);
 
 const colorAndShadowLines = (theme) =>
-  [...tokens.color.tokens, ...(tokens.shadow?.tokens ?? [])].map(
+  [...tokens.color.tokens, ...tokens.shadow.tokens].map(
     (token) => `  --${token.name}: ${valueFor(token, theme)};`,
   );
 
@@ -63,19 +60,7 @@ const css = [
   "",
 ].join("\n\n");
 
-const names = (family) => (tokens[family]?.tokens ?? []).map((token) => JSON.stringify(token.name));
-const ts = `// Gerado por scripts/build.mjs a partir de src/tokens.json. Não edite à mão.
-
-export type ColorToken = ${names("color").join(" | ")};
-export type SpaceToken = ${names("spacing").join(" | ")};
-export type RadiusToken = ${names("radius").join(" | ")};
-
-/** Referência CSS de um token: \`cssVar("muff")\` → \`var(--muff)\`. */
-export const cssVar = (token: ColorToken | SpaceToken | RadiusToken): string => \`var(--\${token})\`;
-`;
-
 const dist = join(root, "dist");
 await mkdir(dist, { recursive: true });
 await writeFile(join(dist, "tokens.css"), css);
-await writeFile(join(dist, "tokens.ts"), ts);
-console.log(`tokens: ${tokens.color.tokens.length} cores, ${typeClasses.length} estilos de texto → dist/`);
+console.log(`tokens: ${tokens.color.tokens.length} cores, ${typeClasses.length} estilos de texto → dist/tokens.css`);

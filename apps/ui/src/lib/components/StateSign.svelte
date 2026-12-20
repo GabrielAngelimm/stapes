@@ -12,7 +12,7 @@
 </script>
 
 {#if sign === "unprotected"}
-  <ActionSign action="turnOff" />
+  <ActionSign action="ignore" />
 {:else if sign === "notAGame"}
   <ActionSign action="notAGame" />
 {:else}

@@ -11,11 +11,11 @@
   interface Props {
     settings: Settings;
     referenceLufs: number;
-    engineVersion: string | null;
+    version: string | null;
     send: (message: ToEngine) => void;
     onpresent: () => void;
   }
-  let { settings, referenceLufs, engineVersion, send, onpresent }: Props = $props();
+  let { settings, referenceLufs, version, send, onpresent }: Props = $props();
 </script>
 
 <main class="st-page st-scroll">
@@ -56,10 +56,10 @@
   </div>
 
   <footer class="caption muted">
-    <span>O Stapes só usa o mixer de volume do Windows. Nunca injeta código nem lê a memória dos jogos.</span>
+    <span class="promise">O Stapes só usa o mixer de volume do Windows. Nunca injeta código nem lê a memória dos jogos.</span>
     <span class="about">
       <button class="st-link" type="button" onclick={onpresent}>Ver a apresentação</button>
-      <span>Versão {engineVersion ?? ""}</span>
+      <span>Versão {version}</span>
     </span>
   </footer>
 </main>
@@ -82,5 +82,9 @@
   }
   .about {
     flex: none;
+  }
+  /* Quando não cabe numa linha, quebra entre as duas frases. */
+  .promise {
+    text-wrap: balance;
   }
 </style>

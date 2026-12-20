@@ -1,0 +1,98 @@
+// Tudo o que as telas pedem ao Windows passa por aqui. No navegador, durante o desenvolvimento, não há janela
+// nenhuma, e cada pedido não faz nada.
+
+import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow, type WebviewWindow } from "@tauri-apps/api/webviewWindow";
+
+/** A página está numa janela do Stapes, e não no navegador. */
+export const isNative = isTauri();
+
+/** As janelas do Stapes, com os nomes de `tauri.conf.json`. */
+export type WindowName = "flyout" | "notice" | "main";
+
+/** Qual delas é esta. No navegador, `#notice` e `#main` abrem as outras. */
+export function windowName(): WindowName {
+  const name = isNative ? getCurrentWebviewWindow().label : location.hash.slice(1);
+  return name === "notice" || name === "main" ? name : "flyout";
+}
+
+/** Um pedido só falha com a janela já fechando, e aí não faz mais falta. */
+function ask(request: (window: WebviewWindow) => Promise<unknown>): void {
+  if (!isNative) return;
+  request(getCurrentWebviewWindow()).catch((error: unknown) => console.warn("Stapes: a janela não atendeu", error));
+}
+
+/**
+ * Mostra a janela acima do relógio, com a altura do conteúdo até onde a tela deixa, e a acompanha enquanto ele
+ * muda (`{@attach}`).
+ */
+export function fitWindow(content: HTMLElement): () => void {
+  let height = 0;
+  function fit(): void {
+    const natural = Math.ceil(content.getBoundingClientRect().height);
+    if (natural === height) return;
+    height = natural;
+    ask(() => invoke("place_window", { height }));
+  }
+  // A primeira vez não espera pelo observador: escondida, a janela não desenha nada, e ele não diria nada.
+  fit();
+  const resize = new ResizeObserver(fit);
+  resize.observe(content);
+  return () => resize.disconnect();
+}
+
+/** Abre a janela principal, ou a traz para a frente. */
+export const openMain = () => ask(() => invoke("open_main"));
+
+export const showWindow = () => ask((window) => window.show().then(() => window.setFocus()));
+export const hideWindow = () => ask((window) => window.hide());
+export const minimizeWindow = () => ask((window) => window.minimize());
+export const toggleMaximizeWindow = () => ask((window) => window.toggleMaximize());
+export const closeWindow = () => ask((window) => window.close());
+
+/** O token do fundo de cada janela. */
+const GROUNDS: Record<WindowName, string> = { flyout: "--surface", notice: "--surface", main: "--ground" };
+
+/** Pinta a janela da cor do tema: é ela que aparece onde a página ainda não chegou, ao redimensionar. */
+export function paintWindow(): void {
+  ask((window) => {
+    const ground = getComputedStyle(document.documentElement).getPropertyValue(GROUNDS[windowName()]);
+    return window.setBackgroundColor(ground.trim());
+  });
+}
+
+/** Ouve a janela até a função devolvida ser chamada. */
+function follow(listen: (window: WebviewWindow) => Promise<UnlistenFn>): () => void {
+  if (!isNative) return () => {};
+  const listening = listen(getCurrentWebviewWindow());
+  return () => void listening.then((stop) => stop());
+}
+
+export const onFocusLost = (callback: () => void) =>
+  follow((window) => window.onFocusChanged(({ payload: focused }) => focused || callback()));
+
+/** Diz se a janela está maximizada, agora e a cada mudança de tamanho. */
+export function onMaximized(callback: (maximized: boolean) => void): () => void {
+  const tell = () => ask((window) => window.isMaximized().then(callback));
+  tell();
+  return follow((window) => window.onResized(tell));
+}
+
+/** O endereço de uma imagem deste PC. No navegador, os caminhos já são da web. */
+export const fileUrl = (path: string) => (isNative ? convertFileSrc(path) : path);
+
+/** As teclas com que um navegador busca, recarrega, imprime, salva ou mostra o código da página. */
+const BROWSER_KEYS = new Set(["f3", "f5", "f7"]);
+const BROWSER_COMMANDS = new Set(["f", "g", "j", "p", "r", "s", "u"]);
+
+/** Desliga o que um navegador faz e um app não: estas teclas e o menu do botão direito, fora dos campos de texto. */
+export function leaveBrowserOut(): void {
+  addEventListener("contextmenu", (event) => {
+    if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+  });
+  addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+    if (BROWSER_KEYS.has(key) || (event.ctrlKey && BROWSER_COMMANDS.has(key))) event.preventDefault();
+  });
+}

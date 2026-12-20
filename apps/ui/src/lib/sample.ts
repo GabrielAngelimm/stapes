@@ -2,7 +2,7 @@
 // jogador experimentar o painel. No navegador, durante o desenvolvimento, é o motor inteiro (`dev/`).
 
 import type { EngineHandlers, EngineLink, WatchSubject } from "./engine";
-import { ADJUSTMENT, DEFAULT_BLIND_SHIELD, clampTo, gainFor } from "./levels";
+import { ADJUSTMENT, clampTo, gainFor } from "./levels";
 import type {
   GameArt,
   GameKey,
@@ -39,9 +39,15 @@ export interface Sample {
   settings?: Partial<Settings>;
 }
 
+/** Quanto um jogo novo abre mais baixo, até o jogador escolher outra proteção. */
+const DEFAULT_BLIND_SHIELD = -12;
 const NEEDED_SECONDS = 20;
 /** De quanto em quanto tempo o motor manda um quadro do medidor. */
 const FRAME_MS = 66;
+/** Quanto a biblioteca leva para chegar. */
+const LIBRARY_MS = 120;
+/** Quanto depois de a página abrir o jogo tocando dá o aviso dele. */
+const NOTICE_MS = 300;
 
 /** Um quadro do medidor que oscila como um jogo de verdade. */
 const meterFrame = (session: SessionView, t: number): MeterFrame => {
@@ -58,7 +64,7 @@ export class SampleEngine implements EngineLink {
   #referenceLufs: number;
   #settings: Settings;
   #heardSeconds = 14;
-  #handlers: EngineHandlers | null = null;
+  #handlers: EngineHandlers = {};
 
   constructor({ games, referenceLufs, playing, silent = false, settings }: Sample) {
     this.#games = structuredClone(games);
@@ -76,8 +82,12 @@ export class SampleEngine implements EngineLink {
 
   connect(handlers: EngineHandlers): () => void {
     this.#handlers = handlers;
-    handlers.hello?.("1.0.0");
-    handlers.snapshot(this.#snapshot());
+    handlers.hello?.("1.0.0", true);
+    handlers.snapshot?.(this.#snapshot());
+    const notice = setTimeout(() => {
+      const session = this.#session();
+      if (session) handlers.gameOpened?.(session);
+    }, NOTICE_MS);
     const meter = setInterval(() => {
       const session = this.#session();
       if (session && !this.#silent) handlers.meter?.(meterFrame(session, performance.now()));
@@ -85,17 +95,18 @@ export class SampleEngine implements EngineLink {
     const measuring = setInterval(() => {
       if (this.#silent || this.#session()?.state.kind !== "measuring") return;
       this.#heardSeconds = (this.#heardSeconds + 1) % (NEEDED_SECONDS + 1);
-      handlers.snapshot(this.#snapshot());
+      handlers.snapshot?.(this.#snapshot());
     }, 1000);
     return () => {
+      clearTimeout(notice);
       clearInterval(meter);
       clearInterval(measuring);
-      this.#handlers = null;
+      this.#handlers = {};
     };
   }
 
   watch(subject: WatchSubject, enabled: boolean): void {
-    if (subject === "library" && enabled) setTimeout(() => this.#handlers?.library?.(this.#library()), 120);
+    if (subject === "library" && enabled) setTimeout(() => this.#handlers.library?.(this.#library()), LIBRARY_MS);
   }
 
   send(message: ToEngine): void {
@@ -128,19 +139,8 @@ export class SampleEngine implements EngineLink {
         this.#change(message.game, (game) => (game.isGame = message.type === "isAGame"));
         break;
     }
-    this.#handlers?.snapshot(this.#snapshot());
-    this.#handlers?.library?.(this.#library());
-  }
-
-  onShowPanel(): () => void {
-    return () => {};
-  }
-
-  /** Mostra o aviso do jogo tocando logo depois de abrir a página. */
-  onGameOpened(callback: (session: SessionView) => void): () => void {
-    const session = this.#session();
-    const timer = setTimeout(() => session && callback(session), 300);
-    return () => clearTimeout(timer);
+    this.#handlers.snapshot?.(this.#snapshot());
+    this.#handlers.library?.(this.#library());
   }
 
   #change(wanted: GameKey, change: (game: SampleGame) => void): void {

@@ -1,6 +1,5 @@
-// A ponte entre a interface e o motor.
-// As telas só conhecem `EngineLink`: no app, `PipeEngine` fala com o motor pelo IPC;
-// no navegador, durante o desenvolvimento, `SampleEngine` (`sample.ts`) usa dados de exemplo.
+// A ponte entre a interface e o motor. As telas só conhecem `EngineLink`: no app, `PipeEngine` fala com o motor
+// de verdade; na apresentação e no navegador, `SampleEngine` (`sample.ts`) responde no lugar dele.
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -18,85 +17,90 @@ import {
 /** O que o motor só envia enquanto alguma janela acompanha, porque dá trabalho. */
 export type WatchSubject = "meters" | "library";
 
+/** O que uma janela quer ouvir. */
 export interface EngineHandlers {
-  snapshot: (snapshot: Snapshot) => void;
+  /** A primeira resposta. Se o motor é de outra versão (`understood` falso), ele não diz mais nada. */
+  hello?: (engineVersion: string, understood: boolean) => void;
+  snapshot?: (snapshot: Snapshot) => void;
   /** Só chega a quem acompanha `meters`. */
   meter?: (frame: MeterFrame) => void;
   /** Só chega a quem acompanha `library`. */
   library?: (library: Library) => void;
-  /** A versão do motor, que chega no hello. */
-  hello?: (engineVersion: string) => void;
+  /** O jogador clicou no ícone da bandeja. */
+  showPanel?: () => void;
+  /** Um jogo abriu o áudio, e o Stapes ajustou o volume dele. */
+  gameOpened?: (session: SessionView) => void;
 }
 
 export interface EngineLink {
-  /** Começa a receber o estado do motor. Devolve a função que para. */
+  /** Começa a ouvir o motor, que responde com o estado completo. Devolve a função que para. */
   connect(handlers: EngineHandlers): () => void;
   send(message: ToEngine): void;
   /** Começa ou para de acompanhar algo. Uma janela que fecha para sozinha. */
   watch(subject: WatchSubject, enabled: boolean): void;
-  /** Avisa quando o jogador clicou no ícone da bandeja. Devolve a função que para. */
-  onShowPanel(callback: () => void): () => void;
-  /** Avisa quando um jogo abriu o áudio e o Stapes ajustou o volume. Devolve a função que para. */
-  onGameOpened(callback: (session: SessionView) => void): () => void;
 }
 
-/** O motor de verdade, pelos pipes que a parte Rust da interface repassa como eventos. */
+/** O motor de verdade, pelos pipes que a parte nativa da interface repassa como eventos. */
 export class PipeEngine implements EngineLink {
-  #showCallbacks = new Set<() => void>();
-  #openedCallbacks = new Set<(session: SessionView) => void>();
-  // Ouve o motor durante toda a vida da janela (a interface só existe enquanto é usada). Só o que é para
-  // ela: o `listen` geral também receberia o que vai para as outras.
-  #listening = getCurrentWebviewWindow().listen<ToUi>("engine", ({ payload: message }) => {
-    if (message.type === "showPanel") this.#showCallbacks.forEach((callback) => callback());
-    if (message.type === "gameOpened") this.#openedCallbacks.forEach((callback) => callback(message));
-    this.#dispatch?.(message);
-  });
-  #dispatch: ((message: ToUi) => void) | null = null;
+  #handlers: EngineHandlers = {};
+  // Durante toda a vida da janela. Só o que é para ela: o `listen` geral também receberia o que vai para as outras.
+  readonly #listening = getCurrentWebviewWindow().listen<ToUi>("engine", ({ payload }) => this.#receive(payload));
 
   connect(handlers: EngineHandlers): () => void {
-    this.#dispatch = (message) => {
-      if (message.type === "snapshot") handlers.snapshot(message);
-      else if (message.type === "meter") handlers.meter?.(message);
-      else if (message.type === "library") handlers.library?.(message);
-      else if (message.type === "hello") handlers.hello?.(message.engineVersion);
-    };
-    // O motor responde ao hello com o estado completo: só pergunta quando já está ouvindo.
-    void this.#listening.then(() => this.send({ type: "hello", protocol: PROTOCOL_VERSION }));
+    this.#handlers = handlers;
+    this.send({ type: "hello", protocol: PROTOCOL_VERSION });
+    if (handlers.gameOpened) void this.#takeNotice();
     return () => {
-      this.#dispatch = null;
+      this.#handlers = {};
     };
   }
 
   send(message: ToEngine): void {
-    this.#ask("send_to_engine", { command: message });
+    void this.#ask("send_to_engine", { command: message });
   }
 
   watch(subject: WatchSubject, enabled: boolean): void {
-    this.#ask("watch", { subject, enabled });
+    void this.#ask("watch", { subject, enabled });
+  }
+
+  #receive(message: ToUi): void {
+    const handlers = this.#handlers;
+    switch (message.type) {
+      case "hello":
+        handlers.hello?.(message.engineVersion, message.protocol === PROTOCOL_VERSION);
+        break;
+      case "snapshot":
+        handlers.snapshot?.(message);
+        break;
+      case "meter":
+        handlers.meter?.(message);
+        break;
+      case "library":
+        handlers.library?.(message);
+        break;
+      case "showPanel":
+        handlers.showPanel?.();
+        break;
+      case "gameOpened":
+        handlers.gameOpened?.(message);
+        break;
+    }
+  }
+
+  /** O aviso que chegou enquanto esta janela carregava: foi ele que a criou. */
+  async #takeNotice(): Promise<void> {
+    const session = await this.#ask<SessionView | null>("take_latest_notice");
+    if (session) this.#handlers.gameOpened?.(session);
   }
 
   /** Espera a janela estar ouvindo: a resposta de um pedido feito antes disso se perderia. */
-  #ask(command: string, args: Record<string, unknown>): void {
-    void this.#listening
-      .then(() => invoke(command, args))
-      .catch((error: unknown) => {
-        console.warn("Stapes: comando não entregue ao motor", error);
-      });
-  }
-
-  onShowPanel(callback: () => void): () => void {
-    this.#showCallbacks.add(callback);
-    return () => this.#showCallbacks.delete(callback);
-  }
-
-  /** Inclui o aviso que chegou enquanto esta janela ainda carregava (foi ele que a criou). */
-  onGameOpened(callback: (session: SessionView) => void): () => void {
-    this.#openedCallbacks.add(callback);
-    void this.#listening
-      .then(() => invoke<SessionView | null>("take_latest_notice"))
-      .then((session) => {
-        if (session && this.#openedCallbacks.has(callback)) callback(session);
-      });
-    return () => this.#openedCallbacks.delete(callback);
+  async #ask<Answer>(command: string, args?: Record<string, unknown>): Promise<Answer | null> {
+    try {
+      await this.#listening;
+      return await invoke<Answer>(command, args);
+    } catch (error) {
+      console.warn("Stapes: o motor não recebeu um pedido", error);
+      return null;
+    }
   }
 }

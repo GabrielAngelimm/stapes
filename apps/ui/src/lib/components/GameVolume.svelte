@@ -8,79 +8,51 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import { pull, stepOfKey } from "../fader";
   import { LIMITS } from "../format";
   import {
-    GAME_STEP,
     LEVEL_MAX,
-    gainFor,
     gameStops,
     gameVolume,
-    isSameAdjustment,
+    isMeasured,
+    knownSound,
     limitOf,
+    loweredBy,
     nearestStop,
-    neighborStop,
+    stopAfter,
     toLevel,
-    type GameStop,
     type Limit,
+    type Sound,
+    type Step,
+    type Way,
   } from "../levels";
   import { bump } from "../motion";
-  import type { SessionState } from "../protocol";
+  import type { GameTuning } from "../tuning.svelte";
   import Icon from "./Icon.svelte";
   import LevelMeter from "./LevelMeter.svelte";
   import MeasureProgress from "./MeasureProgress.svelte";
   import VolumeReadout from "./VolumeReadout.svelte";
 
   interface Props {
-    title: string;
-    /** Nulo enquanto o jogo não foi medido. */
-    loudnessLufs: number | null;
-    /** O que o Stapes tira do jogo agora. */
-    gainDb: number;
-    adjustmentDb: number;
-    referenceLufs: number;
-    /** Sem proteção, o volume é o do próprio jogo, e não há o que ajustar. */
-    ignored: boolean;
-    measuring: Extract<SessionState, { kind: "measuring" }> | null;
+    tuning: GameTuning;
     /** O som de agora, para um jogo aberto. Sem ele, o medidor mostra o volume conhecido. */
-    live?: { inputLufs: number; outputLufs: number };
+    live?: Sound | null;
     /** O número fica no meio, entre as teclas, como no detalhe de um jogo. */
     centered?: boolean;
-    onchange: (adjustmentDb: number) => void;
     /** O que se diz embaixo do volume, em duas linhas. O motivo de ele não ir além toma o lugar delas. */
     children?: Snippet;
   }
-  let { title, loudnessLufs, gainDb, adjustmentDb, referenceLufs, ignored, measuring, live, centered = false, onchange, children }: Props = $props();
+  let { tuning, live = null, centered = false, children }: Props = $props();
 
-  /** O ajuste que o jogador escolheu agora, até o motor confirmar: a capa não espera por ele. */
-  let wanted = $state<number | null>(null);
-  let dragging = $state(false);
-  const applied = $derived(adjustmentDb);
-  $effect(() => {
-    void applied;
-    void referenceLufs;
-    wanted = null;
-  });
+  const game = $derived(tuning.game);
+  const label = $derived(`Volume de ${game.title}`);
+  const volume = $derived(gameVolume(game));
+  /** Sem proteção, o volume é o do próprio jogo, e não há o que ajustar. */
+  const stops = $derived(game.ignored || !isMeasured(game) ? [] : gameStops(game.loudnessLufs, tuning.referenceLufs));
+  /** Aonde o jogo vai, mesmo enquanto o som ainda desliza até lá. */
+  const level = $derived(isMeasured(game) ? toLevel(game.loudnessLufs - loweredBy(game, tuning.referenceLufs)) : 0);
+  const stopFor = (step: Step) => stopAfter(stops, game.adjustmentDb, step);
 
-  const adjustment = $derived(wanted ?? applied);
-  const gain = $derived(wanted === null || loudnessLufs === null ? gainDb : gainFor(loudnessLufs, wanted, referenceLufs));
-  const volume = $derived(gameVolume({ loudnessLufs, gainDb: gain }));
-  const known = $derived({
-    inputLufs: loudnessLufs,
-    outputLufs: loudnessLufs === null ? null : loudnessLufs + gain,
-  });
-
-  const stopsOf = (step: number) =>
-    ignored || loudnessLufs === null ? [] : gameStops(loudnessLufs, referenceLufs, step);
-  const wide = $derived(stopsOf(GAME_STEP.wide));
-  const fine = $derived(stopsOf(GAME_STEP.fine));
-  const level = $derived(
-    loudnessLufs === null ? 0 : toLevel(loudnessLufs + gainFor(loudnessLufs, adjustment, referenceLufs)),
-  );
-  // Depois do último múltiplo de 5, as teclas ainda vão até a ponta: apagada quer dizer que acabou mesmo.
-  const lower = $derived(neighborStop(wide, adjustment, "lower") ?? neighborStop(fine.slice(0, 1), adjustment, "lower"));
-  const higher = $derived(neighborStop(wide, adjustment, "higher") ?? neighborStop(fine.slice(-1), adjustment, "higher"));
-
-  type Way = "lower" | "higher";
   /** Quanto o aviso fica depois da última tentativa: dá para ler as duas linhas sem pressa. */
   const NOTE_MS = 4500;
   /** A última tentativa de ir além, enquanto o aviso dela está na tela. Cada uma o acende de novo. */
@@ -90,114 +62,82 @@
 
   /** O volume não vai além: a capa bate na ponta, e o aviso diz por quê. */
   function refuse(way: Way) {
-    if (loudnessLufs === null) return;
+    if (!isMeasured(game)) return;
     clearTimeout(noteTimer);
-    refusal = { why: limitOf(fine, loudnessLufs, way), attempt: (refusal?.attempt ?? 0) + 1 };
+    refusal = { why: limitOf(stops, game.loudnessLufs, way), attempt: (refusal?.attempt ?? 0) + 1 };
     if (cap) bump(cap, way === "lower" ? "left" : "right");
-  }
-  function forgetSoon() {
-    clearTimeout(noteTimer);
-    noteTimer = setTimeout(forget, NOTE_MS);
   }
   function forget() {
     clearTimeout(noteTimer);
     refusal = null;
   }
+  function forgetSoon() {
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(forget, NOTE_MS);
+  }
   $effect(() => () => clearTimeout(noteTimer));
 
   /** Uma tecla, da tela ou do teclado: anda até a parada ou, na ponta, diz por que não dá. */
-  function press(way: Way, stop: GameStop | undefined, held = false) {
+  function press(step: Step, repeated = false) {
+    const stop = stopFor(step);
     if (stop) {
       forget();
-      pick(stop);
+      tuning.choose(stop.adjustmentDb);
       return;
     }
     // Uma tecla segurada na ponta é uma tentativa só.
-    if (!held || !refusal) refuse(way);
+    if (!repeated || !refusal) refuse(step.way);
     forgetSoon();
   }
-
-  function pick(stop: GameStop | undefined) {
-    if (!stop) return;
-    if (isSameAdjustment(stop.adjustmentDb, applied)) {
-      wanted = null;
-      return;
-    }
-    wanted = stop.adjustmentDb;
-    onchange(stop.adjustmentDb);
+  function onkeydown(event: KeyboardEvent) {
+    const step = stepOfKey(event.key);
+    if (!step) return;
+    event.preventDefault();
+    press(step, event.repeat);
   }
 
-  function levelAt(event: PointerEvent): number {
-    const rail = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    return ((event.clientX - rail.left) / rail.width) * LEVEL_MAX;
-  }
-  const under = (event: PointerEvent) => nearestStop(fine, levelAt(event));
-  /** O lado para onde a capa é puxada além da ponta. */
+  /** Quanto a capa é puxada além da ponta até contar como tentativa: encostar nela, não conta. */
+  const SLACK = 2;
+  /** O lado para onde ela está sendo puxada além da ponta. */
   let pulled: Way | null = null;
-  /** Puxar um pouco além da ponta já conta, e encostar nela, não. */
   function beyond(at: number): Way | null {
-    const slack = 2;
-    if (at > (fine.at(-1)?.level ?? LEVEL_MAX) + slack) return "higher";
-    return at < (fine[0]?.level ?? 0) - slack ? "lower" : null;
+    const [lowest, highest] = [stops[0], stops.at(-1)];
+    if (highest && at > highest.level + SLACK) return "higher";
+    return lowest && at < lowest.level - SLACK ? "lower" : null;
   }
-  function down(event: PointerEvent) {
-    dragging = true;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    move(event);
-  }
-  function move(event: PointerEvent) {
-    if (!dragging) return;
-    wanted = under(event)?.adjustmentDb ?? null;
-    const way = beyond(levelAt(event));
+  function onmove(at: number) {
+    const stop = nearestStop(stops, at * LEVEL_MAX);
+    if (stop) tuning.hold(stop.adjustmentDb);
+    const way = beyond(at * LEVEL_MAX);
     if (way === pulled) return;
     pulled = way;
     if (way) refuse(way);
     else forget();
   }
-  function up(event: PointerEvent) {
-    if (!dragging) return;
-    dragging = false;
+  function letGo() {
     if (pulled) forgetSoon();
     pulled = null;
-    pick(under(event));
   }
-  /** Como em qualquer controle deslizante: as setas dão o passo fino, e Page Up e Page Down, o largo. */
-  function reached(key: string): [Way, GameStop | undefined] | null {
-    switch (key) {
-      case "ArrowRight":
-      case "ArrowUp":
-        return ["higher", neighborStop(fine, adjustment, "higher")];
-      case "ArrowLeft":
-      case "ArrowDown":
-        return ["lower", neighborStop(fine, adjustment, "lower")];
-      case "PageUp":
-        return ["higher", higher];
-      case "PageDown":
-        return ["lower", lower];
-      case "Home":
-        return ["lower", fine[0]];
-      case "End":
-        return ["higher", fine.at(-1)];
-      default:
-        return null;
-    }
+  function ondrop(at: number) {
+    letGo();
+    const stop = nearestStop(stops, at * LEVEL_MAX);
+    if (stop) tuning.choose(stop.adjustmentDb);
   }
-  function onkeydown(event: KeyboardEvent) {
-    const next = reached(event.key);
-    if (!next) return;
-    event.preventDefault();
-    press(...next, event.repeat);
+  function oncancel() {
+    letGo();
+    tuning.release();
   }
 </script>
 
 <!-- Apagada, a tecla ainda responde: é apertando que se descobre por que ela está assim. -->
-{#snippet key(way: Way, label: string, icon: "minus" | "plus", stop: GameStop | undefined)}
+{#snippet key(way: Way, name: string, icon: "minus" | "plus")}
+  {@const step = { way, stride: "wide" } as const}
   <button
     class="st-btn st-btn--icon"
     type="button"
-    aria-label={label}
-    aria-disabled={!stop}
-    onclick={() => press(way, stop)}
+    aria-label={name}
+    aria-disabled={!stopFor(step)}
+    onclick={() => press(step)}
   >
     <Icon name={icon} />
   </button>
@@ -205,40 +145,33 @@
 
 <div class="game-volume" class:centered>
   <div class="top">
-    <div class="st-figure" class:wide={measuring}>
-      {#if measuring}
-        <MeasureProgress {...measuring} />
+    <div class="st-figure" class:wide={game.measuring}>
+      {#if game.measuring}
+        <MeasureProgress {...game.measuring} />
       {:else if volume}
         <VolumeReadout {volume} large />
       {:else}
         <span class="heading muted">Ainda sem medição</span>
       {/if}
     </div>
-    {#if fine.length > 0}
-      <div class="keys" role="group" aria-label={`Volume de ${title}`}>
-        {@render key("lower", "Mais baixo", "minus", lower)}
-        {@render key("higher", "Mais alto", "plus", higher)}
+    {#if stops.length > 0}
+      <div class="keys" role="group" aria-label={label}>
+        {@render key("lower", "Mais baixo", "minus")}
+        {@render key("higher", "Mais alto", "plus")}
       </div>
     {/if}
   </div>
-  <div class="scale" class:dragging>
-    <LevelMeter {...live ?? known} {referenceLufs} large labelled />
-    {#if fine.length > 0}
-      <div
-        class="rail"
-        role="presentation"
-        onpointerdown={down}
-        onpointermove={move}
-        onpointerup={up}
-        onpointercancel={up}
-      >
+  <div class="scale" class:dragging={tuning.held}>
+    <LevelMeter sound={live ?? knownSound(game)} referenceLufs={tuning.referenceLufs} large labelled />
+    {#if stops.length > 0}
+      <div class="rail st-rail" role="presentation" use:pull={{ onmove, ondrop, oncancel }}>
         <button
           class="st-cap"
           type="button"
           role="slider"
-          aria-label={`Volume de ${title}`}
-          aria-valuemin={0}
-          aria-valuemax={LEVEL_MAX}
+          aria-label={label}
+          aria-valuemin={stops[0]?.level}
+          aria-valuemax={stops.at(-1)?.level}
           aria-valuenow={Math.round(level)}
           style:left="{(100 * level) / LEVEL_MAX}%"
           {onkeydown}
@@ -298,8 +231,6 @@
     position: absolute;
     inset: -6px 0 auto;
     height: 28px;
-    cursor: pointer;
-    touch-action: none;
   }
   .rail .st-cap {
     transition: left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);

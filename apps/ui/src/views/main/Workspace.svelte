@@ -3,10 +3,12 @@
   Stapes ao lado. O detalhe de um jogo é uma gaveta à direita da biblioteca.
 -->
 <script lang="ts">
+  import type { Action } from "../../lib/actions";
   import Icon from "../../lib/components/Icon.svelte";
   import StatusText from "../../lib/components/StatusText.svelte";
-  import { describeState, formatLevel } from "../../lib/format";
-  import { DEFAULT_REFERENCE } from "../../lib/levels";
+  import { describeStatus } from "../../lib/format";
+  import { withSessions } from "../../lib/game";
+  import { levelOf, liveSound } from "../../lib/levels";
   import { countByFilter } from "../../lib/library";
   import { moveTo } from "../../lib/motion";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot, ToEngine } from "../../lib/protocol";
@@ -16,161 +18,143 @@
   import VolumeView from "./VolumeView.svelte";
 
   interface Props {
-    snapshot: Snapshot | null;
+    snapshot: Snapshot;
     games: LibraryGame[];
     meter: MeterFrame | null;
-    engineVersion: string | null;
+    version: string | null;
     send: (message: ToEngine) => void;
-    onisgame: (game: GameKey, isGame: boolean) => void;
     /** Ver a apresentação de novo. */
     onpresent: () => void;
   }
-  let { snapshot, games, meter, engineVersion, send, onisgame, onpresent }: Props = $props();
+  let { snapshot, games, meter, version, send, onpresent }: Props = $props();
 
-  const SECTIONS = ["library", "volume", "settings"] as const;
-  type Section = (typeof SECTIONS)[number];
+  const SECTIONS = [
+    { id: "library", name: "Biblioteca", icon: "library" },
+    { id: "volume", name: "Seu volume", icon: "headphones" },
+    { id: "settings", name: "Ajustes", icon: "sliders" },
+  ] as const;
+  type Section = (typeof SECTIONS)[number]["id"];
+  const placeOf = (section: Section) => SECTIONS.findIndex(({ id }) => id === section);
+
   let section = $state<Section>("library");
   let selected = $state<GameKey | null>(null);
 
-  const referenceLufs = $derived(snapshot?.referenceLufs ?? DEFAULT_REFERENCE);
-  const selectedGame = $derived(games.find((g) => g.game === selected) ?? null);
-  const selectedSession = $derived(snapshot?.sessions.find((s) => s.game === selected));
+  const { referenceLufs, sessions, settings } = $derived(snapshot);
+  const library = $derived(withSessions(games, sessions));
+  /** O jogo na gaveta. */
+  const detail = $derived(section === "library" ? library.find(({ game }) => game === selected) : undefined);
+  const detailSession = $derived(sessions.find(({ game }) => game === selected));
+  /** O número ao lado de cada seção. */
+  const beside = $derived<Record<Section, number | null>>({
+    library: countByFilter(library).all || null,
+    volume: levelOf(referenceLufs),
+    settings: null,
+  });
 
-  let body = $state<HTMLElement | null>(null);
-  /** Como o jogo aberto chegou ao detalhe: junto com a gaveta, no lugar de outro, ou na hora. */
+  let body = $state<HTMLElement>();
+  /** Como o jogo chegou à gaveta. */
   let arrival = $state<Arrival>("still");
 
-  /** A capa de um jogo na lista aberta, se ela está à vista. */
+  /** A linha de um jogo na lista. */
+  const rowOf = (game: GameKey) => body?.querySelector<HTMLElement>(`[data-game="${CSS.escape(game)}"]`);
+  /** A capa dele, se ela está à vista. */
   function coverOf(game: GameKey): HTMLElement | null {
-    const cover = body?.querySelector<HTMLElement>(`[data-game="${CSS.escape(game)}"] .st-cover`);
+    const cover = rowOf(game)?.querySelector<HTMLElement>(".st-cover");
     const list = cover?.closest(".st-scroll")?.getBoundingClientRect();
     if (!cover || !list) return null;
     const { top, height } = cover.getBoundingClientRect();
     const middle = top + height / 2;
     return middle > list.top && middle < list.bottom ? cover : null;
   }
-  /** A arte do jogo aberto no detalhe, e não a do anterior, que ainda está sumindo. */
+  /** A arte do jogo aberto na gaveta, e não a do anterior, que ainda está sumindo. */
   const heroArt = () => body?.querySelector<HTMLElement>("aside .art img:not([inert]), aside .who .st-cover") ?? null;
 
   /** Troca de seção: a página vem do lado do menu para onde o jogador foi. */
   function go(next: Section) {
     if (next === section) return;
-    const change = SECTIONS.indexOf(next) > SECTIONS.indexOf(section) ? "down" : "up";
-    moveTo([change], () => (section = next));
+    void moveTo([placeOf(next) > placeOf(section) ? "down" : "up"], () => (section = next));
   }
+
   /**
-   * Abre o detalhe: a gaveta entra pela direita, e a capa clicada voa até ela. Com a gaveta já
-   * aberta, nada voa: só ela muda, de um jogo para o outro. Sem capa (as setas do teclado), na hora.
+   * Abre a gaveta: ela entra pela direita, e a capa clicada voa até ela. Com ela já aberta, nada voa: só o
+   * jogo muda. Sem capa (as setas do teclado), na hora.
    */
   function open(game: GameKey, cover: HTMLElement | null = null) {
-    const isOpen = section === "library" && selectedGame !== null;
+    const isOpen = detail !== undefined;
     if (isOpen && game === selected) return;
     const show = () => {
       arrival = !isOpen ? "drawer" : cover ? "swap" : "still";
       section = "library";
       selected = game;
     };
-    if (!isOpen) moveTo(section === "library" ? ["open"] : ["up", "open"], show, { from: cover, to: heroArt });
-    else if (cover) moveTo(["swap"], show, { to: heroArt });
+    if (!isOpen) void moveTo(section === "library" ? ["open"] : ["up", "open"], show, { from: cover, to: heroArt });
+    else if (cover) void moveTo(["swap"], show, { to: heroArt });
     else show();
   }
-  /** Fecha o detalhe: a gaveta volta pela direita, e a arte volta a ser a capa na lista. */
-  function close() {
+
+  /**
+   * Fecha a gaveta: ela volta pela direita, e a arte volta a ser a capa na lista. Quem estava nela continua na
+   * linha do jogo ou, se ele saiu da lista, na própria lista.
+   */
+  async function close(update?: () => void) {
     const game = selected;
-    if (section !== "library" || game === null) return;
-    const art = coverOf(game) && heroArt();
-    moveTo(["close"], () => (selected = null), art ? { from: art, to: () => coverOf(game) } : undefined);
+    if (!detail || game === null) return;
+    const wasInside = body?.querySelector("aside")?.contains(document.activeElement);
+    const art = update ? null : coverOf(game) && heroArt();
+    const leave = () => {
+      selected = null;
+      update?.();
+    };
+    await moveTo(["close"], leave, art ? { from: art, to: () => coverOf(game) } : undefined);
+    const back = rowOf(game) ?? body?.querySelector<HTMLElement>("[role=listbox]");
+    if (wasInside) back?.focus({ preventScroll: true });
   }
 
-  /** Algo que não é jogo sai da biblioteca, e a gaveta dele fecha junto, dentro da mesma animação. */
-  function setIsGame(game: GameKey, isGame: boolean) {
-    moveTo([isGame ? "swap" : "close"], () => {
-      if (!isGame) selected = null;
-      onisgame(game, isGame);
-    });
+  /** O jogador confirmou uma ação. Algo que não é jogo sai da biblioteca, e a gaveta dele fecha junto. */
+  function act(action: Action, game: GameKey) {
+    const tell = () => send({ type: action, game });
+    if (action === "notAGame") void close(tell);
+    else if (action === "isAGame") void moveTo(["swap"], tell);
+    else tell();
   }
-
-  const status = $derived.by(() => {
-    const session = snapshot?.sessions[0];
-    if (session) return describeState(session.state);
-    return { text: "Em espera", tone: "idle" as const };
-  });
 </script>
 
-<!-- Esc fecha o detalhe, como qualquer painel lateral. -->
-<svelte:window onkeydown={(event) => event.key === "Escape" && close()} />
+<!-- Esc fecha a gaveta, como qualquer painel lateral. -->
+<svelte:window onkeydown={({ key }) => key === "Escape" && void close()} />
 
-<div class="body st-fade" class:with-detail={section === "library" && selectedGame} bind:this={body}>
+<div class="body st-fade" class:with-detail={detail} bind:this={body}>
   <nav class="side" aria-label="Seções">
-    <div class="nav" style:--at={SECTIONS.indexOf(section)}>
+    <div class="nav" style:--at={placeOf(section)}>
       <!-- O destaque da seção aberta desliza até a próxima. -->
       <span class="pill" aria-hidden="true"></span>
-      <button
-        type="button"
-        class="item"
-        aria-current={section === "library" ? "page" : undefined}
-        onclick={() => go("library")}
-      >
-        <Icon name="library" />Biblioteca<span class="n">{countByFilter(games).all || ""}</span>
-      </button>
-      <button
-        type="button"
-        class="item"
-        aria-current={section === "volume" ? "page" : undefined}
-        onclick={() => go("volume")}
-      >
-        <Icon name="headphones" />Seu volume<span class="n">{formatLevel(referenceLufs)}</span>
-      </button>
-      <button
-        type="button"
-        class="item"
-        aria-current={section === "settings" ? "page" : undefined}
-        onclick={() => go("settings")}
-      >
-        <Icon name="sliders" />Ajustes
-      </button>
+      {#each SECTIONS as { id, name, icon } (id)}
+        <button type="button" class="item" aria-current={section === id ? "page" : undefined} onclick={() => go(id)}>
+          <Icon name={icon} />{name}<span class="n">{beside[id]}</span>
+        </button>
+      {/each}
     </div>
     <div class="side-foot">
-      <StatusText text={status.text} tone={status.tone} />
+      <StatusText {...describeStatus(sessions[0])} />
     </div>
   </nav>
 
-  {#if section === "settings" && snapshot}
-    <SettingsView
-      settings={snapshot.settings}
-      referenceLufs={snapshot.referenceLufs}
-      {engineVersion}
-      {send}
-      {onpresent}
-    />
-  {:else if section === "volume" && snapshot}
-    <VolumeView
-      {games}
-      referenceLufs={snapshot.referenceLufs}
-      chosen={snapshot.settings.referenceChosen}
-      {send}
-      onopen={(game) => open(game)}
-    />
+  {#if section === "library"}
+    <LibraryView {snapshot} games={library} {meter} {selected} onselect={open} onpickvolume={() => go("volume")} />
+  {:else if section === "volume"}
+    <VolumeView games={library} {referenceLufs} chosen={settings.referenceChosen} {send} onopen={open} />
   {:else}
-    <LibraryView
-      {snapshot}
-      {referenceLufs}
-      {games}
-      {meter}
-      {selected}
-      onselect={open}
-      onpickvolume={() => go("volume")}
-    />
+    <SettingsView {settings} {referenceLufs} {version} {send} {onpresent} />
   {/if}
-  {#if section === "library" && selectedGame}
+  {#if detail}
+    {@const { game } = detail}
     <GameDetail
-      game={selectedGame}
-      session={selectedSession}
+      game={detail}
+      live={detailSession ? liveSound(detailSession, meter) : null}
       {referenceLufs}
       {arrival}
       {send}
-      onisgame={(isGame) => setIsGame(selectedGame.game, isGame)}
-      onclose={close}
+      onconfirm={(action) => act(action, game)}
+      onclose={() => void close()}
     />
   {/if}
 </div>

@@ -1,14 +1,11 @@
-<!-- Estado escrito, sem caixa: três barras como um medidor em miniatura. -->
+<!-- Um estado escrito, sem caixa em volta: três barras como um medidor em miniatura. -->
 <script lang="ts">
-  interface Props {
-    text: string;
-    tone: "on" | "wait" | "idle" | "loud";
-    bars?: boolean;
-  }
-  let { text, tone, bars = true }: Props = $props();
+  import type { Status } from "../format";
+
+  let { text, tone }: Status = $props();
 </script>
 
-<span class="st-state" class:st-state--on={tone === "on"} class:st-state--wait={tone === "wait"} class:st-state--loud={tone === "loud"}>
-  {#if bars}<span class="st-bars" aria-hidden="true"><i></i><i></i><i></i></span>{/if}
+<span class={["st-state", `st-state--${tone}`]}>
+  <span class="st-bars" aria-hidden="true"><i></i><i></i><i></i></span>
   {text}
 </span>

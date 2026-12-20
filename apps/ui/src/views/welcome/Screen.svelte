@@ -1,14 +1,12 @@
 <!--
   A tela do computador: um jogo que abre, depois um novo e, no fim, o canto do Windows em que o Stapes fica,
-  com o painel aberto. O painel é o do app, com o primeiro jogo: dá para experimentar. Sem a arte de um jogo,
-  a tela diz o que abriria ali, em vez de inventar um.
+  com o painel aberto.
 -->
 <script lang="ts">
   import Mark from "../../lib/components/Mark.svelte";
   import { gameImage } from "../../lib/image.svelte";
-  import { SampleEngine } from "../../lib/sample";
-  import Flyout from "../Flyout.svelte";
-  import type { Cast } from "./cast";
+  import { ANY_GAME, type Cast } from "./cast";
+  import DemoPanel from "./DemoPanel.svelte";
 
   interface Props {
     cast: Cast;
@@ -19,20 +17,13 @@
     /** O canto do Windows, com o painel aberto. */
     tray: boolean;
     referenceLufs: number;
+    /** O jogador pediu, no painel, para abrir o Stapes. */
+    onopen: () => void;
   }
-  let { cast, isNew, opening, tray, referenceLufs }: Props = $props();
+  let { cast, isNew, opening, tray, referenceLufs, onopen }: Props = $props();
 
-  const art = gameImage(() => (isNew ? cast.unknown : cast.loud)?.art.hero ?? null);
+  const art = gameImage(() => [(isNew ? cast.unknown : cast.loud)?.art.hero ?? null]);
 
-  const ANY_GAME = { game: "exe:jogo.exe", title: "Seu jogo", art: { cover: null, banner: null, hero: null } };
-  const demo = $derived.by(() => {
-    const { game, title, art } = cast.loud ?? ANY_GAME;
-    return new SampleEngine({
-      games: [{ game, title, art, loudnessLufs: cast.loudnessLufs }],
-      playing: game,
-      referenceLufs,
-    });
-  });
   const now = new Date();
   const time = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const date = now.toLocaleDateString("pt-BR");
@@ -47,7 +38,7 @@
     {/if}
   {/key}
   {#if tray}
-    <div class="panel"><Flyout engine={demo} visible /></div>
+    <div class="panel"><DemoPanel {cast} {referenceLufs} {onopen} /></div>
     <div class="taskbar" aria-hidden="true">
       <svg class="st-ico" viewBox="0 0 16 16"><path d="m4.5 9.8 3.5-3.6 3.5 3.6" /></svg>
       <span class="stapes"><Mark size={18} plate="muff" /></span>

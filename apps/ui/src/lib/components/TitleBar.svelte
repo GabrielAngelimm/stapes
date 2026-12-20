@@ -3,45 +3,28 @@
   maximizam, e os três botões ficam onde o jogador espera.
 -->
 <script lang="ts">
-  import { isTauri } from "@tauri-apps/api/core";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
-
+  import { closeWindow, minimizeWindow, onMaximized, toggleMaximizeWindow } from "../native";
   import Icon from "./Icon.svelte";
   import Mark from "./Mark.svelte";
 
-  const native = isTauri();
   let maximized = $state(false);
-
-  $effect(() => {
-    if (!native) return;
-    const window = getCurrentWindow();
-    const update = () => void window.isMaximized().then((value) => (maximized = value));
-    update();
-    const stop = window.onResized(update);
-    return () => void stop.then((unlisten) => unlisten());
-  });
-
-  const minimize = () => native && void getCurrentWindow().minimize();
-  const toggleMaximize = () => native && void getCurrentWindow().toggleMaximize();
-  const close = () => native && void getCurrentWindow().close();
+  $effect(() => onMaximized((value) => (maximized = value)));
 </script>
 
 <header class="titlebar" data-tauri-drag-region>
   <span class="mark" data-tauri-drag-region><Mark size={16} /></span>
   <span class="caption name" data-tauri-drag-region>Stapes</span>
-  <span class="grow" data-tauri-drag-region></span>
-  <button class="wc" type="button" aria-label="Minimizar" onclick={minimize}><Icon name="minus" /></button>
-  <button class="wc" type="button" aria-label={maximized ? "Restaurar" : "Maximizar"} onclick={toggleMaximize}>
+  <button class="wc" type="button" aria-label="Minimizar" onclick={minimizeWindow}><Icon name="minus" /></button>
+  <button class="wc" type="button" aria-label={maximized ? "Restaurar" : "Maximizar"} onclick={toggleMaximizeWindow}>
     <Icon name={maximized ? "restore" : "maximize"} />
   </button>
-  <button class="wc close" type="button" aria-label="Fechar" onclick={close}><Icon name="close" /></button>
+  <button class="wc close" type="button" aria-label="Fechar" onclick={closeWindow}><Icon name="close" /></button>
 </header>
 
 <style>
   .titlebar {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
     height: 36px;
     padding-left: 14px;
     background: var(--surface);
@@ -55,11 +38,9 @@
     pointer-events: none;
   }
   .name {
-    color: var(--ink-muted);
-  }
-  .grow {
     flex: 1;
-    align-self: stretch;
+    margin-left: var(--space-2);
+    color: var(--ink-muted);
   }
   .wc {
     display: grid;

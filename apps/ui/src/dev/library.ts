@@ -3,8 +3,10 @@
 // (`scripts/steam-art.mjs`).
 //
 // `?cena=` escolhe a situação: `tocando` (a padrão), `medindo`, `mudo` (medindo um jogo em silêncio),
-// `parado`, `novo` (a primeira vez que o Stapes abre) ou `sem-steam`.
+// `parado`, `novo` (a primeira vez que o Stapes abre), `sem-steam`, `esperando` (o motor não responde) ou
+// `outra-versao` (ele é de outra versão do Stapes).
 
+import type { EngineHandlers, EngineLink } from "../lib/engine";
 import { DEFAULT_REFERENCE, toLufs } from "../lib/levels";
 import { SampleEngine, type SampleGame } from "../lib/sample";
 
@@ -42,8 +44,18 @@ const GAMES: SampleGame[] = [
 /** Como a biblioteca é na primeira vez: nada foi medido, nem aberto com o Stapes. */
 const UNTOUCHED = GAMES.map(({ game, title, art }) => ({ game, title, art }));
 
+/** Um motor que só diz isto, e nada mais. */
+const saying = (first: (handlers: EngineHandlers) => void): EngineLink => ({
+  connect(handlers) {
+    first(handlers);
+    return () => {};
+  },
+  send() {},
+  watch() {},
+});
+
 /** O motor da cena pedida no endereço. */
-export function openScene(): SampleEngine {
+export function openScene(): EngineLink {
   const library = { games: GAMES, referenceLufs: toLufs(47) };
   switch (new URLSearchParams(location.search).get("cena")) {
     case "medindo":
@@ -60,6 +72,10 @@ export function openScene(): SampleEngine {
       });
     case "sem-steam":
       return new SampleEngine({ ...library, games: [] });
+    case "esperando":
+      return saying(() => {});
+    case "outra-versao":
+      return saying(({ hello }) => hello?.("2.0.0", false));
     default:
       return new SampleEngine({ ...library, playing: LOUD.game });
   }

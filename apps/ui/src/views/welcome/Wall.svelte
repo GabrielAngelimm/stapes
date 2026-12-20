@@ -8,29 +8,27 @@
   import { Tween, prefersReducedMotion } from "svelte/motion";
 
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
-  import Slider from "../../lib/components/Slider.svelte";
-  import { LEVEL_MAX, YOUR_VOLUME, firstOpeningExample, toLevel, toLufs } from "../../lib/levels";
+  import VolumeSlider from "../../lib/components/VolumeSlider.svelte";
+  import { LEVEL_MAX, firstOpeningExample, levelOf, toLufs, type Sound } from "../../lib/levels";
   import { fade } from "../../lib/motion";
-  import type { SceneSound } from "../../lib/scene.svelte";
+  import type { YourVolume } from "../../lib/tuning.svelte";
 
   interface Props {
     /** O que as luzes contam: um jogo alto, o volume do jogador ou um jogo novo. */
     story: "loud" | "volume" | "first";
     /** O volume do jogo alto, sozinho. */
     loudnessLufs: number;
-    /** O volume do jogador, de 0 a 100. */
-    level: number;
-    /** Ele está arrastando: as luzes acompanham na hora. */
-    dragging: boolean;
+    /** O volume do jogador, que ele escolhe aqui mesmo. */
+    yours: YourVolume;
     blindShieldDb: number;
     /** A cena que o jogador ouve agora: as luzes dançam com ela. */
-    sound: SceneSound | null;
+    sound: Sound | null;
     /** O jogo acabou de abrir, e o som dele ainda vai chegar. */
     arriving: boolean;
-    oninput: (level: number) => void;
-    oncommit: (level: number) => void;
   }
-  let { story, loudnessLufs, level, dragging, blindShieldDb, sound, arriving, oninput, oncommit }: Props = $props();
+  let { story, loudnessLufs, yours, blindShieldDb, sound, arriving }: Props = $props();
+
+  const { level, lufs } = $derived(yours);
 
   /** Quando o som do jogo chega, e quanto leva até o volume dele. */
   const ARRIVAL = { delay: 650, duration: 1300 } as const;
@@ -40,8 +38,8 @@
   const APART = 9;
 
   /** Um jogo novo e alto demais: o volume dele, aquele em que ele abre e o que ganha depois de medido. */
-  const fresh = $derived(firstOpeningExample(blindShieldDb, toLufs(level)));
-  const original = $derived(story === "first" ? fresh.original : Math.round(toLevel(loudnessLufs)));
+  const fresh = $derived(firstOpeningExample(blindShieldDb, lufs));
+  const original = $derived(story === "first" ? fresh.original : levelOf(loudnessLufs));
 
   /** Um jogo novo acabou de ser medido. Escolher outra proteção o abre de novo. */
   let known = $state(false);
@@ -56,12 +54,12 @@
   // svelte-ignore state_referenced_locally
   const alone = new Tween(arriving ? 0 : original, { easing: cubicOut });
   // svelte-ignore state_referenced_locally
-  const played = new Tween(level, { easing: cubicInOut });
+  const played = new Tween(yours.level, { easing: cubicInOut });
   const still = $derived(prefersReducedMotion.current);
   $effect(() => void alone.set(original, still ? { duration: 0 } : ARRIVAL));
   $effect(() => {
     const to = story === "volume" ? level : story === "loud" ? Math.min(original, level) : known ? fresh.measured : fresh.opening;
-    void played.set(to, { duration: still || dragging ? 0 : known ? 1100 : 420 });
+    void played.set(to, { duration: still || yours.held ? 0 : known ? 1100 : 420 });
   });
 
   const heard = $derived(story === "volume" ? played.current : Math.min(alone.current, played.current));
@@ -79,25 +77,14 @@
   </div>
   <div class="lights">
     <LevelMeter
-      inputLufs={sound?.inputLufs ?? toLufs(alone.current)}
-      outputLufs={sound?.outputLufs ?? toLufs(Math.min(alone.current, heard))}
-      referenceLufs={toLufs(level)}
+      sound={sound ?? { inputLufs: toLufs(alone.current), outputLufs: toLufs(Math.min(alone.current, heard)) }}
+      referenceLufs={lufs}
       segments={LEVEL_MAX}
       labelled={story !== "volume"}
     />
   </div>
   {#if story === "volume"}
-    <div class="fader" in:fade>
-      <Slider
-        value={level}
-        range={YOUR_VOLUME}
-        scale={{ min: 0, max: LEVEL_MAX }}
-        labelledby="welcome-title"
-        valuetext={(value) => `Seu volume ${value}`}
-        {oninput}
-        {oncommit}
-      />
-    </div>
+    <div class="fader" in:fade><VolumeSlider volume={yours} labelledby="welcome-title" /></div>
   {/if}
 </div>
 

@@ -7,23 +7,18 @@
   import type { EngineLink } from "../lib/engine";
   import { WELCOME, recall, remember } from "../lib/memory";
   import { moveTo } from "../lib/motion";
-  import type { GameKey, LibraryGame, MeterFrame, Snapshot, ToEngine } from "../lib/protocol";
-  import Workspace from "./main/Workspace.svelte";
-  import Welcome from "./welcome/Welcome.svelte";
+  import { showWindow } from "../lib/native";
+  import type { Snapshot, ToEngine } from "../lib/protocol";
+  import { EngineState } from "../lib/state.svelte";
+  import Waiting from "../views/Waiting.svelte";
+  import Workspace from "../views/main/Workspace.svelte";
+  import Welcome from "../views/welcome/Welcome.svelte";
 
-  let { engine, onready }: { engine: EngineLink; onready?: () => void } = $props();
-
-  // O motor sempre manda tudo de novo, e nada aqui muda por dentro.
-  let snapshot = $state.raw<Snapshot | null>(null);
-  /** `null` até o motor responder. */
-  let games = $state.raw<LibraryGame[] | null>(null);
-  let meter = $state.raw<MeterFrame | null>(null);
-  let engineVersion = $state<string | null>(null);
+  let { engine }: { engine: EngineLink } = $props();
 
   /** A apresentação está na tela. */
   let presenting = $state(false);
   let greeted = false;
-
   /** Na primeira vez que o Stapes abre, ele se apresenta. Quem já escolheu o volume não precisa disso. */
   function greet({ settings }: Snapshot) {
     if (greeted) return;
@@ -33,50 +28,52 @@
     presenting = true;
   }
 
+  // svelte-ignore state_referenced_locally
+  const stapes = new EngineState(engine, { snapshot: greet });
   $effect(() => {
-    const disconnect = engine.connect({
-      snapshot: (next) => {
-        greet(next);
-        snapshot = next;
-      },
-      hello: (version) => (engineVersion = version),
-      meter: (frame) => (meter = frame),
-      library: (library) => {
-        games = library.games;
-        onready?.();
-      },
-    });
     engine.watch("library", true);
     engine.watch("meters", true);
-    return disconnect;
   });
 
-  const send = (message: ToEngine) => engine.send(message);
+  // A janela nasce escondida e só aparece com o que mostrar, sem piscar vazia.
+  const ready = $derived(stapes.games !== null || stapes.outdated || stapes.late);
+  $effect(() => {
+    if (ready) showWindow();
+  });
 
-  /** A lista muda no clique: a que o motor manda em seguida só confirma. */
-  function setIsGame(game: GameKey, isGame: boolean) {
-    games = games?.map((each) => (each.game === game ? { ...each, isGame } : each)) ?? null;
-    send({ type: isGame ? "isAGame" : "notAGame", game });
+  function send(message: ToEngine) {
+    // A lista muda no clique: a que o motor manda em seguida só confirma.
+    if (message.type === "notAGame" || message.type === "isAGame") {
+      const isGame = message.type === "isAGame";
+      stapes.games = stapes.games?.map((each) => (each.game === message.game ? { ...each, isGame } : each)) ?? null;
+    }
+    engine.send(message);
   }
 
-  const present = (wanted: boolean) => moveTo(["theme"], () => (presenting = wanted));
+  const present = (wanted: boolean) => void moveTo(["dissolve"], () => (presenting = wanted));
 </script>
 
 <div class="win">
   <TitleBar />
-  {#if !presenting}
-    <Workspace
-      {snapshot}
-      games={games ?? []}
-      {meter}
-      {engineVersion}
+  {#if !stapes.snapshot || !stapes.games}
+    {#if ready}<div class="center"><Waiting outdated={stapes.outdated} /></div>{/if}
+  {:else if presenting}
+    <Welcome
+      games={stapes.games}
+      settings={stapes.snapshot.settings}
+      referenceLufs={stapes.snapshot.referenceLufs}
       {send}
-      onisgame={setIsGame}
+      onend={() => present(false)}
+    />
+  {:else}
+    <Workspace
+      snapshot={stapes.snapshot}
+      games={stapes.games}
+      meter={stapes.meter}
+      version={stapes.version}
+      {send}
       onpresent={() => present(true)}
     />
-  {:else if snapshot && games}
-    <!-- Ela mostra os jogos do próprio jogador: só começa quando eles chegam. -->
-    <Welcome {games} settings={snapshot.settings} referenceLufs={snapshot.referenceLufs} {send} onend={() => present(false)} />
   {/if}
 </div>
 
@@ -91,5 +88,9 @@
     background: var(--ground);
     color: var(--ink);
     overflow: hidden;
+  }
+  .center {
+    display: grid;
+    place-content: center;
   }
 </style>

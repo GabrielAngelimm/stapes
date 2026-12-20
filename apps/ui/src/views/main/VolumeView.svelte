@@ -7,24 +7,17 @@
   import Cover from "../../lib/components/Cover.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import LevelBar from "../../lib/components/LevelBar.svelte";
-  import Slider from "../../lib/components/Slider.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
+  import VolumeSlider from "../../lib/components/VolumeSlider.svelte";
   import { UNPROTECTED, describeLevel } from "../../lib/format";
-  import {
-    LEVEL_MAX,
-    YOUR_VOLUME,
-    clampTo,
-    gainFor,
-    gameVolume,
-    measuredGames,
-    toLevel,
-    toLufs,
-  } from "../../lib/levels";
-  import type { GameKey, LibraryGame, ToEngine } from "../../lib/protocol";
+  import type { LibraryEntry } from "../../lib/game";
+  import { LEVEL_MAX, gainFor, measuredGames, volumeWith } from "../../lib/levels";
+  import type { GameKey, ToEngine } from "../../lib/protocol";
   import { ScenePlayer } from "../../lib/scene.svelte";
+  import { YourVolume } from "../../lib/tuning.svelte";
 
   interface Props {
-    games: LibraryGame[];
+    games: LibraryEntry[];
     referenceLufs: number;
     /** O jogador já escolheu, ou o Stapes ainda usa o padrão? */
     chosen: boolean;
@@ -34,25 +27,24 @@
   }
   let { games, referenceLufs, chosen, send, onopen }: Props = $props();
 
-  /** O número enquanto o jogador arrasta; o motor só recebe quando ele solta. */
-  let dragging = $state<number | null>(null);
-  const level = $derived(dragging ?? clampTo(YOUR_VOLUME, Math.round(toLevel(referenceLufs))));
-  const lufs = $derived(toLufs(level));
+  const yours = new YourVolume(
+    () => referenceLufs,
+    (message) => send(message),
+  );
 
   const scene = new ScenePlayer();
   $effect(() => () => scene.stop());
-  $effect(() => scene.follow(lufs));
-
-  const choose = (reference: number) => send({ type: "setReference", lufs: reference });
+  $effect(() => scene.follow(yours.lufs));
 
   /** Cada jogo medido, com o volume que ele teria neste ponto do controle. */
   const rows = $derived(
-    measuredGames(games).flatMap((game) => {
-      const gainDb = game.ignored ? 0 : gainFor(game.loudnessLufs, game.adjustmentDb, lufs);
-      const volume = gameVolume({ loudnessLufs: game.loudnessLufs, gainDb });
-      return volume ? [{ game, volume }] : [];
+    measuredGames(games).map((game) => {
+      const gainDb = game.ignored ? 0 : gainFor(game.loudnessLufs, game.adjustmentDb, yours.lufs);
+      return { game, volume: volumeWith(game.loudnessLufs, gainDb) };
     }),
   );
+  /** Os jogos crescem um depois do outro, e numa lista longa os do fim não esperam por todos. */
+  const LAST_TO_WAIT = 8;
   const summary = $derived.by(() => {
     const lowered = rows.filter(({ volume }) => volume.lowered).length;
     const kept = rows.length - lowered;
@@ -66,41 +58,30 @@
 
 <main class="st-page st-scroll">
   <div class="st-head">
-    <h1 class="title">Seu volume</h1>
+    <h1 class="title" id="your-volume">Seu volume</h1>
     <p class="caption muted">O Stapes baixa até aqui os jogos mais altos. Os mais baixos ficam como estão.</p>
   </div>
 
-  <section class="board" class:dragging={dragging !== null} style:--level={level / LEVEL_MAX} aria-label="Escolher o seu volume">
+  <section class="board" class:dragging={yours.held} style:--level={yours.level / LEVEL_MAX} aria-label="Escolher o seu volume">
     <div class="line" aria-hidden="true"><i></i></div>
 
     <div class="row control">
       <div class="picked">
         <div class="number">
-          <output class="big" id="your-volume">{level}</output>
+          <output class="big">{yours.level}</output>
           <!-- Ao lado do número: escolher o volume some com o botão, e a lista fica onde está. -->
           {#if !chosen}
-            <button class="st-btn st-btn--primary" type="button" onclick={() => choose(lufs)}>Usar {level}</button>
+            <button class="st-btn st-btn--primary" type="button" onclick={() => yours.choose(yours.level)}>Usar {yours.level}</button>
           {/if}
         </div>
-        <p class="caption muted">{describeLevel(level)}</p>
+        <p class="caption muted">{describeLevel(yours.level)}</p>
       </div>
       <div class="scale">
-        <Slider
-          value={level}
-          range={YOUR_VOLUME}
-          scale={{ min: 0, max: LEVEL_MAX }}
-          labelledby="your-volume"
-          valuetext={(value) => `Seu volume ${value}`}
-          oninput={(value) => (dragging = value)}
-          oncommit={(value) => {
-            dragging = null;
-            choose(toLufs(value));
-          }}
-        />
+        <VolumeSlider volume={yours} labelledby="your-volume" />
         <div class="ends caption muted" aria-hidden="true"><span>0</span><span>{LEVEL_MAX}</span></div>
       </div>
       <div class="listen">
-        <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(lufs))}>
+        <button class="st-btn" type="button" onclick={() => (scene.playing ? scene.stop() : void scene.play(yours.lufs))}>
           {#if scene.playing}<Icon name="stop" />Parar{:else}<Icon name="play" />Ouvir uma cena{/if}
         </button>
         <p class="caption muted st-lines">
@@ -120,7 +101,7 @@
       {/if}
     </div>
     {#each rows as { game, volume }, index (game.game)}
-      <button class="row game st-hit" type="button" data-game={game.game} style:--i={index} onclick={() => onopen(game.game)}>
+      <button class="row game st-hit" type="button" style:--i={Math.min(index, LAST_TO_WAIT)} onclick={() => onopen(game.game)}>
         <span class="who">
           <Cover game={game.game} title={game.title} art={game.art} />
           <span class="names">

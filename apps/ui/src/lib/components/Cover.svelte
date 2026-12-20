@@ -14,7 +14,7 @@
   }
   let { game, title, art, large = false }: Props = $props();
 
-  const image = gameImage(() => art.cover ?? art.banner);
+  const image = gameImage(() => [art.cover, art.banner]);
 
   const initials = $derived(
     title

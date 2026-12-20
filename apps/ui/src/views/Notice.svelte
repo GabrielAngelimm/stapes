@@ -7,7 +7,8 @@
   import Cover from "../lib/components/Cover.svelte";
   import LevelMeter from "../lib/components/LevelMeter.svelte";
   import VolumeReadout from "../lib/components/VolumeReadout.svelte";
-  import { gameVolume } from "../lib/levels";
+  import { OPENS_LOW } from "../lib/format";
+  import { gameVolume, knownSound } from "../lib/levels";
   import type { SessionView } from "../lib/protocol";
 
   interface Props {
@@ -19,8 +20,9 @@
   let { session, referenceLufs, leaving }: Props = $props();
 
   const volume = $derived(gameVolume(session));
+  const sound = $derived(knownSound(session));
   const message = $derived.by(() => {
-    if (!volume) return "Começa baixo até ser medido";
+    if (!volume) return OPENS_LOW;
     return volume.lowered ? "Baixado antes do primeiro som" : "Fica como está";
   });
 </script>
@@ -30,17 +32,11 @@
     <Cover game={session.game} title={session.title} art={session.art} />
     <div class="text">
       <div class="st-row__name">{session.title}</div>
-      <p class="what">{message}</p>
+      <p class="st-row__meta">{message}</p>
     </div>
     {#if volume}<VolumeReadout {volume} />{/if}
   </div>
-  {#if session.loudnessLufs !== null}
-    <LevelMeter
-      inputLufs={session.loudnessLufs}
-      outputLufs={session.loudnessLufs + session.gainDb}
-      {referenceLufs}
-    />
-  {/if}
+  {#if sound}<LevelMeter {sound} {referenceLufs} />{/if}
 </div>
 
 <style>
@@ -57,12 +53,6 @@
   }
   .text {
     min-width: 0;
-  }
-  .what {
-    margin: 0;
-    color: var(--ink-muted);
-    font-size: 12px;
-    line-height: 16px;
   }
   .st-toast :global(.st-volume) {
     font-size: 18px;

@@ -5,26 +5,28 @@
    - o que desliza é uma capa de fader (`.st-cap`): reta, com o risco amarelo no meio;
    - o que informa são luzes (`.st-meter`, `.st-bars`): osso é o som, amarelo é o que o Stapes tira. */
 
-html, body, h1, h2, p, ul, dl, dd { margin: 0; }
+html, body, h1, h2, p, dl, dd { margin: 0; }
+/* Um app não é uma página: o texto da interface não se seleciona, e as imagens não se arrastam. */
 body {
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 18px;
-  -webkit-font-smoothing: antialiased;
+  user-select: none;
 }
+img { -webkit-user-drag: none; }
+input, dd { user-select: text; }
 * { box-sizing: border-box; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button, label, summary { cursor: pointer; }
 button:disabled { cursor: default; }
 
-/* Larguras do Archivo: a marca é larga, a interface é normal */
-.display { font-stretch: 125%; }
+/* Larguras do Archivo: os títulos são um pouco largos, a interface é normal */
 .title { font-stretch: 112%; }
 .label { color: var(--ink-muted); }
 /* O espaço da fonte mono é largo demais entre o número e a unidade. */
-.readout-lg, .readout, .readout-sm { font-variant-numeric: tabular-nums; word-spacing: -.22em; }
+.readout, .readout-sm { font-variant-numeric: tabular-nums; word-spacing: -.22em; }
 .muted { color: var(--ink-muted); }
 .gain { color: var(--muff-ink); }
 
@@ -126,7 +128,6 @@ button:disabled { cursor: default; }
 .st-choice:active { transform: scale(.985); }
 .st-choice:has(input:checked) { background: var(--surface-raised); box-shadow: inset 0 0 0 2px var(--muff-ink); }
 .st-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.st-choice input { position: absolute; opacity: 0; pointer-events: none; }
 
 /* Uma seção da janela principal: a mesma margem, o mesmo título e o mesmo respiro em todas */
 .st-page {
@@ -193,13 +194,6 @@ button:disabled { cursor: default; }
 .st-state--on .st-bars { color: var(--muff-ink); }
 .st-state--on .st-bars i:nth-child(3) { opacity: .35; }
 .st-state--wait .st-bars i:nth-child(2), .st-state--wait .st-bars i:nth-child(3) { opacity: .35; }
-.st-state--loud { color: var(--loud); }
-.st-state .val { font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
-
-.st-kbd {
-  display: inline-block; padding: 1px 5px; border-radius: var(--radius-xs); background: var(--control); box-shadow: inset 0 -1px 0 var(--control-edge);
-  font: 500 11px/14px var(--font-mono); color: var(--ink-muted);
-}
 
 /* Medidor segmentado, de 0 a 100: osso = o que sai, amarelo = o que o Stapes tirou.
    Cada segmento é um elemento, e não um degradê: o navegador os encaixa em pixels inteiros. */
@@ -257,20 +251,21 @@ button:disabled { cursor: default; }
 /* Linha clicável de uma lista. O destaque passa `--bleed` das bordas, para o conteúdo continuar alinhado com a página. */
 :root { --bleed: 10px; }
 .st-hit { position: relative; isolation: isolate; border-bottom: 1px solid var(--line); cursor: pointer; }
-.st-hit::before { content: ""; position: absolute; inset: -1px calc(-1 * var(--bleed)); z-index: -1; border-radius: var(--radius-sm); }
-.st-hit::before { transition: background-color .12s; }
+.st-hit::before {
+  content: ""; position: absolute; inset: -1px calc(-1 * var(--bleed)); z-index: -1; border-radius: var(--radius-sm);
+  transition: background-color .12s;
+}
 .st-hit:hover::before { background: var(--surface); }
 .st-hit[aria-selected="true"]::before { background: var(--surface-raised); }
 .st-hit:focus-visible { outline: none; }
 .st-hit:focus-visible::before { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-/* Uma ação discreta na borda de quem a contém, com a margem dela (`--inset`): de uma ponta à outra, ou
-   ao lado de outra. O ícone, se houver, fica junto do texto. */
-/* Uma pergunta: sobe da borda de baixo de quem a contém (`position: relative`), e o resto escurece. */
+/* Uma pergunta: sobe da borda de baixo de quem a contém (`position: relative`), com a margem dele (`--inset`),
+   e o resto escurece. */
 .st-scrim { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--ground) 72%, transparent); }
 .st-sheet {
   position: absolute; inset: auto 0 0; z-index: 3; display: grid; gap: var(--space-1);
-  padding: var(--inset); background: var(--sheet, var(--surface-raised)); outline: none;
+  padding: var(--inset); background: var(--surface-raised); outline: none;
   box-shadow: 0 -1px 0 var(--line), 0 -16px 32px rgba(0,0,0,.18);
 }
 .st-sheet__head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
@@ -286,6 +281,9 @@ button:disabled { cursor: default; }
 .st-row__name { font-weight: 600; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-row__meta { font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* O trilho de um fader: dá para arrastar de qualquer ponto dele */
+.st-rail { cursor: pointer; touch-action: none; }
+
 /* Slider com capa de fader */
 .st-slider { position: relative; height: 28px; --v: .5; --from: 0; --to: 1; }
 /* A escala além do que o controle alcança */
@@ -294,14 +292,14 @@ button:disabled { cursor: default; }
 .st-slider__fill { position: absolute; left: calc(var(--from) * 100%); top: 13px; height: 2px; width: calc((var(--v) - var(--from)) * 100%); background: var(--ink); }
 .st-slider > .st-cap { top: 0; left: calc(var(--v) * 100%); }
 
-/* Painel da bandeja */
+/* Painel da bandeja. Numa tela baixa, ele rola por trás do cabeçalho e do rodapé. */
 .st-flyout {
   position: relative; width: 360px; background: var(--surface); border-radius: var(--radius-md);
-  box-shadow: var(--shadow-float); overflow: hidden;
+  box-shadow: var(--shadow-float); overflow: clip;
 }
-.st-flyout__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
-.st-flyout__head .grow { flex: 1; }
-.st-flyout__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
+.st-flyout__head, .st-flyout__foot { position: sticky; z-index: 1; display: flex; align-items: center; gap: var(--space-2); background: var(--surface); }
+.st-flyout__head { top: 0; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.st-flyout__foot { bottom: 0; justify-content: space-between; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
 .st-now { --behind: var(--surface-raised); --inset: var(--space-4); margin: var(--space-2) var(--space-4) 0; background: var(--surface-raised); border-radius: var(--radius-md); overflow: hidden; }
 .st-now:has(+ .st-flyout__foot) { margin-bottom: var(--space-4); }
 .st-now__body { display: grid; gap: var(--space-4); padding: var(--inset); }
@@ -327,11 +325,11 @@ button:disabled { cursor: default; }
 /* Movimento: só o que acabou de aparecer, e só uma vez */
 @keyframes st-rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes st-slide { from { opacity: 0; transform: translateX(12px); } }
-@keyframes st-fade { from { opacity: 0; } }
+@keyframes st-appear { from { opacity: 0; } }
 @keyframes st-leave { to { opacity: 0; transform: translateX(12px); } }
 .st-rise { animation: st-rise .22s cubic-bezier(.2, .8, .2, 1); }
 .st-slide { animation: st-slide .22s cubic-bezier(.2, .8, .2, 1); }
-.st-fade { animation: st-fade .16s ease-out; }
+.st-fade { animation: st-appear .16s ease-out; }
 
 /* Uma imagem só aparece inteira: carregada, ela surge, em vez de se desenhar aos pedaços. */
 .st-reveal { opacity: 0; transition: opacity .3s ease-out; }
@@ -358,7 +356,6 @@ details[open]::details-content { block-size: auto; }
 @keyframes st-to-left { to { opacity: 0; transform: translateX(-16px); } }
 @keyframes st-to-right { to { opacity: 0; transform: translateX(16px); } }
 @keyframes st-vanish { to { opacity: 0; } }
-@keyframes st-appear { from { opacity: 0; } }
 @keyframes st-drawer-in { from { transform: translateX(100%); } }
 @keyframes st-drawer-out { to { transform: translateX(100%); } }
 
@@ -471,14 +468,14 @@ details[open]::details-content { block-size: auto; }
 ::view-transition-old(stage) { animation: st-vanish .16s ease-out both; }
 ::view-transition-new(stage) { animation: st-appear .24s ease-out .38s both; }
 
-/* Trocar o tema: as cores antigas somem por cima das novas, sem passar por um tom apagado no meio. */
-:root:active-view-transition-type(theme) {
+/* Trocar o tema ou entrar na apresentação: a tela antiga some por cima da nova, sem passar por um tom apagado. */
+:root:active-view-transition-type(dissolve) {
   &::view-transition-old(root) { z-index: 1; animation: st-vanish .22s ease-out both; mix-blend-mode: normal; }
   &::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *, *::before, *::after, *::details-content {
     transition-duration: 0s !important; transition-delay: 0s !important;
     animation-duration: 0s !important; animation-delay: 0s !important;
   }

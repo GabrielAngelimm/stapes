@@ -11,10 +11,11 @@ import type { TransitionConfig } from "svelte/transition";
 
 /**
  * O que muda, e por isso como se move: a página desce ou sobe no menu, a gaveta abre ou fecha, a
- * gaveta aberta troca de jogo, ou as cores mudam. Na apresentação, as palavras andam para o passo
- * seguinte ou voltam, e o medidor voa para o painel da bandeja (`dock`).
+ * gaveta aberta troca de jogo, ou a janela inteira se dissolve em outra, como ao trocar de tema. Na
+ * apresentação, as palavras andam para o passo seguinte ou voltam, e o medidor voa para o painel da
+ * bandeja (`dock`).
  */
-export type Change = "down" | "up" | "open" | "close" | "swap" | "theme" | "next" | "back" | "dock";
+export type Change = "down" | "up" | "open" | "close" | "swap" | "dissolve" | "next" | "back" | "dock";
 
 /** A arte que aparece com a mudança: o movimento espera por ela, para não começar sem ela. */
 export interface ArrivingArt {
@@ -46,10 +47,10 @@ function fly(element: HTMLElement | null): void {
   flying = element;
 }
 
-/** Faz `update` dentro de uma transição de vista com estes tipos. */
-export function moveTo(changes: Change[], update: () => void, art?: ArrivingArt): void {
-  if (stillScreen() || !document.startViewTransition) {
-    update();
+/** Faz `update` dentro de uma transição de vista com estes tipos. Termina quando a tela já é a nova. */
+export async function moveTo(changes: Change[], update: () => void, art?: ArrivingArt): Promise<void> {
+  if (stillScreen()) {
+    flushSync(update);
     return;
   }
   let before: ReturnType<typeof gliders> = new Map();
@@ -75,6 +76,7 @@ export function moveTo(changes: Change[], update: () => void, art?: ArrivingArt)
   void transition.finished.finally(() => {
     if (latest === transition) fly(null);
   });
+  await transition.updateCallbackDone;
 }
 
 /** Onde está cada coisa que anda de lado quando a página muda de largura (`data-glide`). */

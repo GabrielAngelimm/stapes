@@ -1,40 +1,36 @@
-// Uma imagem de um jogo, do cache da Steam: pode não existir, e o arquivo pode sumir.
+// As imagens de um jogo vêm do cache da Steam: uma pode não existir, e o arquivo pode sumir.
 
-import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
+import { fileUrl } from "./native";
 
 export interface GameImage {
-  /** O endereço para mostrar, ou `null` se não há imagem que abra. */
+  /** O endereço para mostrar, ou `null` se nenhuma abre. */
   readonly url: string | null;
-  /** A imagem não abriu: some, até o jogo ter outra. */
+  /** A imagem não abriu: entra a próxima. */
   fail(): void;
 }
 
-/** O endereço que a janela abre: no app, o caminho local passa pelo Tauri. */
-const address = (path: string) => (isTauri() ? convertFileSrc(path) : path);
+/** A primeira destas imagens que abrir. */
+export function gameImage(paths: () => (string | null)[]): GameImage {
+  let broken = $state.raw<string[]>([]);
+  const path = $derived(paths().find((path) => path !== null && !broken.includes(path)) ?? null);
+  return {
+    get url() {
+      return path === null ? null : fileUrl(path);
+    },
+    fail() {
+      if (path !== null) broken = [...broken, path];
+    },
+  };
+}
 
 /** A última arte aberta com antecedência: enquanto está aqui, ela continua na memória. */
 let ahead: HTMLImageElement | null = null;
 
 /** Abre a arte de um jogo antes do clique, quando o mouse chega nele: ela já voa pronta. */
 export function openAhead(path: string | null): void {
-  if (path === null || ahead?.src === address(path)) return;
+  if (path === null || ahead?.src === fileUrl(path)) return;
   ahead = new Image();
-  ahead.src = address(path);
-}
-
-/** `path` é um caminho local no app e um endereço da web no navegador (desenvolvimento). */
-export function gameImage(path: () => string | null): GameImage {
-  let failed = $state<string | null>(null);
-  const url = $derived.by(() => {
-    const wanted = path();
-    return wanted === null || wanted === failed ? null : address(wanted);
-  });
-  return {
-    get url() {
-      return url;
-    },
-    fail: () => (failed = path()),
-  };
+  ahead.src = fileUrl(path);
 }
 
 /**
