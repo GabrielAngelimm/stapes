@@ -13,10 +13,12 @@
     gameStops,
     gameVolume,
     isSameAdjustment,
+    limitOf,
     nearestStop,
     neighborStop,
     toLevel,
     type GameStop,
+    type Limit,
   } from "../levels";
   import type { SessionState } from "../protocol";
   import Icon from "./Icon.svelte";
@@ -39,9 +41,11 @@
     live?: { inputLufs: number; outputLufs: number };
     /** O número fica no meio, entre as teclas, como no detalhe de um jogo. */
     centered?: boolean;
+    /** Por que o volume não vai além, enquanto quem usa tenta: na tecla apagada ou puxando a capa. */
+    limit?: Limit | null;
     onchange: (adjustmentDb: number) => void;
   }
-  let { title, loudnessLufs, gainDb, adjustmentDb, referenceLufs, ignored, measuring, live, centered = false, onchange }: Props = $props();
+  let { title, loudnessLufs, gainDb, adjustmentDb, referenceLufs, ignored, measuring, live, centered = false, limit = $bindable(null), onchange }: Props = $props();
 
   /** O ajuste que o jogador escolheu agora, até o motor confirmar: a capa não espera por ele. */
   let wanted = $state<number | null>(null);
@@ -68,8 +72,18 @@
   const level = $derived(
     loudnessLufs === null ? 0 : toLevel(loudnessLufs + gainFor(loudnessLufs, adjustment, referenceLufs)),
   );
-  const lower = $derived(neighborStop(wide, adjustment, "lower"));
-  const higher = $derived(neighborStop(wide, adjustment, "higher"));
+  // Depois do último múltiplo de 5, as teclas ainda vão até a ponta: apagada quer dizer que acabou mesmo.
+  const lower = $derived(neighborStop(wide, adjustment, "lower") ?? neighborStop(fine.slice(0, 1), adjustment, "lower"));
+  const higher = $derived(neighborStop(wide, adjustment, "higher") ?? neighborStop(fine.slice(-1), adjustment, "higher"));
+
+  type Way = "lower" | "higher";
+  /** A tecla sob o mouse ou com o foco, e o lado para onde a capa é puxada além da ponta. */
+  let over = $state<Way | null>(null);
+  let pulled = $state<Way | null>(null);
+  const stuck = $derived(pulled ?? (over === "lower" && !lower ? over : over === "higher" && !higher ? over : null));
+  $effect(() => {
+    limit = stuck === null || loudnessLufs === null || fine.length === 0 ? null : limitOf(fine, loudnessLufs, stuck);
+  });
 
   function pick(stop: GameStop | undefined) {
     if (!stop) return;
@@ -81,9 +95,16 @@
     onchange(stop.adjustmentDb);
   }
 
-  function under(event: PointerEvent): GameStop | undefined {
+  function levelAt(event: PointerEvent): number {
     const rail = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    return nearestStop(fine, ((event.clientX - rail.left) / rail.width) * LEVEL_MAX);
+    return ((event.clientX - rail.left) / rail.width) * LEVEL_MAX;
+  }
+  const under = (event: PointerEvent) => nearestStop(fine, levelAt(event));
+  /** Puxar um pouco além da ponta já conta, e encostar nela, não. */
+  function beyond(at: number): Way | null {
+    const slack = 2;
+    if (at > (fine.at(-1)?.level ?? LEVEL_MAX) + slack) return "higher";
+    return at < (fine[0]?.level ?? 0) - slack ? "lower" : null;
   }
   function down(event: PointerEvent) {
     dragging = true;
@@ -91,11 +112,14 @@
     move(event);
   }
   function move(event: PointerEvent) {
-    if (dragging) wanted = under(event)?.adjustmentDb ?? null;
+    if (!dragging) return;
+    wanted = under(event)?.adjustmentDb ?? null;
+    pulled = beyond(levelAt(event));
   }
   function up(event: PointerEvent) {
     if (!dragging) return;
     dragging = false;
+    pulled = null;
     pick(under(event));
   }
   /** Como em qualquer controle deslizante: as setas dão o passo fino, e Page Up e Page Down, o largo. */
@@ -121,11 +145,30 @@
   }
   function onkeydown(event: KeyboardEvent) {
     const next = reached(event.key);
+    pulled = null;
     if (next === null) return;
     event.preventDefault();
+    if (!next) pulled = ["ArrowLeft", "ArrowDown", "PageDown"].includes(event.key) ? "lower" : "higher";
     pick(next);
   }
 </script>
+
+<!-- Apagada, a tecla continua no caminho do mouse e do teclado: é por ela que se descobre o motivo. -->
+{#snippet key(way: Way, label: string, icon: "minus" | "plus", stop: GameStop | undefined)}
+  <button
+    class="st-btn st-btn--icon"
+    type="button"
+    aria-label={label}
+    aria-disabled={!stop}
+    onclick={() => pick(stop)}
+    onpointerenter={() => (over = way)}
+    onpointerleave={() => (over = null)}
+    onfocus={() => (over = way)}
+    onblur={() => (over = null)}
+  >
+    <Icon name={icon} />
+  </button>
+{/snippet}
 
 <div class="game-volume" class:centered>
   <div class="top">
@@ -140,12 +183,8 @@
     </div>
     {#if fine.length > 0}
       <div class="keys" role="group" aria-label={`Volume de ${title}`}>
-        <button class="st-btn st-btn--icon" type="button" aria-label="Mais baixo" disabled={!lower} onclick={() => pick(lower)}>
-          <Icon name="minus" />
-        </button>
-        <button class="st-btn st-btn--icon" type="button" aria-label="Mais alto" disabled={!higher} onclick={() => pick(higher)}>
-          <Icon name="plus" />
-        </button>
+        {@render key("lower", "Mais baixo", "minus", lower)}
+        {@render key("higher", "Mais alto", "plus", higher)}
       </div>
     {/if}
   </div>
@@ -170,6 +209,7 @@
           aria-valuenow={Math.round(level)}
           style:left="{(100 * level) / LEVEL_MAX}%"
           {onkeydown}
+          onblur={() => (pulled = null)}
         ></button>
       </div>
     {/if}

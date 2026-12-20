@@ -117,6 +117,15 @@ export function neighborStop(stops: GameStop[], adjustmentDb: number, way: "lowe
     : stops.find((stop) => beyond(stop) && stop.adjustmentDb > adjustmentDb);
 }
 
+/** Por que o volume de um jogo não vai além: já é o original, ou o ajuste acabou. */
+export type Limit = "original" | "highest" | "lowest";
+
+/** O que segura o volume na última parada de um lado. */
+export function limitOf(stops: GameStop[], loudnessLufs: number, way: "lower" | "higher"): Limit {
+  if (way === "lower") return "lowest";
+  return stops.at(-1)?.level === Math.round(toLevel(loudnessLufs)) ? "original" : "highest";
+}
+
 /** A parada mais próxima de um ponto da escala, para quem arrasta. */
 export function nearestStop(stops: GameStop[], level: number): GameStop | undefined {
   const distance = (stop: GameStop) => Math.abs(stop.level - level);

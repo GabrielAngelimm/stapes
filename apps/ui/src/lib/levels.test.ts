@@ -9,6 +9,7 @@ import {
   gainFor,
   GAME_STEP,
   gameStops,
+  limitOf,
   gameVolume,
   isAdjusted,
   isLouder,
@@ -157,6 +158,22 @@ describe("as teclas do volume de um jogo", () => {
   it("param nas pontas", () => {
     expect(next(10, "lower")).toBeUndefined();
     expect(neighborStop(stops, stops.at(-1)?.adjustmentDb ?? 0, "higher")).toBeUndefined();
+  });
+});
+
+describe("o que segura o volume de um jogo na ponta", () => {
+  const limit = (loudness: number, reference: number, way: "lower" | "higher") =>
+    limitOf(gameStops(loudness, reference, GAME_STEP.fine), loudness, way);
+
+  it("é o volume original, quando o ajuste chega até ele", () => {
+    expect(limit(-12, toLufs(47), "higher")).toBe("original");
+    expect(limit(-40, toLufs(47), "higher")).toBe("original");
+  });
+  it("é o fim do ajuste, num jogo alto demais para voltar ao original", () => {
+    expect(limit(-5, -40, "higher")).toBe("highest");
+  });
+  it("é o mínimo do ajuste, para baixo", () => {
+    expect(limit(-12, toLufs(47), "lower")).toBe("lowest");
   });
 });
 

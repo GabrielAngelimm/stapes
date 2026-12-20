@@ -1,7 +1,7 @@
 // Como números e estados viram texto, seguindo a voz do design system.
 // O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes técnicos".
 
-import { YOUR_VOLUME, gainFor, gameVolume, isAdjusted, isLouder, toLevel } from "./levels";
+import { YOUR_VOLUME, gainFor, gameVolume, isAdjusted, isLouder, toLevel, type Limit } from "./levels";
 import type { ProfileSource, SessionState, SessionView } from "./protocol";
 
 const MINUS = "−";
@@ -69,6 +69,13 @@ export function describeLouder(db: number): string {
   if (times < 3.5) return "umas três vezes mais alto";
   return "mais de três vezes mais alto";
 }
+
+/** Por que o volume de um jogo não vai além, em duas linhas: o fato e o motivo. */
+export const LIMITS: Record<Limit, [string, string]> = {
+  original: ["Este é o volume original do jogo.", "O Stapes nunca aumenta além dele."],
+  highest: ["Este é o máximo do ajuste.", "O original deste jogo é alto demais."],
+  lowest: ["Este é o mínimo do ajuste.", "Abaixo disso, quase não dá para ouvir."],
+};
 
 /** O volume em que um jogo toca sem o ajuste do jogador. */
 export function formatAutomatic(loudnessLufs: number, referenceLufs: number): string {

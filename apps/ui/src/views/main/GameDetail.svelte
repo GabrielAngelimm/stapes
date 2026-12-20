@@ -15,6 +15,7 @@
   import GameVolume from "../../lib/components/GameVolume.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import {
+    LIMITS,
     NOT_A_GAME,
     describeLouder,
     describeSource,
@@ -23,7 +24,7 @@
     formatTechnical,
   } from "../../lib/format";
   import { gameImage, reveal } from "../../lib/image.svelte";
-  import { gameVolume, isAdjusted, toLevel } from "../../lib/levels";
+  import { gameVolume, isAdjusted, toLevel, type Limit } from "../../lib/levels";
   import { fade } from "../../lib/motion";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
@@ -62,8 +63,11 @@
   /** O jogador pediu "Medir de novo" com o jogo aberto: o volume de agora vale até ele fechar. */
   const waitsForMeasure = $derived(loudness !== null && game.loudnessLufs === null);
 
+  /** O motivo de o volume não ir além, no lugar da explicação enquanto quem usa tenta. */
+  let limit = $state<Limit | null>(null);
   /** Sempre duas frases, uma por linha: mudar o volume do jogo não empurra o que vem embaixo. */
   const explanation = $derived.by((): [string, string | null] => {
+    if (limit) return LIMITS[limit];
     if (game.ignored) return ["A proteção está desligada.", "O jogo toca no volume original."];
     if (waitsForMeasure) return ["Este volume vale até o jogo fechar.", "Na próxima vez, o Stapes mede de novo."];
     if (measuring) return ["O jogo fica mais baixo até ser medido.", "Carregamento e silêncio não contam."];
@@ -129,9 +133,10 @@
             ignored={game.ignored}
             {measuring}
             centered
+            bind:limit
             onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
           />
-          <p class="caption muted st-lines">
+          <p class="caption muted st-lines" class:limit aria-live="polite">
             <span>{explanation[0]}</span>
             <span>
               {#if explanation[1] !== null}
@@ -169,16 +174,18 @@
 
     {#if game.isGame}
       <footer class="foot step">
-        <button class="st-act" type="button" onclick={() => (asking = "notAGame")}>{NOT_A_GAME}</button>
+        <button class="st-btn st-btn--sm" type="button" onclick={() => (asking = "notAGame")}>{NOT_A_GAME}</button>
         {#if loudness !== null}
           <details>
-            <summary class="st-act">Detalhes técnicos<Icon name="chevron" /></summary>
+            <summary class="st-btn st-btn--sm">Detalhes técnicos<Icon name="chevron" /></summary>
             <dl class="caption">
               <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
               <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
               <div><dt>Origem</dt><dd>{describeSource(session?.source ?? game.source)}</dd></div>
             </dl>
           </details>
+        {:else}
+          <button class="st-btn st-btn--sm" type="button" disabled>Detalhes técnicos<Icon name="chevron" /></button>
         {/if}
       </footer>
     {/if}
@@ -213,7 +220,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    padding: var(--space-4) calc(var(--inset) - var(--scrollbar)) var(--inset) var(--inset);
+    padding: var(--space-4) calc(var(--inset) - var(--scrollbar)) var(--space-3) var(--inset);
   }
   .scroll > * {
     flex: none;
@@ -312,7 +319,7 @@
   @media (height < 640px) {
     .hero {
       aspect-ratio: auto;
-      height: 20vh;
+      height: 17vh;
     }
     .who {
       min-height: 46px;
@@ -375,14 +382,27 @@
     background: rgb(15 17 19 / 92%);
   }
 
-  /* Duas ações discretas, uma em cada ponta. A de "Detalhes técnicos" abre embaixo das duas, e a seta
-     dela aponta para cima, que é para onde a borda vai. */
+  .limit {
+    color: var(--ink);
+  }
+  .card > .caption {
+    transition: color 0.16s;
+  }
+
+  /* Duas teclas iguais. Os detalhes abrem embaixo das duas, e a seta aponta para cima, que é para onde a
+     borda vai. Antes de medir, não há detalhe para mostrar, e a tecla espera apagada no mesmo lugar. */
   .foot {
     flex: none;
     display: grid;
-    grid-template-columns: auto auto;
-    justify-content: space-between;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--space-2);
+    padding: var(--space-2) var(--inset);
     border-top: 1px solid var(--line);
+  }
+  .foot .st-btn {
+    height: 32px;
+    padding-inline: 6px;
+    gap: 6px;
   }
   details {
     display: contents;
@@ -392,8 +412,9 @@
   }
   summary {
     list-style: none;
+    cursor: default;
   }
-  summary :global(svg) {
+  .foot :global(svg) {
     width: 14px;
     height: 14px;
     transform: rotate(-90deg);
@@ -419,8 +440,8 @@
   }
   dl {
     display: grid;
-    gap: 6px;
-    padding: 2px var(--inset) var(--space-4);
+    gap: 2px;
+    padding: var(--space-2) 0 0;
   }
   dl > div {
     display: flex;

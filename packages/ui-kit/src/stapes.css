@@ -38,13 +38,14 @@ button:disabled { cursor: default; }
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 calc(-1 * var(--front)) 0 var(--lip), inset 0 1px 0 rgba(255,255,255,.05);
   transition: background-color .14s, color .14s, box-shadow .12s cubic-bezier(.2, .8, .2, 1);
 }
-.st-btn:not(:disabled):hover, .st-pad:not(:disabled):hover, .st-key:hover { --face: var(--control-hover); }
-.st-btn:not(:disabled):active, .st-pad:not(:disabled):active, .st-key:active {
+.st-btn:not(:disabled, [aria-disabled="true"]):hover, .st-pad:not(:disabled):hover, .st-key:hover { --face: var(--control-hover); }
+.st-btn:not(:disabled, [aria-disabled="true"]):active, .st-pad:not(:disabled):active, .st-key:active {
   --front: 1px;
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 -1px 0 var(--lip), inset 0 3px 5px rgba(0,0,0,.22);
   transition-duration: .04s;
 }
-.st-btn:disabled, .st-pad:disabled { color: var(--ink-muted); opacity: .5; }
+/* Com `aria-disabled`, a tecla está apagada e ainda diz por quê. */
+.st-btn:is(:disabled, [aria-disabled="true"]), .st-pad:disabled { color: var(--ink-muted); opacity: .5; }
 
 .st-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
@@ -53,7 +54,7 @@ button:disabled { cursor: default; }
   font: 550 13px/1 var(--font-sans); letter-spacing: -.005em; white-space: nowrap;
 }
 .st-btn .st-ico { color: var(--ink-muted); transition: color .14s; }
-.st-btn:not(:disabled):hover .st-ico { color: var(--muff-ink); }
+.st-btn:not(:disabled, [aria-disabled="true"]):hover .st-ico { color: var(--muff-ink); }
 /* Uma só tecla amarela por tela. */
 .st-btn--primary { --face: var(--muff); --lip: var(--muff-lip); color: var(--on-muff); font-weight: 620; }
 .st-btn--primary:not(:disabled):hover { --face: color-mix(in oklab, var(--muff), white 14%); }
@@ -263,14 +264,6 @@ button:disabled { cursor: default; }
 
 /* Uma ação discreta na borda de quem a contém, com a margem dela (`--inset`): de uma ponta à outra, ou
    ao lado de outra. O ícone, se houver, fica junto do texto. */
-.st-act {
-  display: flex; align-items: center; gap: var(--space-2); padding: 11px var(--inset); border: 0; background: transparent;
-  color: var(--ink-muted); font: 550 13px/18px var(--font-sans); text-align: left; white-space: nowrap;
-  transition: background-color .12s, color .12s;
-}
-.st-act:hover { background: var(--control); color: var(--ink); }
-.st-act:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-
 /* Uma pergunta: sobe da borda de baixo de quem a contém (`position: relative`), e o resto escurece. */
 .st-scrim { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--ground) 72%, transparent); }
 .st-sheet {
