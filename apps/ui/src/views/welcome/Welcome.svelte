@@ -82,6 +82,10 @@
     const to = STEPS[at - 1];
     if (to) go(to);
   }
+  /** Um clique duplo anda um passo só. */
+  const once = (walk: () => void) => (event: MouseEvent) => {
+    if (event.detail < 2) walk();
+  };
 
   const forward = $derived(
     { loud: "Continuar", volume: `Usar ${yours.level}`, first: "Continuar", tray: "Ver meus jogos" }[step],
@@ -151,8 +155,8 @@
       {#each STEPS as each, index (each)}<i class:on={index <= at}></i>{/each}
     </div>
     <button class="st-link caption skip" class:gone={step === "tray"} type="button" onclick={onend}>Pular</button>
-    <button class="st-btn back" class:gone={at === 0} type="button" onclick={back}>Voltar</button>
-    <button class="st-btn st-btn--primary forward" type="button" onclick={next}>
+    <button class="st-btn back" class:gone={at === 0} type="button" onclick={once(back)}>Voltar</button>
+    <button class="st-btn st-btn--primary forward" type="button" onclick={once(next)}>
       {forward}
     </button>
   </footer>

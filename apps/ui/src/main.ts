@@ -7,11 +7,13 @@ import "@stapes/ui-kit/stapes.css";
 import { mount } from "svelte";
 
 import App from "./App.svelte";
+import { ignoreStrayClicks } from "./lib/clicks";
 import { PipeEngine } from "./lib/engine";
 import { isNative, leaveBrowserOut } from "./lib/native";
 import { followTheme } from "./lib/theme";
 
 if (import.meta.env.PROD) leaveBrowserOut();
+ignoreStrayClicks();
 followTheme();
 
 const target = document.getElementById("app");
