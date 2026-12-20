@@ -30,6 +30,11 @@ pub(crate) enum EngineEvent {
         /// Its new volume, and who set it.
         change: VolumeChange,
     },
+    /// The slider of a session that just opened moved. Windows may not have said so yet.
+    SliderMoved {
+        /// The session.
+        session: SessionId,
+    },
     /// A game being measured played one more second of audible sound.
     Heard {
         /// The session it is measured through.

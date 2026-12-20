@@ -108,6 +108,13 @@ impl Orchestrator {
         }
     }
 
+    /// The slider of a session that just opened moved, and Windows may not have said so yet.
+    pub(super) fn on_slider_moved(&mut self, id: SessionId) {
+        if let Some(open) = self.open.get_mut(&id) {
+            open.read_slider();
+        }
+    }
+
     /// Records the volumes someone else changed since the last check. Once per check is enough:
     /// a slider being dragged changes dozens of times a second.
     pub(super) fn settle(&mut self) {

@@ -144,6 +144,7 @@ impl Orchestrator {
             EngineEvent::VolumeChanged { session, change } => {
                 self.on_volume_changed(session, change);
             }
+            EngineEvent::SliderMoved { session } => self.on_slider_moved(session),
             EngineEvent::Heard { session, audible } => self.on_heard(session, audible),
             EngineEvent::Measured { session, reading } => self.on_measured(session, reading),
             EngineEvent::Meter {

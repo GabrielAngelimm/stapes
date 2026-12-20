@@ -373,6 +373,20 @@ fn a_game_that_sets_its_own_volume_goes_back_under_the_gain() {
 }
 
 #[test]
+fn a_game_that_sets_its_own_volume_as_it_opens_goes_back_under_the_gain_before_windows_tells() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.catch_up();
+    audio.moved_unreported(0.8);
+    engine.until(|_| is_at(&audio, 0.4));
+
+    // What Windows says much later changes nothing.
+    audio.reported(ChangedBy::App, 0.8);
+    engine.catch_up();
+    assert!(is_at(&audio, 0.4));
+}
+
+#[test]
 fn a_new_volume_of_the_player_reaches_the_open_game() {
     let mut engine = Engine::remembering(twice_too_loud);
     let audio = engine.opens(GAME, "game", 1.0);

@@ -36,6 +36,18 @@ fn a_game_never_opened_is_behind_the_shield_before_its_first_sound() -> TestResu
 
 #[test]
 #[ignore = "needs an audio output"]
+fn a_game_that_gives_itself_a_volume_as_it_opens_is_behind_the_shield_before_its_first_sound()
+-> TestResult {
+    let setup = Setup::new("own-start")?;
+    let _engine = Engine::start(&setup)?;
+    let game = Game::open_with_tone(&setup, 0.5)?;
+    let first = game.first_volume;
+    assert!(first.is_same_as(shielded(0.5)), "it started at {first}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs an audio output"]
 fn a_game_that_gives_itself_a_volume_goes_back_behind_the_shield() -> TestResult {
     let setup = Setup::new("own-way")?;
     let _engine = Engine::start(&setup)?;

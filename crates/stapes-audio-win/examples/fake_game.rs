@@ -2,8 +2,8 @@
 //!
 //! The tests in `crates/stapes-engine/tests/sound` open it.
 //!
-//! - `fake_game` plays silence. `fake_game <volume>` moves its own slider in the mixer there,
-//!   and then plays a tone.
+//! - `fake_game` plays silence. `fake_game <volume>` moves its own slider in the mixer there
+//!   once Stapes has given it its first gain, and then plays a tone.
 //! - It says on standard output where its slider was when it started to play.
 //! - Each line on standard input is a new volume it gives itself. It closes when there are no
 //!   more.
@@ -13,7 +13,7 @@
 use std::error::Error;
 use std::io::{self, Write};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{env, ptr, thread};
 
 use stapes_audio_win::{CAPTURE_CHANNELS, CAPTURE_SAMPLE_RATE, Com};
@@ -27,6 +27,9 @@ use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 /// No program measured so far took less from opening its audio to its first sound
 /// (`docs/pesquisa/primeiro-som.md`).
 const FIRST_SOUND_AFTER: Duration = Duration::from_millis(8);
+/// When it gives itself a volume, counted from the same moment. Stapes gives a game its first
+/// gain in under a millisecond, so this one undoes it.
+const OWN_VOLUME_AFTER: Duration = Duration::from_millis(2);
 /// How often the buffer gets what is missing. It holds 200 ms.
 const FILL_EVERY: Duration = Duration::from_millis(20);
 const BUFFER_DURATION: i64 = 2_000_000;
@@ -41,10 +44,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let volume: Option<f32> = env::args().nth(1).map(|text| text.parse()).transpose()?;
     let _com = Com::init_mta()?;
     let mut player = Player::open(if volume.is_some() { TONE_PEAK } else { 0.0 })?;
+    let opened = Instant::now();
     if let Some(volume) = volume {
+        thread::sleep(OWN_VOLUME_AFTER);
         player.set_volume(volume)?;
     }
-    thread::sleep(FIRST_SOUND_AFTER);
+    thread::sleep(FIRST_SOUND_AFTER.saturating_sub(opened.elapsed()));
     let first_volume = player.start()?;
     writeln!(io::stdout(), "{first_volume}")?;
 

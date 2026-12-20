@@ -1,6 +1,6 @@
 # 0011. Saber quem mexeu no volume
 
-- Situação: Aceita. A [0013](0013-mixers-que-nao-assinam.md) trata os mixers que não assinam
+- Situação: Aceita. A [0013](0013-mixers-que-nao-assinam.md) trata os mixers que não assinam, e a [0015](0015-ler-o-controle-de-um-jogo-que-abriu.md), o primeiro segundo de cada sessão
 - Data: 2026-12-03
 - Revisa: [0010](0010-devolver-o-volume-ao-fechar.md), [0004](0004-nucleo-funcional.md)
 
@@ -44,6 +44,6 @@ O registro no diário espera a verificação de 1 s. Assim, um controle arrastad
 
 ## Consequências
 
-- A proteção vale até contra o próprio jogo. No teste mudo, uma sessão que se pôs a 100% ficou 0,24 ms acima do volume.
+- A proteção vale até contra o próprio jogo. No teste mudo, uma sessão que se pôs a 100% voltou para baixo 0,24 ms depois do aviso do Windows. O aviso em si leva de 7 ms a centenas de milissegundos, e a [0015](0015-ler-o-controle-de-um-jogo-que-abriu.md) cobre esse tempo na abertura.
 - O controle de volume de dentro do jogo continua funcionando, mesmo quando ele mexe no mixer.
 - Um jogo que assine as próprias mudanças com um GUID ainda passa por jogador. O log diz quem mexeu, e a regra ganha esse caso se algum jogo fizer isso.

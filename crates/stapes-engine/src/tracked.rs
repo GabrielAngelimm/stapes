@@ -3,15 +3,23 @@
 use std::any::Any;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
-use stapes_audio_win::{AudioError, ChangedBy, VolumeChange};
-use stapes_core::{Decibels, Session};
+use stapes_audio_win::{AudioError, ChangedBy, Com, VolumeChange};
+use stapes_core::{Decibels, Session, SessionId, Volume};
 
 use crate::audio::GameAudio;
 use crate::events::{EngineEvent, Opened};
 use crate::knowledge::GameIdentity;
 use crate::slider::{Moved, Slider};
+
+/// How long the slider of a session that just opened is watched, on top of what Windows reports
+/// (ADR 0011). A game can set its own volume as it opens and play a few milliseconds later, and
+/// Windows took up to 670 ms to report such a change.
+const WATCH_CLOSELY_FOR: Duration = Duration::from_secs(1);
+/// How often, then. The quickest game seen plays 8 ms after it opens its audio.
+const WATCH_EVERY: Duration = Duration::from_millis(1);
 
 /// A managed session: the domain's state, the Windows session it drives, and its slider.
 pub(crate) struct Tracked {
@@ -39,9 +47,12 @@ impl Tracked {
             ..
         } = opened;
         let id = session.id();
-        let watch = audio.watch_volume(Box::new(move |change| {
-            let session = id;
-            let _ = events.send(EngineEvent::VolumeChanged { session, change });
+        let watch = audio.watch_volume(Box::new({
+            let events = events.clone();
+            move |change| {
+                let session = id;
+                let _ = events.send(EngineEvent::VolumeChanged { session, change });
+            }
         }));
         if let Err(error) = &watch {
             tracing::warn!(game = %identity.title, %error, "cannot follow the game's volume");
@@ -55,11 +66,9 @@ impl Tracked {
             is_leaving: false,
             _watch: watch.ok(),
         };
-        // A change made before Windows was asked to report them. So soon, it is the game's.
-        if let Ok(volume) = tracked.audio.volume() {
-            let by = ChangedBy::App;
-            tracked.on_volume_changed(VolumeChange { volume, by });
-        }
+        // A change made before Windows was asked to report them.
+        tracked.read_slider();
+        watch_closely(&tracked.audio, id, tracked.slider.shown(), events);
         tracked
     }
 
@@ -107,6 +116,17 @@ impl Tracked {
         self.audio.set_volume(self.slider.play(gain))
     }
 
+    /// Takes in the slider's position, in case it moved before Windows said so.
+    pub(crate) fn read_slider(&mut self) {
+        let Ok(volume) = self.audio.volume() else {
+            return;
+        };
+        if !volume.is_same_as(self.slider.shown()) {
+            let by = self.audio.who_moved();
+            self.on_volume_changed(VolumeChange { volume, by });
+        }
+    }
+
     /// Takes in a change Stapes did not make (ADR 0011).
     pub(crate) fn on_volume_changed(&mut self, change: VolumeChange) {
         let game = &self.identity.title;
@@ -149,4 +169,36 @@ impl Tracked {
     pub(crate) fn give_back(&self) -> Result<(), AudioError> {
         self.audio.set_volume(self.slider.ceiling())
     }
+}
+
+/// Tells `events` each time the slider of a session that just opened moves away from `from`, for
+/// [`WATCH_CLOSELY_FOR`]. Only the orchestrator knows whether Stapes moved it, so it reads the
+/// slider again and decides.
+fn watch_closely(
+    audio: &Arc<dyn GameAudio>,
+    session: SessionId,
+    from: Volume,
+    events: Sender<EngineEvent>,
+) {
+    let audio = Arc::clone(audio);
+    thread::spawn(move || {
+        let Ok(_com) = Com::init_mta() else {
+            return;
+        };
+        let until = Instant::now() + WATCH_CLOSELY_FOR;
+        let mut last = from;
+        while Instant::now() < until {
+            thread::sleep(WATCH_EVERY);
+            let Ok(volume) = audio.volume() else {
+                return;
+            };
+            if volume.is_same_as(last) {
+                continue;
+            }
+            last = volume;
+            if events.send(EngineEvent::SliderMoved { session }).is_err() {
+                return;
+            }
+        }
+    });
 }

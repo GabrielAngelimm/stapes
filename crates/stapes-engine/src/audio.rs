@@ -6,7 +6,7 @@
 use std::any::Any;
 use std::time::Duration;
 
-use stapes_audio_win::{AudioError, AudioSession, Packet, ProcessCapture, VolumeChange};
+use stapes_audio_win::{AudioError, AudioSession, ChangedBy, Packet, ProcessCapture, VolumeChange};
 use stapes_core::Volume;
 use stapes_win::process;
 
@@ -31,6 +31,9 @@ pub(crate) trait GameAudio: Send + Sync {
 
     /// Reports the changes Stapes does not make, until what it returns is dropped.
     fn watch_volume(&self, on_change: OnVolumeChange) -> Result<Box<dyn Any>, AudioError>;
+
+    /// Who moved the slider, for a change Windows has not reported yet.
+    fn who_moved(&self) -> ChangedBy;
 
     /// Whether the game closed the session for good.
     fn is_expired(&self) -> bool;
@@ -77,6 +80,10 @@ impl GameAudio for AudioSession {
         Ok(Box::new(watch))
     }
 
+    fn who_moved(&self) -> ChangedBy {
+        mixers::who_moved(mixers::program_in_front)
+    }
+
     fn is_expired(&self) -> bool {
         self.is_expired()
     }
@@ -109,7 +116,6 @@ pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
     use std::thread;
 
-    use stapes_audio_win::ChangedBy;
     use stapes_core::Decibels;
 
     use super::*;
@@ -155,14 +161,21 @@ pub(crate) mod fake {
             self.mixer.lock().unwrap().volume.get()
         }
 
-        /// Someone other than Stapes moves the slider.
+        /// Someone other than Stapes moves the slider, and Windows says so.
         pub(crate) fn moved(&self, by: ChangedBy, volume: f32) {
-            let volume = Volume::new(volume);
             let mut mixer = self.mixer.lock().unwrap();
-            mixer.volume = volume;
-            if let Some(on_change) = &mixer.on_change {
-                on_change(VolumeChange { volume, by });
-            }
+            mixer.volume = Volume::new(volume);
+            mixer.report(by, volume);
+        }
+
+        /// The game moves its own slider, and Windows has not said so yet.
+        pub(crate) fn moved_unreported(&self, volume: f32) {
+            self.mixer.lock().unwrap().volume = Volume::new(volume);
+        }
+
+        /// Windows says, late, that the slider moved to `volume`.
+        pub(crate) fn reported(&self, by: ChangedBy, volume: f32) {
+            self.mixer.lock().unwrap().report(by, volume);
         }
 
         /// The game plays a steady tone this loud, in LUFS, from now on.
@@ -188,6 +201,15 @@ pub(crate) mod fake {
         }
     }
 
+    impl Mixer {
+        fn report(&self, by: ChangedBy, volume: f32) {
+            if let Some(on_change) = &self.on_change {
+                let volume = Volume::new(volume);
+                on_change(VolumeChange { volume, by });
+            }
+        }
+    }
+
     impl GameAudio for FakeAudio {
         fn instance_id(&self) -> &str {
             &self.id
@@ -209,6 +231,10 @@ pub(crate) mod fake {
         fn watch_volume(&self, on_change: OnVolumeChange) -> Result<Box<dyn Any>, AudioError> {
             self.mixer.lock().unwrap().on_change = Some(on_change);
             Ok(Box::new(()))
+        }
+
+        fn who_moved(&self) -> ChangedBy {
+            ChangedBy::App
         }
 
         fn is_expired(&self) -> bool {

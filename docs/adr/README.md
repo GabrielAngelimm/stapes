@@ -14,9 +14,10 @@ Cada decisão de arquitetura que é cara de desfazer tem um registro curto: o co
 | [0008](0008-sem-injecao.md) | Usar só as APIs públicas de áudio do Windows | Aceita |
 | [0009](0009-decisao-na-thread-do-windows.md) | Decidir o primeiro volume na thread de notificação do Windows | Aceita |
 | [0010](0010-devolver-o-volume-ao-fechar.md) | Devolver o volume quando o jogo fecha | Aceita, revista pela 0011 |
-| [0011](0011-quem-mexeu-no-volume.md) | Saber quem mexeu no volume | Aceita, revista pela 0013 |
+| [0011](0011-quem-mexeu-no-volume.md) | Saber quem mexeu no volume | Aceita, revista pela 0013 e pela 0015 |
 | [0012](0012-uma-regra-e-um-numero.md) | Ter uma regra e um número de 0 a 100 | Aceita |
 | [0013](0013-mixers-que-nao-assinam.md) | Reconhecer os mixers que não assinam | Aceita |
 | [0014](0014-ler-a-captura-a-cada-pedaco.md) | Ler a captura a cada pedaço que o Windows entrega | Aceita |
+| [0015](0015-ler-o-controle-de-um-jogo-que-abriu.md) | Ler o controle de um jogo que acabou de abrir | Aceita |
 
 Para um registro novo, copie o [modelo](template.md).
