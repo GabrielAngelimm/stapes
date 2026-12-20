@@ -1,5 +1,5 @@
 // Como números e estados viram texto, seguindo a voz do design system.
-// O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes técnicos".
+// O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes".
 
 import { YOUR_VOLUME, gainFor, gameVolume, isAdjusted, isLouder, toLevel, type GameVolume, type Limit } from "./levels";
 import type { ProfileSource, SessionState, SessionView } from "./protocol";

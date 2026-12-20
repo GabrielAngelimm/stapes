@@ -1,7 +1,7 @@
 <!--
   O detalhe de um jogo: a arte inteira, o título na luz que sai dela, o volume dele, que se ajusta ali mesmo, e
-  o que dá para fazer. Na borda de baixo fica o que quase nunca se usa: LUFS e dB, em "Detalhes
-  técnicos", que sobe dali, e "Não é um jogo".
+  o que dá para fazer. Na borda de baixo fica o que quase nunca se usa: "Não é um jogo" e "Detalhes", com
+  LUFS e dB, que sobe dali.
 -->
 <script lang="ts" module>
   /** Como o jogo chegou: com a gaveta, no lugar de outro com ela já aberta, ou na hora. */
@@ -15,7 +15,6 @@
   import GameVolume from "../../lib/components/GameVolume.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import {
-    LIMITS,
     NOT_A_GAME,
     describeLouder,
     describeSource,
@@ -24,7 +23,7 @@
     formatTechnical,
   } from "../../lib/format";
   import { gameImage, reveal } from "../../lib/image.svelte";
-  import { gameVolume, isAdjusted, toLevel, type Limit } from "../../lib/levels";
+  import { gameVolume, isAdjusted, toLevel } from "../../lib/levels";
   import { fade } from "../../lib/motion";
   import type { LibraryGame, SessionView, ToEngine } from "../../lib/protocol";
 
@@ -63,11 +62,8 @@
   /** O jogador pediu "Medir de novo" com o jogo aberto: o volume de agora vale até ele fechar. */
   const waitsForMeasure = $derived(loudness !== null && game.loudnessLufs === null);
 
-  /** O motivo de o volume não ir além, no lugar da explicação enquanto quem usa tenta. */
-  let limit = $state<Limit | null>(null);
   /** Sempre duas frases, uma por linha: mudar o volume do jogo não empurra o que vem embaixo. */
   const explanation = $derived.by((): [string, string | null] => {
-    if (limit) return LIMITS[limit];
     if (game.ignored) return ["A proteção está desligada.", "O jogo toca no volume original."];
     if (waitsForMeasure) return ["Este volume vale até o jogo fechar.", "Na próxima vez, o Stapes mede de novo."];
     if (measuring) return ["O jogo fica mais baixo até ser medido.", "Carregamento e silêncio não contam."];
@@ -137,19 +133,19 @@
             ignored={game.ignored}
             {measuring}
             centered
-            bind:limit
             onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
-          />
-          <p class="caption muted st-lines" class:limit aria-live="polite">
-            <span>{explanation[0]}</span>
-            <span>
-              {#if explanation[1] !== null}
-                {explanation[1]}
-              {:else if loudness !== null}
-                <button class="st-link" type="button" onclick={() => send({ type: "setAdjustment", game: game.game, db: 0 })}>Voltar para {formatAutomatic(loudness, referenceLufs)}</button>
-              {/if}
-            </span>
-          </p>
+          >
+            <p class="caption muted st-lines">
+              <span>{explanation[0]}</span>
+              <span>
+                {#if explanation[1] !== null}
+                  {explanation[1]}
+                {:else if loudness !== null}
+                  <button class="st-link" type="button" onclick={() => send({ type: "setAdjustment", game: game.game, db: 0 })}>Voltar para {formatAutomatic(loudness, referenceLufs)}</button>
+                {/if}
+              </span>
+            </p>
+          </GameVolume>
         {:else}
           <div class="st-head">
             <p class="heading">{NOT_A_GAME}</p>
@@ -309,7 +305,6 @@
   /* O logo da arte, o título, o volume e a explicação ficam no mesmo eixo. As ações são uma lista, e
      começam à esquerda. */
   .who,
-  .card > .caption,
   .card > .st-head {
     text-align: center;
   }
@@ -356,8 +351,6 @@
   }
   .card {
     --behind: var(--surface-raised);
-    display: grid;
-    gap: 14px;
     padding: var(--space-4);
     border-radius: var(--radius-md);
     background: var(--surface-raised);
@@ -391,13 +384,6 @@
   }
   .close.over-art:hover {
     background: rgb(15 17 19 / 92%);
-  }
-
-  .limit {
-    color: var(--ink);
-  }
-  .card > .caption {
-    transition: color 0.16s;
   }
 
   /* Duas teclas iguais. Os detalhes abrem embaixo das duas, e a seta aponta para cima, que é para onde a

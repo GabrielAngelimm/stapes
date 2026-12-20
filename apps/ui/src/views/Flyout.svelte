@@ -14,8 +14,8 @@
   import Mark from "../lib/components/Mark.svelte";
   import StatusText from "../lib/components/StatusText.svelte";
   import type { EngineLink } from "../lib/engine";
-  import { LIMITS, describeSession, describeState, formatAutomatic, formatLevel } from "../lib/format";
-  import { DEFAULT_REFERENCE, isAdjusted, sessionLevels, type Limit } from "../lib/levels";
+  import { describeSession, describeState, formatAutomatic, formatLevel } from "../lib/format";
+  import { DEFAULT_REFERENCE, isAdjusted, sessionLevels } from "../lib/levels";
   import type { MeterFrame, Snapshot } from "../lib/protocol";
 
   interface Props {
@@ -45,8 +45,6 @@
   });
 
   const now = $derived(snapshot?.sessions[0] ?? null);
-  /** Por que o volume não vai além, no lugar do estado enquanto quem usa tenta. */
-  let limit = $state<Limit | null>(null);
   const ignored = $derived(now?.state.kind === "ignored");
   const referenceLufs = $derived(snapshot?.referenceLufs ?? DEFAULT_REFERENCE);
   const status = $derived(now ? describeState(now.state) : { text: "Em espera", tone: "idle" as const });
@@ -75,8 +73,8 @@
             <Cover game={now.game} title={now.title} art={now.art} />
             <div class="text">
               <div class="heading title-line">{now.title}</div>
-              <div class="caption" class:muted={!limit} aria-live="polite">
-                {limit ? LIMITS[limit][0] : describeSession(now, referenceLufs)}{#if !limit && now.loudnessLufs !== null && !ignored && isAdjusted(now, referenceLufs)}.
+              <div class="caption muted">
+                {describeSession(now, referenceLufs)}{#if now.loudnessLufs !== null && !ignored && isAdjusted(now, referenceLufs)}.
                   <button class="st-link" type="button" onclick={() => engine.send({ type: "setAdjustment", game: now.game, db: 0 })}>Voltar para {formatAutomatic(now.loudnessLufs, referenceLufs)}</button>
                 {/if}
               </div>
@@ -91,7 +89,6 @@
             {ignored}
             measuring={now.state.kind === "measuring" ? now.state : null}
             live={sessionLevels(now, meter)}
-            bind:limit
             onchange={(db) => engine.send({ type: "setAdjustment", game: now.game, db })}
           />
           <GameActions

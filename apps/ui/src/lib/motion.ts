@@ -114,6 +114,13 @@ export function sheet(_node: Element): TransitionConfig {
   };
 }
 
+/** Bate na ponta e volta: o que se arrasta não vai além daquele lado. */
+export function bump(element: HTMLElement, side: "left" | "right"): void {
+  if (stillScreen()) return;
+  const push = side === "left" ? "-6px" : "6px";
+  element.animate([{ translate: "0" }, { translate: push }, { translate: "0" }], { duration: 220, easing: "ease-out" });
+}
+
 interface Fade {
   duration?: number;
   delay?: number;

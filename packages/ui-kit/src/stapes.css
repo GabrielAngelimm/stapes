@@ -78,10 +78,8 @@ button:disabled { cursor: default; }
 .st-sign { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; overflow: visible; }
 .st-sign .tone { fill: currentColor; fill-opacity: .12; }
 .st-sign .bars { stroke-width: 2; stroke-linecap: butt; transition: stroke .16s; }
-.st-sign .turn { transform-origin: 12px 12px; transition: transform .6s cubic-bezier(.2, .8, .2, 1); }
 .st-sign .slash { transition: stroke .16s; }
 .st-pad:not(:disabled):hover .st-sign .bars, .st-pad:not(:disabled):hover .st-sign .slash { stroke: var(--muff-ink); }
-.st-pad:not(:disabled):hover .st-sign .turn { transform: rotate(360deg); }
 
 /* Um botão no meio do texto */
 .st-link {

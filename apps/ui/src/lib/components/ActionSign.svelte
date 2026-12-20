@@ -36,7 +36,7 @@
     <path class="tone" d="M3.5 4.5h17v15h-17z" />
     <path class="bars" d="M8 12v4M12 8v8M16 10.5V16" />
   {:else}
-    <path class="turn" d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1M18.2 2.4v3.8h-3.8" />
+    <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1M18.2 2.4v3.8h-3.8" />
     <path class="bars" d="M8.5 10.5v3M12 8v8M15.5 9.8v4.4" />
   {/if}
 </svg>

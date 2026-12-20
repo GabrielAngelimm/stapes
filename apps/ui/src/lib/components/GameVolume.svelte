@@ -2,10 +2,13 @@
   O volume de um jogo e o controle dele, numa peça só: o medidor é o trilho, e a capa de fader fica
   onde o jogo toca. As teclas − e + andam de 5 em 5, para chegar logo, e arrastar ou usar as setas do
   teclado anda de 1 em 1, para acertar. Os dois param no volume que o jogo teria sozinho e nunca
-  passam do original. Durante a medição, o progresso ocupa o lugar do número que ela vai dar: nada em
-  volta se mexe.
+  passam do original. Quem tenta ir além vê o motivo acender embaixo do medidor, e só então. Durante a
+  medição, o progresso ocupa o lugar do número que ela vai dar: nada em volta se mexe.
 -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
+  import { LIMITS } from "../format";
   import {
     GAME_STEP,
     LEVEL_MAX,
@@ -20,6 +23,7 @@
     type GameStop,
     type Limit,
   } from "../levels";
+  import { bump } from "../motion";
   import type { SessionState } from "../protocol";
   import Icon from "./Icon.svelte";
   import LevelMeter from "./LevelMeter.svelte";
@@ -41,11 +45,11 @@
     live?: { inputLufs: number; outputLufs: number };
     /** O número fica no meio, entre as teclas, como no detalhe de um jogo. */
     centered?: boolean;
-    /** Por que o volume não vai além, enquanto quem usa tenta: na tecla apagada ou puxando a capa. */
-    limit?: Limit | null;
     onchange: (adjustmentDb: number) => void;
+    /** O que se diz embaixo do volume, em duas linhas. O motivo de ele não ir além toma o lugar delas. */
+    children?: Snippet;
   }
-  let { title, loudnessLufs, gainDb, adjustmentDb, referenceLufs, ignored, measuring, live, centered = false, limit = $bindable(null), onchange }: Props = $props();
+  let { title, loudnessLufs, gainDb, adjustmentDb, referenceLufs, ignored, measuring, live, centered = false, onchange, children }: Props = $props();
 
   /** O ajuste que o jogador escolheu agora, até o motor confirmar: a capa não espera por ele. */
   let wanted = $state<number | null>(null);
@@ -77,13 +81,41 @@
   const higher = $derived(neighborStop(wide, adjustment, "higher") ?? neighborStop(fine.slice(-1), adjustment, "higher"));
 
   type Way = "lower" | "higher";
-  /** A tecla sob o mouse ou com o foco, e o lado para onde a capa é puxada além da ponta. */
-  let over = $state<Way | null>(null);
-  let pulled = $state<Way | null>(null);
-  const stuck = $derived(pulled ?? (over === "lower" && !lower ? over : over === "higher" && !higher ? over : null));
-  $effect(() => {
-    limit = stuck === null || loudnessLufs === null || fine.length === 0 ? null : limitOf(fine, loudnessLufs, stuck);
-  });
+  /** Quanto o aviso fica depois da última tentativa: dá para ler as duas linhas sem pressa. */
+  const NOTE_MS = 4500;
+  /** A última tentativa de ir além, enquanto o aviso dela está na tela. Cada uma o acende de novo. */
+  let refusal = $state<{ why: Limit; attempt: number } | null>(null);
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  let cap = $state<HTMLElement>();
+
+  /** O volume não vai além: a capa bate na ponta, e o aviso diz por quê. */
+  function refuse(way: Way) {
+    if (loudnessLufs === null) return;
+    clearTimeout(noteTimer);
+    refusal = { why: limitOf(fine, loudnessLufs, way), attempt: (refusal?.attempt ?? 0) + 1 };
+    if (cap) bump(cap, way === "lower" ? "left" : "right");
+  }
+  function forgetSoon() {
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(forget, NOTE_MS);
+  }
+  function forget() {
+    clearTimeout(noteTimer);
+    refusal = null;
+  }
+  $effect(() => () => clearTimeout(noteTimer));
+
+  /** Uma tecla, da tela ou do teclado: anda até a parada ou, na ponta, diz por que não dá. */
+  function press(way: Way, stop: GameStop | undefined, held = false) {
+    if (stop) {
+      forget();
+      pick(stop);
+      return;
+    }
+    // Uma tecla segurada na ponta é uma tentativa só.
+    if (!held || !refusal) refuse(way);
+    forgetSoon();
+  }
 
   function pick(stop: GameStop | undefined) {
     if (!stop) return;
@@ -100,6 +132,8 @@
     return ((event.clientX - rail.left) / rail.width) * LEVEL_MAX;
   }
   const under = (event: PointerEvent) => nearestStop(fine, levelAt(event));
+  /** O lado para onde a capa é puxada além da ponta. */
+  let pulled: Way | null = null;
   /** Puxar um pouco além da ponta já conta, e encostar nela, não. */
   function beyond(at: number): Way | null {
     const slack = 2;
@@ -114,57 +148,56 @@
   function move(event: PointerEvent) {
     if (!dragging) return;
     wanted = under(event)?.adjustmentDb ?? null;
-    pulled = beyond(levelAt(event));
+    const way = beyond(levelAt(event));
+    if (way === pulled) return;
+    pulled = way;
+    if (way) refuse(way);
+    else forget();
   }
   function up(event: PointerEvent) {
     if (!dragging) return;
     dragging = false;
+    if (pulled) forgetSoon();
     pulled = null;
     pick(under(event));
   }
   /** Como em qualquer controle deslizante: as setas dão o passo fino, e Page Up e Page Down, o largo. */
-  function reached(key: string): GameStop | undefined | null {
+  function reached(key: string): [Way, GameStop | undefined] | null {
     switch (key) {
       case "ArrowRight":
       case "ArrowUp":
-        return neighborStop(fine, adjustment, "higher");
+        return ["higher", neighborStop(fine, adjustment, "higher")];
       case "ArrowLeft":
       case "ArrowDown":
-        return neighborStop(fine, adjustment, "lower");
+        return ["lower", neighborStop(fine, adjustment, "lower")];
       case "PageUp":
-        return higher;
+        return ["higher", higher];
       case "PageDown":
-        return lower;
+        return ["lower", lower];
       case "Home":
-        return fine[0];
+        return ["lower", fine[0]];
       case "End":
-        return fine.at(-1);
+        return ["higher", fine.at(-1)];
       default:
         return null;
     }
   }
   function onkeydown(event: KeyboardEvent) {
     const next = reached(event.key);
-    pulled = null;
-    if (next === null) return;
+    if (!next) return;
     event.preventDefault();
-    if (!next) pulled = ["ArrowLeft", "ArrowDown", "PageDown"].includes(event.key) ? "lower" : "higher";
-    pick(next);
+    press(...next, event.repeat);
   }
 </script>
 
-<!-- Apagada, a tecla continua no caminho do mouse e do teclado: é por ela que se descobre o motivo. -->
+<!-- Apagada, a tecla ainda responde: é apertando que se descobre por que ela está assim. -->
 {#snippet key(way: Way, label: string, icon: "minus" | "plus", stop: GameStop | undefined)}
   <button
     class="st-btn st-btn--icon"
     type="button"
     aria-label={label}
     aria-disabled={!stop}
-    onclick={() => pick(stop)}
-    onpointerenter={() => (over = way)}
-    onpointerleave={() => (over = null)}
-    onfocus={() => (over = way)}
-    onblur={() => (over = null)}
+    onclick={() => press(way, stop)}
   >
     <Icon name={icon} />
   </button>
@@ -209,15 +242,28 @@
           aria-valuenow={Math.round(level)}
           style:left="{(100 * level) / LEVEL_MAX}%"
           {onkeydown}
-          onblur={() => (pulled = null)}
+          bind:this={cap}
         ></button>
       </div>
+    {/if}
+  </div>
+  <div class="words" class:over={!children} aria-live="polite">
+    {#if refusal}
+      {#key refusal.attempt}
+        <p class="limit caption st-lines">
+          <span>{LIMITS[refusal.why][0]}</span>
+          {#if children}<span>{LIMITS[refusal.why][1]}</span>{/if}
+        </p>
+      {/key}
+    {:else}
+      {@render children?.()}
     {/if}
   </div>
 </div>
 
 <style>
   .game-volume {
+    position: relative;
     display: grid;
     gap: var(--space-4);
   }
@@ -260,5 +306,46 @@
   }
   .dragging .st-cap {
     transition-duration: 0.06s;
+  }
+
+  .words {
+    text-align: center;
+  }
+  /* Sem nada escrito embaixo, o aviso cobre o nome do entalhe. */
+  .words.over {
+    --spread: -3px 0;
+    position: absolute;
+    inset: auto 0 -3px;
+  }
+  /* O aviso acende como uma luz da mesa. A faixa fica atrás das letras e fora da conta do tamanho: nada em
+     volta se mexe. */
+  .limit {
+    position: relative;
+    isolation: isolate;
+    animation: arrive 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .limit::before {
+    content: "";
+    position: absolute;
+    inset: var(--spread, -8px 0);
+    z-index: -1;
+    border-radius: var(--radius-sm);
+    background: var(--muff-wash);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--muff-ink), transparent 45%);
+    animation: light-up 0.9s ease-out;
+  }
+  .limit > :first-child {
+    font-weight: 600;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes light-up {
+    from {
+      background: color-mix(in oklab, var(--muff), var(--muff-wash) 35%);
+    }
   }
 </style>
