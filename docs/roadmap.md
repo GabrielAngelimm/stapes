@@ -32,7 +32,7 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 - [x] Ajustes que respondem no clique: os interruptores não esperam o motor gravar, o tema troca num esmaecer curto, e a proteção na primeira vez só move o que mudou. _2026-12-20: pedido de quem usa._
 - [x] A arte do jogo derrete atrás do título, da imagem inteira ao fundo liso, em vez de acabar numa linha. _2026-12-20: pedido de quem usa. Os títulos ficam legíveis sobre as 12 capas de exemplo, nos dois temas. Falta o OK dele._
 - [x] "Não é um jogo", para programas da Steam, e o volume de um jogo de 5 em 5 nas teclas e de 1 em 1 ao arrastar. _2026-12-20: pedidos de quem usa, que quer tirar o DSX da biblioteca. Falta ele usar._
-- [x] A proteção na primeira vez contada no tempo, com um escudo para cada força, no lugar da onda. _2026-12-20: pedido de quem usa. Falta o OK dele._
+- [x] A proteção na primeira vez contada no tempo, com um escudo para cada força, no lugar da onda. _2026-12-20: pedido de quem usa, aprovado por ele._
 - [x] Capas dos jogos também no painel e no aviso, como na biblioteca. _2026-12-03: as da Steam deste PC, conferidas no app; o detalhe do jogo ganhou a arte larga._
 - [x] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor. _2026-12-03._
 - [x] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão. _2026-12-03: virou "Começa baixo até ser medido"._
