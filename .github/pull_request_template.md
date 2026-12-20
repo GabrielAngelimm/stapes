@@ -2,10 +2,12 @@
 
 ## Como foi testado
 
+- [ ] `npm run ui:check`
+- [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings`
 - [ ] `cargo test --workspace`
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] Testado com um jogo de verdade (quando mexe em áudio)
+- [ ] Com um jogo de verdade, quando mexe em áudio
+- [ ] Nos dois temas, quando mexe na interface
 
-## Orçamento de desempenho
+## Desempenho
 
-- [ ] Não afeta o motor em segundo plano, ou os números foram medidos e estão em `docs/architecture/performance-budget.md`
+- [ ] Não afeta o motor em segundo plano, ou os números foram medidos e estão em `docs/desempenho.md`

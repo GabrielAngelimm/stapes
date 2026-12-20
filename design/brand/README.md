@@ -1,14 +1,28 @@
-# Marca do Stapes
+# Marca
 
-Ícones em 1024 × 1024 (1:1), prontos para apresentações, redes sociais e página da Steam. As fontes vetoriais ficam em [`svg/`](svg); o design system completo está em [Stapes, o design system](https://claude.ai/artifact/C4TYJ7BkeMNzJfkwMUjq62).
+O símbolo do Stapes é o estribo, o menor osso do corpo. Dentro do ouvido, um músculo preso a ele o segura quando um som é alto demais. O app faz o mesmo com um jogo.
 
-| Arquivo | Uso |
+| Arquivo | Para quê |
 | --- | --- |
-| `stapes-app-icon.png` | Ícone do app: o símbolo em grafite sobre o amarelo abafador |
-| `stapes-mark-protecting.png` | O símbolo no estado "protegendo": platina amarela sobre grafite |
-| `stapes-mark-on-graphite.png` | Símbolo em osso sobre o fundo escuro |
-| `stapes-mark-on-bone.png` | Símbolo em grafite sobre o fundo claro |
-| `stapes-mark-muff.png` | Símbolo todo em amarelo sobre grafite, para peças de marca |
-| `stapes-mark-transparent.png` | Símbolo em grafite com fundo transparente, para aplicar sobre outras cores claras |
+| `stapes-app-icon` | O ícone do app: o símbolo em grafite sobre o amarelo |
+| `stapes-mark-protecting` | O símbolo protegendo, com a base em amarelo |
+| `stapes-mark-on-graphite` | O símbolo sobre fundo escuro |
+| `stapes-mark-on-bone` | O símbolo sobre fundo claro |
+| `stapes-mark-muff` | O símbolo todo em amarelo |
+| `stapes-mark-transparent` | O símbolo em grafite, sem fundo |
 
-Para gerar de novo depois de mudar um SVG: `npx @tauri-apps/cli@2 icon design/brand/svg/<nome>.svg -o <pasta> -p 1024`.
+As fontes são os SVG de [`svg`](svg). Os PNG, de 1024 × 1024, saem deles:
+
+```powershell
+npx @tauri-apps/cli@2 icon design/brand/svg/<nome>.svg -o <pasta> -p 1024
+```
+
+## Cores
+
+| | Escuro | Claro | Uso |
+| --- | --- | --- | --- |
+| Fundo | `#131517` | `#E6E6E1` | As janelas |
+| Texto | `#ECE7DD` | `#15171A` | O que se lê, e o som que se ouve |
+| Amarelo | `#F5C02E` | `#F2B917` | Só o que o Stapes faz: proteger, baixar, medir |
+
+Todas as cores, medidas e tempos estão em [`packages/design-tokens`](../../packages/design-tokens). As letras são Archivo e IBM Plex Mono.

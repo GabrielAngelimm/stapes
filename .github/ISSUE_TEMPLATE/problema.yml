@@ -1,0 +1,35 @@
+name: Um problema
+description: O Stapes fez algo que não devia, ou deixou de fazer
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      placeholder: Abri o jogo e ele começou alto, sem o Stapes baixar.
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Com qual jogo
+      description: Se for com todos, ou sem nenhum aberto, diga isso.
+  - type: input
+    id: windows
+    attributes:
+      label: Versão do Windows
+      description: Em Configurações > Sistema > Sobre.
+      placeholder: Windows 11, versão 24H2
+  - type: input
+    id: version
+    attributes:
+      label: Versão do Stapes
+      description: Em Configurações > Aplicativos.
+      placeholder: 1.0.0
+  - type: textarea
+    id: log
+    attributes:
+      label: O fim do registro
+      description: |
+        As últimas linhas de `%LOCALAPPDATA%\Stapes\logs\engine.log`. Elas dizem quais jogos você abriu e o volume de cada um. Leia antes de enviar.
+      render: text
