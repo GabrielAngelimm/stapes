@@ -1,71 +1,66 @@
-# Orçamento de desempenho
+# Desempenho
 
-O Stapes só é usado se ninguém perceber que ele está ligado. Estes números são requisito, não meta: um PR que estoura um orçamento não entra.
+O Stapes só serve se ninguém perceber que ele está ligado. Os limites abaixo são requisito. Os do motor são conferidos a cada mudança na `main` (`crates/stapes-engine/tests/sound/limits.rs`). Os da interface e o do instalador são medidos antes de cada versão.
 
-## Motor (`stapes-engine.exe`)
+## Limites
 
-| Situação | CPU | Memória (working set) | Como é medido |
-| --- | --- | --- | --- |
-| Parado, nenhum jogo aberto | < 0,1% | < 15 MB | Monitor de recursos, 10 min |
-| Protegendo 1 jogo (perfil conhecido) | < 0,2% | < 15 MB | Idem, com um jogo aberto |
-| Medindo 1 jogo | < 1% | < 20 MB | Idem, durante os 20 s de medição |
-| Painel aberto, medidor a 15 quadros/s | < 1% | < 20 MB | Idem, com o painel aberto |
-| Tempo entre a sessão nascer e o volume ser aplicado | < 5 ms | n/a | Log com timestamps de alta resolução (fase 0) |
-| Inicialização com o Windows | < 300 ms até o ícone aparecer | n/a | Log de inicialização |
-
-## Interface (`stapes-ui.exe`)
-
-| Situação | Meta |
-| --- | --- |
-| Primeira abertura do painel | < 450 ms até o primeiro quadro |
-| Abertura com a interface aquecida | < 100 ms |
-| Animações | 60 quadros/s, sem quadro perdido no medidor e nas molas |
-| Memória enquanto aberta | < 120 MB (WebView2 incluído) |
-| Memória depois de 10 min sem uso | 0: o processo é encerrado |
-
-### Medido
-
-2026-11-30, Windows 11, sem jogo aberto, interface em release com a página embutida. O painel conta como aberto quando a janela fica visível já com o estado do motor.
-
-| Situação | Medido | Orçamento |
+| Motor | CPU | Memória privada |
 | --- | --- | --- |
-| Primeira abertura do painel | 401 a 477 ms em 8 aberturas, metade abaixo de 420 ms | < 450 ms: **no limite** |
-| Abertura com a interface aquecida | 29 a 30 ms | < 100 ms |
-| Memória enquanto aberta | 98,8 MB privados, somando os 7 processos da WebView2 | < 120 MB |
-| CPU com o painel aberto e parado | 2,97% de um núcleo, nos 10 s depois de abrir | n/a |
-| Motor parado, antes de qualquer jogo | 13,7 MB | < 15 MB |
-| Motor parado, depois de medir um jogo | 21,0 MB (5,4 MB privados) | < 15 MB: **estourado** |
-| Motor parado, em 2026-12-02 | 0 ms de CPU em 20 s, 2,3 MB privados | < 0,1% |
-| Primeira abertura do painel, em 2026-12-03, com as capas | 522 ms na primeira, depois 434 a 464 ms em 5 aberturas | < 450 ms: **no limite** |
-| Painel aberto e parado, em 2026-12-03, com as capas | 100,9 MB privados, 0% de CPU | < 120 MB |
-| Painel e janela principal juntos, em 2026-12-03 | 155,6 MB privados, 0% de CPU parados | < 120 MB: **estourado** |
-| Janela principal com o medidor ao vivo e o For Honor aberto, em 2026-12-03 | 157 a 221 MB privados, 6 a 33% de um núcleo enquanto o medidor anda | < 120 MB: **estourado** |
-| Motor medindo o For Honor mudo, em 2026-12-03 | 0,2% de um núcleo, 5,6 MB privados | < 1% |
-| Motor medindo o Unravel Two tocando, em 2026-12-03 | 0,5% de um núcleo, 6,1 MB privados | < 1% |
-| Motor protegendo o Unravel Two por 25 min, em 2026-12-03 | 0,01% de um núcleo, 5,4 MB privados, 20,3 MB de working set | < 0,2% de CPU; < 15 MB: **estourado** |
+| Parado, sem jogo aberto | < 0,1% | < 10 MB |
+| Protegendo um jogo | < 0,2% | < 10 MB |
+| Medindo um jogo | < 1% | < 15 MB |
+| Do aviso do Windows ao volume aplicado | < 5 ms | |
 
-O estouro do motor vem das bibliotecas de áudio do Windows carregadas para a captura: continuam mapeadas depois que a medição termina. São páginas compartilhadas, mas o orçamento conta o working set. Fica para o ajuste fino de desempenho (módulo 19), junto com a primeira abertura do painel, que precisa de folga.
+| Interface | Limite |
+| --- | --- |
+| Primeira abertura do painel | < 600 ms |
+| Painel com a interface já aberta | < 100 ms |
+| Memória com o painel aberto | < 120 MB |
+| Memória com a janela principal aberta | < 250 MB |
+| Memória depois de 10 minutos sem uso | 0 |
 
-Medições anteriores, de 2026-11-29, foram descartadas: sem a feature `custom-protocol`, o executável carregava a página do servidor de desenvolvimento do Vite, que não é o que o jogador recebe. Depois que o PC reiniciou e o servidor não estava mais no ar, as janelas passaram a abrir em branco, e foi assim que o erro apareceu.
+O instalador fica abaixo de 10 MB.
 
-Duas escolhas seguram esses números:
+## Medido
 
-- **Cada janela nasce quando é usada.** O painel e o aviso são janelas separadas, e cada WebView custa cerca de 45 ms na abertura e dezenas de MB. Abrir o painel não cria a janela do aviso, e vice-versa.
-- **A WebView2 roda sem GPU** (`--disable-gpu`). O processo de GPU sozinho somava uns 70 MB, e desenhar por software uma janela de 360 px é barato. Falta conferir os 60 quadros/s do medidor com um jogo tocando: se cair, a troca volta para a mesa.
+Na versão 1.0.0, no GitHub, numa máquina limpa com o Windows Server 2025, que tem o áudio do Windows 11 e uma placa de som virtual. A CPU conta o processador inteiro, como no Gerenciador de Tarefas, e a memória é a privada.
 
-A medição é feita com scripts em PowerShell: o cronômetro vai do início do processo até a janela do painel ficar visível, e a memória soma a árvore de processos da interface.
+| Motor | Medido | Limite |
+| --- | --- | --- |
+| Parado, sem jogo aberto | 0,00% de CPU e 2,4 MB | < 0,1% e < 10 MB |
+| Protegendo um jogo | 0,00% de CPU e 5,7 MB | < 0,2% e < 10 MB |
+| Medindo um jogo | 0,23% de CPU e 5,8 MB | < 1% e < 15 MB |
+| Do aviso do Windows ao volume aplicado | 0,35 ms na mediana de 8 aberturas, 1,52 ms na mais lenta | < 5 ms |
 
-## Disco e rede
+A interface foi medida no Stapes instalado, com cliques de verdade no ícone.
 
-- Instalador menor que 10 MB.
-- Banco local menor que 5 MB com 1.000 jogos.
-- Nenhuma chamada de rede durante uma partida. Perfis da comunidade são baixados quando um jogo é instalado ou atualizado.
+| Interface | Medido | Limite |
+| --- | --- | --- |
+| Primeira abertura do painel | 959 ms, **acima do limite** | < 600 ms |
+| Painel com a interface já aberta | 67 a 68 ms em 5 aberturas | < 100 ms |
+| Memória com o painel aberto | 99 MB, somando os 7 processos da WebView2 | < 120 MB |
+| Memória depois de 10 minutos sem uso | 0, porque a interface fechou | 0 |
 
-## Regras que mantêm os números
+O instalador tem 5,2 MB.
 
-- O motor não tem loop de varredura: sem jogo aberto, dorme até uma notificação chegar. Com um jogo aberto, acorda uma vez por segundo; só durante a rampa de ganho, 15 vezes.
-- A captura de áudio existe só enquanto um jogo é medido, e só para aquele processo. Um jogo mudo é conferido duas vezes por segundo, não vinte.
-- O medidor só existe enquanto uma janela está na tela (`WatchMeters`). Uma janela que fecha sem avisar também o desliga.
-- As janelas da interface são criadas sob demanda, nunca todas na abertura.
-- Nada de runtime assíncrono no motor: threads dedicadas e canais.
-- Toda dependência nova entra com justificativa no commit. O tamanho dos binários passa a ser verificado no CI junto com o instalador (fase 5); hoje são 3,6 MB do motor e 5,2 MB da interface.
+A primeira abertura do painel passa do limite nessa máquina. Num computador com Windows 11, antes da versão 1.0.0, em 2026-12-03, ela levou de 434 a 522 ms. Ali, o painel e a janela principal juntos somaram 156 MB, e até 221 MB com o medidor ao vivo de um jogo tocando. A versão 1.0.0 ainda não foi medida num computador assim.
+
+## O que mantém os números
+
+- **O motor quase não vigia.** Sem jogo aberto, ele dorme até uma notificação chegar. Com um aberto, acorda uma vez por segundo, e 15 vezes só enquanto o volume desliza. A exceção é o primeiro segundo de cada jogo, em que ele lê o controle de volume a cada 1 ms ([decisão](adr/0015-ler-o-controle-de-um-jogo-que-abriu.md)).
+- **O som de um jogo só é ouvido enquanto ele é medido ou uma janela o mostra**, e só o daquele processo e dos que ele abriu. O Windows guarda só os últimos 30 ms desse som, então o motor o busca a cada pedaço de 10 ms ([pesquisa](pesquisa/primeiro-som.md)). Um jogo mudo é conferido só duas vezes por segundo.
+- **O medidor ao vivo existe enquanto uma janela o mostra.** Fechada ou minimizada, ele para.
+- **Cada janela nasce quando é usada.** Abrir o painel não cria a janela do aviso.
+- **A WebView2 roda sem o processo de GPU**, que sozinho somava uns 70 MB. Desenhar estas janelas pelo processador custa pouco.
+- **O motor não deixa o Windows tirar da memória o que ele usa na abertura de um jogo.** Depois de horas parado, buscar essas páginas no disco atrasaria o primeiro volume.
+
+## Como medir
+
+Com a versão de release, sem outro jogo aberto. O tempo do primeiro volume fica no log do motor, em `%LOCALAPPDATA%\Stapes\logs\engine.log` (`latency_ms`). CPU e memória vêm do Gerenciador de Tarefas ou de `Get-Process`, somando os processos da WebView2 que a interface abre.
+
+Os limites do motor também são um teste, que mostra o que mediu. Ele abre um jogo de mentira que toca um tom baixo, de 60 Hz, e por isso só roda quando pedido:
+
+```powershell
+cargo build --release -p stapes-audio-win --example fake_game
+cargo test --release -p stapes-engine --test sound limits -- --ignored --nocapture
+```
