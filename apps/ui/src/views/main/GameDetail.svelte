@@ -246,9 +246,9 @@
     mask-image: linear-gradient(
       to bottom,
       rgb(0 0 0 / 50%),
-      rgb(0 0 0 / 43%) 20%,
-      rgb(0 0 0 / 32%) 40%,
-      rgb(0 0 0 / 18%) 62%,
+      rgb(0 0 0 / 39%) 20%,
+      rgb(0 0 0 / 29%) 40%,
+      rgb(0 0 0 / 17%) 62%,
       rgb(0 0 0 / 6%) 84%,
       transparent
     );
@@ -290,12 +290,13 @@
       opacity: 0;
     }
   }
-  /* Cabe um título de duas linhas, e o de uma fica embaixo: de um jogo para outro, o cartão e as
-     teclas não saem do lugar. */
+  /* Cabe um título de duas linhas, e o de uma fica no meio: a mesma folga até a arte e até o cartão,
+     contada das letras (`text-box`), e não da linha. De um jogo para outro, o cartão e as teclas não saem
+     do lugar. */
   .who {
     display: flex;
     gap: 14px;
-    align-items: end;
+    align-items: center;
     min-height: 76px;
   }
   /* Numa janela baixa, a arte cede um pouco da altura para o resto caber. */
@@ -305,7 +306,7 @@
       height: 20vh;
     }
     .who {
-      min-height: 0;
+      min-height: 46px;
     }
   }
   .names {
@@ -319,8 +320,10 @@
     letter-spacing: -0.015em;
     overflow-wrap: anywhere;
     text-wrap: balance;
+    text-box: trim-start cap alphabetic;
   }
   .when {
+    text-box: trim-end cap alphabetic;
     color: color-mix(in oklab, var(--ink), var(--ink-muted) 35%);
   }
   .card {
