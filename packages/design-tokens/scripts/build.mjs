@@ -8,19 +8,16 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tokens = JSON.parse(await readFile(join(root, "src", "tokens.json"), "utf8"));
 
-const [primary, ...others] = tokens.color.themes.map((theme) => theme.id);
-if (primary !== "dark" || others.length !== 1) {
-  throw new Error(`Esperava os temas [dark, light], recebi [${[primary, ...others].join(", ")}]`);
-}
-const secondary = others[0];
+const THEMES = ["dark", "light", "contrast"];
+const themes = tokens.color.themes.map((theme) => theme.id);
+if (themes.join() !== THEMES.join()) throw new Error(`Esperava os temas [${THEMES}], recebi [${themes}]`);
 
-const valueFor = (token, theme) =>
-  typeof token.value === "string" ? token.value : (token.value[theme] ?? token.value[primary]);
-
+/** As cores e as sombras de um tema. Toda cor existe nos três. */
 const colorAndShadowLines = (theme) =>
-  [...tokens.color.tokens, ...tokens.shadow.tokens].map(
-    (token) => `  --${token.name}: ${valueFor(token, theme)};`,
-  );
+  [...tokens.color.tokens, ...tokens.shadow.tokens].map(({ name, value }) => {
+    if (!value[theme]) throw new Error(`Falta a cor "${name}" no tema "${theme}"`);
+    return `  --${name}: ${value[theme]};`;
+  });
 
 const scaleLines = ["spacing", "radius"].flatMap((family) =>
   tokens[family].tokens.map((token) => `  --${token.name}: ${token.value};`),
@@ -45,17 +42,24 @@ const typeClasses = tokens.type.groups.flatMap((group) =>
 );
 
 const block = (selector, lines) => `${selector} {\n${lines.join("\n")}\n}`;
+const media = (query, rule) => `@media (${query}) {\n${rule.replace(/^/gm, "  ")}\n}`;
 
-// Escuro primeiro: o Stapes vive ao lado de jogos. O claro segue o Windows ou a escolha do usuário.
+// Escuro primeiro: o Stapes vive ao lado de jogos. O claro segue o Windows ou a escolha do jogador.
 // `data-theme` vale em qualquer elemento, para a amostra de um tema aparecer dentro do outro.
+// No alto contraste, o Windows apagaria fundos e relevos, e com eles os medidores e as teclas. Como toda cor do app
+// já é uma do sistema, ele pode deixar o desenho como está.
 const css = [
   "/* Gerado por scripts/build.mjs a partir de src/tokens.json. Não edite à mão. */",
-  block(`:root, [data-theme="${primary}"]`, [...colorAndShadowLines(primary), "  color-scheme: dark;", ...scaleLines, ...fontLines]),
-  `@media (prefers-color-scheme: light) {\n${block(
-    `  :root:not([data-theme="${primary}"])`,
-    [...colorAndShadowLines(secondary).map((line) => `  ${line}`), "    color-scheme: light;"],
-  )}\n}`,
-  block(`[data-theme="${secondary}"]`, [...colorAndShadowLines(secondary), "  color-scheme: light;"]),
+  block(':root, [data-theme="dark"]', [...colorAndShadowLines("dark"), "  color-scheme: dark;", ...scaleLines, ...fontLines]),
+  media(
+    "prefers-color-scheme: light",
+    block(':root:not([data-theme="dark"])', [...colorAndShadowLines("light"), "  color-scheme: light;"]),
+  ),
+  block('[data-theme="light"]', [...colorAndShadowLines("light"), "  color-scheme: light;"]),
+  media(
+    "forced-colors: active",
+    block(":root:root, [data-theme][data-theme]", [...colorAndShadowLines("contrast"), "  forced-color-adjust: none;"]),
+  ),
   ...typeClasses,
   "",
 ].join("\n\n");
