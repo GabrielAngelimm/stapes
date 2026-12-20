@@ -1,6 +1,7 @@
 import "@fontsource-variable/archivo/wdth.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
+// Os números e os rótulos curtos só usam o alfabeto latino. Os outros só pesariam no app.
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@stapes/design-tokens/tokens.css";
 import "@stapes/ui-kit/stapes.css";
 
