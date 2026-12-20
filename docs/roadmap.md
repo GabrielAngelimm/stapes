@@ -26,6 +26,7 @@ Decidido em 2026-12-02: antes de qualquer versão para amigos, o app é refinado
 - [x] "Nunca baixar este jogo", com confirmação, no lugar de "Usar como meu volume" e "Deixar como está". _2026-12-04: pedido de quem usa. Falta ele usar com um jogo de verdade._
 - [x] Leve, Médio e Forte explicados com um exemplo desenhado, e espaçamentos, colunas e cartões iguais em todas as telas. _2026-12-04: conferido nos dois temas e em três tamanhos de janela. Falta o OK de quem usa._
 - [x] Ajustes sem poluição, com a proteção e o tema bem diferentes um do outro, e uma revisão geral das telas. _2026-12-04: a proteção virou um som só e o tema, o símbolo em três luzes. As ações de um jogo são uma lista única, as listas terminam na margem da página e a linha escolhida é neutra, porque amarelo é o que o Stapes tira. Falta o OK de quem usa._
+- [x] Botões com a cara do Stapes, os de uma mesa de som: o que se aperta é uma tecla, o que desliza é uma capa de fader, o que informa são luzes. _2026-12-20: "Nunca baixar" e "Medir de novo" ficaram iguais, os dois com confirmação, e o volume de um jogo também se arrasta. Falta o OK de quem usa._
 - [x] Capas dos jogos também no painel e no aviso, como na biblioteca. _2026-12-03: as da Steam deste PC, conferidas no app; o detalhe do jogo ganhou a arte larga._
 - [x] Cabeçalhos da biblioteca alinhados com as colunas, e o "ref." da escala embaixo do entalhe do medidor. _2026-12-03._
 - [x] "Primeira vez · escudo cego" quebra em duas linhas no painel. O texto também é jargão. _2026-12-03: virou "Começa baixo até ser medido"._

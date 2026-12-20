@@ -1,7 +1,7 @@
 # 0012. Uma regra e um número de 0 a 100
 
 - Status: Aceito
-- Data: 2026-12-03, revisto em 2026-12-04: as exceções viraram uma só, "Nunca baixar este jogo"
+- Data: 2026-12-03, revisto em 2026-12-04: as exceções viraram uma só, "Nunca baixar"
 
 ## Contexto
 
@@ -33,23 +33,23 @@ A conversão fica só na interface (`apps/ui/src/lib/levels.ts`). O motor, o ban
 
 **O jogador escolhe o volume dele ouvindo.** A seção "Seu volume" toca uma cena, que só começa quando ele clica e entra do silêncio. Também mostra os jogos medidos na mesma escala, e o que acontece com cada um enquanto ele move o controle. Até ele escolher, a biblioteca o convida.
 
-**O Stapes protege todos os jogos, e o jogador pode tirar um.** Quem joga um competitivo pode querer ouvi-lo acima do próprio volume. "Nunca baixar este jogo", no painel da bandeja e no detalhe, faz isso:
+**O Stapes protege todos os jogos, e o jogador pode tirar um.** Quem joga um competitivo pode querer ouvi-lo acima do próprio volume. "Nunca baixar", no painel da bandeja e no detalhe, faz isso:
 
 - Pede confirmação, porque tira a proteção, e diz o que muda: para que número o jogo vai, quanto isso é mais alto que o volume do jogador, e que o Stapes não o segura se um dia ele abrir alto demais.
 - Com o jogo aberto, o volume sobe em 3 s até o que o jogador deixou no mixer, sem degrau. O jogo continua no painel, como "Nunca é baixado", até fechar.
 - Da próxima abertura em diante o Stapes não toca no jogo nem o acompanha, nem na primeira vez.
 - "Voltar a proteger" não pede confirmação, porque é o lado seguro, e vale na hora. Um jogo ainda sem medição volta para trás do escudo e é medido.
-- Um jogo que já é mais baixo que o volume do jogador não mostra o botão: o Stapes não mexe nele de qualquer forma.
+- Num jogo que já é mais baixo que o volume do jogador, a pergunta diz que hoje nada muda.
 
 "Volume deste jogo" continua existindo para o meio-termo: muda só aquele jogo, até o volume original dele, e mantém a proteção.
 
-**A proteção na primeira vez se explica com um exemplo.** É a onda do som de um jogo de 87 abrindo pela primeira vez. As pontas amarelas são o que o Stapes tira, e o miolo é o que o jogador ouve enquanto o jogo é medido. Embaixo, Leve, Médio e Forte (−6, −12 e −20 dB) são três botões lado a lado, com o efeito de cada um escrito. Escolher um muda a onda e o número na hora: 57, 38 ou 22. Antes as três opções eram marcas em cima do medidor, e não pareciam clicáveis.
+**A proteção na primeira vez se explica com um exemplo.** É a onda do som de um jogo de 87 abrindo pela primeira vez. As pontas amarelas são o que o Stapes tira, e o miolo é o que o jogador ouve enquanto o jogo é medido. Ao lado da barra mais alta ficam os dois números, "87 sem o Stapes" e "38 com o Stapes", cada um na sua altura. Embaixo, Leve, Médio e Forte (−6, −12 e −20 dB) são três teclas lado a lado, com o efeito de cada uma escrito. Escolher uma muda a onda e o número na hora: 57, 38 ou 22. Antes as três opções eram marcas em cima do medidor, e não pareciam clicáveis.
 
 ## O que o Stapes não sabe
 
-O Stapes ouve só o som final do jogo. Um Rainbow Six que o jogador ajustou nas opções do jogo e um que já vem nesse volume soam iguais para ele. Por isso não dá para adivinhar que 59 é de propósito: o jogador precisa dizer, com "Nunca baixar este jogo".
+O Stapes ouve só o som final do jogo. Um Rainbow Six que o jogador ajustou nas opções do jogo e um que já vem nesse volume soam iguais para ele. Por isso não dá para adivinhar que 59 é de propósito: o jogador precisa dizer, com "Nunca baixar".
 
-Ele também mede só na primeira abertura, para não pesar durante a partida. Depois de mudar o volume dentro do jogo, é preciso pedir "Medir de novo".
+Ele também mede só na primeira abertura, para não pesar durante a partida. Depois de mudar o volume dentro do jogo, é preciso pedir "Medir de novo". Também tem confirmação, porque o jogo volta a abrir baixo até ser medido.
 
 ## Alternativas consideradas
 
