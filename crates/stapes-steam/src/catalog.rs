@@ -46,22 +46,31 @@ const HELPER_NAME_PARTS: &[&str] = &[
     "update",
 ];
 
-/// Names too common to point at a single game: some games ship a runtime, an emulator or a
-/// server under the name everyone else uses. Lowercase.
+/// Names too common to point at a single game: some games ship a browser, a video player, a
+/// runtime, an emulator or a server under the name everyone else uses. Lowercase.
 const GENERIC_EXECUTABLES: &[&str] = &[
+    "chrome.exe",
     "client.exe",
     "dosbox.exe",
     "electron.exe",
     "eos.exe",
+    "ffmpeg.exe",
+    "ffplay.exe",
+    "firefox.exe",
     "game.exe",
     "java.exe",
     "javaw.exe",
+    "mpv.exe",
+    "msedge.exe",
+    "msedgewebview2.exe",
     "node.exe",
     "nw.exe",
     "python.exe",
     "pythonw.exe",
+    "qtwebengineprocess.exe",
     "scummvm.exe",
     "server.exe",
+    "vlc.exe",
 ];
 
 /// One installed game and where it lives on disk.
@@ -120,6 +129,12 @@ impl InstalledGame {
         self.executables.sort();
         self.executables.dedup();
         self
+    }
+
+    /// Whether a program is inside the game's folder, in any case and separator style.
+    #[must_use]
+    pub fn contains(&self, executable: &Path) -> bool {
+        normalized(executable).starts_with(&self.prefix)
     }
 
     /// The file names that tell its programs apart, lowercase. Empty until someone

@@ -36,8 +36,8 @@ impl AppManifest {
     ///
     /// # Errors
     ///
-    /// Fails when the file is not VDF, lacks `AppState`, `appid`, `name` or
-    /// `installdir`, or has a non-numeric `appid`.
+    /// Fails when the file is not VDF, lacks `AppState`, `appid` or `installdir`, or has a
+    /// non-numeric `appid`. A game without a name goes by its folder.
     pub fn parse(contents: &str) -> Result<Self, ManifestError> {
         let document = vdf::parse(contents)?;
         let state = document
@@ -56,11 +56,12 @@ impl AppManifest {
             .parse()
             .map(SteamAppId::new)
             .map_err(|_| ManifestError::InvalidAppId(raw_id.to_owned()))?;
+        let install_dir = field("installdir")?;
 
         Ok(Self {
             app_id,
-            name: field("name")?.to_owned(),
-            install_dir: field("installdir")?.to_owned(),
+            name: field("name").unwrap_or(install_dir).to_owned(),
+            install_dir: install_dir.to_owned(),
             size_on_disk: state
                 .text("SizeOnDisk")
                 .and_then(|bytes| bytes.parse().ok())
@@ -111,6 +112,12 @@ mod tests {
                 Err(ManifestError::MissingField("installdir"))
             );
         }
+    }
+
+    #[test]
+    fn a_game_without_a_name_goes_by_its_folder() {
+        let manifest = r#""AppState" { "appid" "1145360" "name" "" "installdir" "Hades" }"#;
+        assert_eq!(AppManifest::parse(manifest).unwrap().name, "Hades");
     }
 
     #[test]

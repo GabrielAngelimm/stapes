@@ -135,7 +135,7 @@ impl Knowledge {
     /// Steam says is open, and is only asked when the program could be of more than one.
     ///
     /// Only the Steam library and the executables given on the command line are recognized:
-    /// everything else (system services, overlays, launchers) is left alone.
+    /// everything else, like a browser or a system service, is left alone.
     pub(crate) fn identify(
         &self,
         executable: &str,

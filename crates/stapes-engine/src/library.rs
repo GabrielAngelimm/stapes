@@ -4,7 +4,7 @@
 //! costs nothing while the player games. Whoever sends it adds each game's images.
 
 use std::cmp::Reverse;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use stapes_core::{Decibels, GameId};
 use stapes_ipc::{GameArt, GameKey, Library, LibraryGame};
@@ -19,11 +19,12 @@ use crate::knowledge::Knowledge;
 pub(crate) fn build(knowledge: &Knowledge, seen: &[SeenGame]) -> Library {
     let mut installed: Vec<_> = knowledge.catalog().games().iter().collect();
     installed.sort_by_key(|game| Reverse(game.size_on_disk));
+    let seen_games: HashMap<_, _> = seen.iter().map(|seen| (&seen.game, seen)).collect();
     let mut listed = HashSet::new();
     let mut games = Vec::with_capacity(installed.len());
     for installed in installed {
         let game = GameId::Steam(installed.app_id);
-        let last_seen = seen.iter().find(|seen| seen.game == game);
+        let last_seen = seen_games.get(&game).copied();
         games.push(row(knowledge, &game, &installed.name, last_seen));
         listed.insert(game);
     }

@@ -1,5 +1,6 @@
 //! The player's Steam library, on disk.
 
+use std::cmp::Reverse;
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -73,9 +74,11 @@ impl Steam {
             Ok(contents) => library_folders(&contents)?,
             Err(source) => return Err(SteamError::Read { path, source }),
         };
-        Ok(Catalog::new(
-            libraries.iter().flat_map(|library| installed_in(library)),
-        ))
+        let games = libraries.iter().flat_map(|library| {
+            manifests_in(library).filter_map(|manifest| described_by(&manifest, library))
+        });
+        // Steam may leave behind the manifest of a game that moved to another library.
+        Ok(Catalog::new(games.filter(|game| game.folder.is_dir())))
     }
 
     /// Like [`catalog`](Self::catalog), and with the executables each game has. It only looks
@@ -114,29 +117,37 @@ impl Steam {
 }
 
 /// The game an executable belongs to, straight from the library it is in.
+///
+/// The game is opening right now, so it reads no more than it has to: the one just installed is
+/// among the last Steam wrote about.
 pub(crate) fn installed_game_at(executable: &Path) -> Option<InstalledGame> {
     let library = library_of(executable)?;
-    Catalog::new(installed_in(library))
-        .owner_of(executable, || None)
-        .cloned()
+    let mut manifests: Vec<_> = manifests_in(library).collect();
+    manifests.sort_by_cached_key(|manifest| {
+        let written = manifest.metadata().and_then(|file| file.modified());
+        Reverse(written.ok())
+    });
+    manifests
+        .iter()
+        .filter_map(|manifest| described_by(manifest, library))
+        .find(|game| game.contains(executable))
 }
 
-/// The games installed in a library. Whatever cannot be read is skipped: one broken game must
-/// not hide the rest, and a library may be on a drive that is not plugged in.
-fn installed_in(library: &Path) -> Vec<InstalledGame> {
+/// The manifests of the games in a library. None if it is on a drive that is not plugged in.
+fn manifests_in(library: &Path) -> impl Iterator<Item = DirEntry> {
     entries(&library.join("steamapps"))
         .filter(|entry| is_manifest(&entry.file_name().to_string_lossy()))
-        .filter_map(|entry| {
-            let path = entry.path();
-            let contents = fs::read_to_string(&path).ok()?;
-            let manifest = AppManifest::parse(&contents)
-                .inspect_err(|error| {
-                    tracing::warn!(path = %path.display(), %error, "skipping a game");
-                })
-                .ok()?;
-            InstalledGame::new(library, manifest)
-        })
-        .collect()
+}
+
+/// The game a manifest is about, unless it cannot be read: one broken game must not hide the
+/// rest.
+fn described_by(manifest: &DirEntry, library: &Path) -> Option<InstalledGame> {
+    let path = manifest.path();
+    let contents = fs::read_to_string(&path).ok()?;
+    let manifest = AppManifest::parse(&contents)
+        .inspect_err(|error| tracing::warn!(path = %path.display(), %error, "skipping a game"))
+        .ok()?;
+    InstalledGame::new(library, manifest)
 }
 
 /// The names of the executables in a game's folder and the folders inside it.
@@ -159,7 +170,7 @@ fn executables_in(folder: &Path) -> Vec<String> {
 }
 
 /// What is in a folder: nothing, if it cannot be read.
-fn entries(folder: &Path) -> impl Iterator<Item = DirEntry> {
+fn entries(folder: &Path) -> impl Iterator<Item = DirEntry> + use<> {
     fs::read_dir(folder).into_iter().flatten().flatten()
 }
 
@@ -223,10 +234,21 @@ pub(crate) mod tests {
 
     /// A Steam folder that is its own only library.
     pub(crate) fn steam_in(folder: &TempDir) -> Steam {
-        let library = folder.path().to_string_lossy().replace('\\', r"\\");
+        steam_with(folder, &[folder])
+    }
+
+    /// A Steam folder with these libraries.
+    fn steam_with(folder: &TempDir, libraries: &[&TempDir]) -> Steam {
+        let list = libraries.iter().enumerate().map(|(index, library)| {
+            let path = library.path().to_string_lossy().replace('\\', r"\\");
+            format!(r#""{index}" {{ "path" "{path}" }}"#)
+        });
         folder.write(
             r"steamapps\libraryfolders.vdf",
-            &format!(r#""libraryfolders" {{ "0" {{ "path" "{library}" }} }}"#),
+            &format!(
+                r#""libraryfolders" {{ {} }}"#,
+                list.collect::<Vec<_>>().join(" ")
+            ),
         );
         Steam::at(folder.path().to_owned())
     }
@@ -270,8 +292,20 @@ pub(crate) mod tests {
         let full = steam.full_catalog(&quick).unwrap();
         assert_eq!(full.owner_of(copy, || None).unwrap().app_id, HADES);
         // Nothing changed, so nothing is looked into again.
-        fs::remove_dir_all(folder.path().join(r"steamapps\common")).unwrap();
+        fs::remove_dir_all(folder.path().join(r"steamapps\common\Hades\bin")).unwrap();
         assert_eq!(steam.full_catalog(&full).unwrap(), full);
+    }
+
+    #[test]
+    fn a_game_that_moved_is_found_where_it_is_now() {
+        let (old, new) = (TempDir::new("steam-moved"), TempDir::new("steam-moved-to"));
+        let steam = steam_with(&old, &[&old, &new]);
+        install(&old, HADES, "Hades");
+        install(&new, HADES, "Hades");
+        // The manifest stays behind.
+        fs::remove_dir_all(old.path().join(r"steamapps\common")).unwrap();
+        let catalog = steam.catalog().unwrap();
+        assert!(catalog.get(HADES).unwrap().folder.starts_with(new.path()));
     }
 
     #[test]
@@ -279,6 +313,7 @@ pub(crate) mod tests {
         let folder = TempDir::new("steam-lone");
         steam_in(&folder);
         let hades = install(&folder, HADES, "Hades");
+        install(&folder, CELESTE, "Celeste");
         assert_eq!(installed_game_at(&hades).unwrap().name, "Hades");
         assert!(installed_game_at(Path::new(r"C:\Windows\explorer.exe")).is_none());
     }

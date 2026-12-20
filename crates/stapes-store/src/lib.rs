@@ -122,6 +122,8 @@ impl Store {
             && let Ok(kept_at) = set_aside(path)
             && let Ok(store) = Self::open_file(path)
         {
+            // Often nothing can be read in it, and then there is nothing to bring.
+            let _ = store.bring_journal_from(&kept_at);
             return Ok((store, Some(Trouble::StartedOver { reason, kept_at })));
         }
         Ok((Self::open_in_memory()?, Some(Trouble::InMemory(reason))))
@@ -137,8 +139,7 @@ impl Store {
     }
 
     fn open_file(path: &Path) -> Result<Self, StoreError> {
-        let connection = Connection::open(path)?;
-        connection.busy_timeout(BUSY_FOR)?;
+        let connection = connect(path)?;
         let check: String = connection.pragma_query_value(None, "quick_check", |row| row.get(0))?;
         if check != "ok" {
             return Err(StoreError::Damaged(check));
@@ -151,6 +152,17 @@ impl Store {
     fn on(mut connection: Connection) -> Result<Self, StoreError> {
         schema::upgrade(&mut connection)?;
         Ok(Self { connection })
+    }
+
+    /// Brings the volume journal over from a damaged database, if it can still be read. The
+    /// power may have gone out with a game open, and then only it knows the game's own volume.
+    fn bring_journal_from(&self, damaged: &Path) -> Result<(), StoreError> {
+        let connection = connect(damaged)?;
+        for entry in (Self { connection }).journal()? {
+            let applied = entry.applied.unwrap_or(entry.original);
+            self.record_volume(&entry.volume, entry.original, applied)?;
+        }
+        Ok(())
     }
 
     /// How loud each game is, as far as Stapes heard it on this computer.
@@ -403,9 +415,10 @@ impl Store {
     ///
     /// Fails on a database error.
     pub fn journal(&self) -> Result<Vec<JournalEntry>, StoreError> {
-        let mut statement = self
-            .connection
-            .prepare("SELECT volume, original, applied FROM volume_journal ORDER BY volume")?;
+        // Without the index, the table alone is enough to read it in a damaged file.
+        let mut statement = self.connection.prepare(
+            "SELECT volume, original, applied FROM volume_journal NOT INDEXED ORDER BY volume",
+        )?;
         let rows = statement.query_map([], |row| {
             let applied: Option<f64> = row.get(2)?;
             Ok(JournalEntry {
@@ -454,6 +467,15 @@ impl Store {
     }
 }
 
+/// Connects to a database on disk, as the only program that uses it. That also spares SQLite
+/// the file it shares memory through, which cannot be created on a full disk.
+fn connect(path: &Path) -> Result<Connection, StoreError> {
+    let connection = Connection::open(path)?;
+    connection.busy_timeout(BUSY_FOR)?;
+    connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    Ok(connection)
+}
+
 /// A number in a row.
 fn real(row: &Row<'_>, column: usize) -> rusqlite::Result<f32> {
     row.get(column).map(narrow)
@@ -491,6 +513,8 @@ fn with_suffix(path: &Path, suffix: &str) -> OsString {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Seek, SeekFrom, Write};
+
     use stapes_core::SteamAppId;
 
     use super::*;
@@ -678,6 +702,48 @@ mod tests {
             // The new one is a database like any other.
             let (store, trouble) = Store::open(path).unwrap();
             assert!(trouble.is_none());
+            assert_eq!(store.readings().unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn the_volumes_of_a_damaged_file_are_not_lost() {
+        on_disk("damaged-volumes", |path| {
+            let (store, _) = Store::open(path).unwrap();
+            let (own, applied) = (Volume::new(0.8), Volume::new(0.2));
+            store.record_volume("game", own, applied).unwrap();
+            let table = "SELECT rootpage FROM sqlite_schema WHERE name = 'settings'";
+            let page: u32 = store.connection.query_row(table, [], |r| r.get(0)).unwrap();
+            let size: u32 = store
+                .connection
+                .pragma_query_value(None, "page_size", |r| r.get(0))
+                .unwrap();
+            drop(store);
+            let mut file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            file.seek(SeekFrom::Start(u64::from((page - 1) * size)))
+                .unwrap();
+            file.write_all(&[0xFF; 64]).unwrap();
+            drop(file);
+
+            let (store, trouble) = Store::open(path).unwrap();
+            assert!(matches!(trouble, Some(Trouble::StartedOver { .. })));
+            let journal = store.journal().unwrap();
+            assert_eq!(journal.len(), 1);
+            assert_eq!(journal[0].original, own);
+            assert_eq!(journal[0].applied, Some(applied));
+        });
+    }
+
+    #[test]
+    fn a_full_disk_does_not_hide_what_is_known() {
+        on_disk("full-disk", |path| {
+            let (store, _) = Store::open(path).unwrap();
+            store.save_reading(&cs2(), reading(-15.0, true)).unwrap();
+            drop(store);
+            // SQLite would keep its shared memory here, and now it cannot.
+            std::fs::create_dir(with_suffix(path, "-shm")).unwrap();
+            let (store, trouble) = Store::open(path).unwrap();
+            assert!(trouble.is_none(), "{trouble:?}");
             assert_eq!(store.readings().unwrap().len(), 1);
         });
     }

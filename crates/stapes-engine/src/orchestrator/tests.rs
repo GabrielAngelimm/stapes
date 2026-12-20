@@ -103,7 +103,7 @@ impl Engine {
         let ui = UiOutbox::default();
         let (to_interface, interface) = mpsc::channel();
         ui.connect(1, Interface(to_interface));
-        let fast_path = FastPath::new(knowledge.clone(), events.clone(), false);
+        let fast_path = FastPath::new(knowledge.clone(), events.clone(), None);
         let orchestrator = Orchestrator::new(Parts {
             records: Records { store, knowledge },
             outputs,
@@ -163,13 +163,14 @@ impl Engine {
         self.orchestrator.on_command(command);
     }
 
-    /// The state the interface shows next.
+    /// What a window that opens now shows.
     fn next_snapshot(&mut self) -> Snapshot {
         // Messages arrive in order, from another thread. Whatever was still on its way is older
-        // than this one, which nothing else here sends.
-        self.orchestrator.ui.send(&ToUi::ShowMain);
-        while self.next_message() != ToUi::ShowMain {}
-        self.orchestrator.publish();
+        // than the answer to this hello.
+        self.orchestrator.on_command(ToEngine::Hello {
+            protocol: PROTOCOL_VERSION,
+        });
+        while !matches!(self.next_message(), ToUi::Hello { .. }) {}
         loop {
             if let ToUi::Snapshot(snapshot) = self.next_message() {
                 return snapshot;
@@ -435,8 +436,10 @@ fn an_interface_from_another_version_gets_nothing_but_the_version() {
     let mut engine = Engine::start();
     engine.command(ToEngine::Hello { protocol: 1 });
     assert!(matches!(engine.next_message(), ToUi::Hello { .. }));
+    engine.opens(GAME, "game", 1.0);
+    engine.catch_up();
     let more = engine.interface.recv_timeout(Duration::from_millis(50));
-    assert!(more.is_err());
+    assert!(more.is_err(), "{more:?}");
 }
 
 #[test]

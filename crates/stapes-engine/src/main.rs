@@ -65,7 +65,7 @@ use stapes_win::tray::{self, Tray};
 use crate::args::{Args, Mode};
 use crate::artwork::Artwork;
 use crate::events::EngineEvent;
-use crate::fast_path::FastPath;
+use crate::fast_path::{FastPath, RunningGame};
 use crate::knowledge::{Knowledge, SharedKnowledge};
 use crate::orchestrator::{Orchestrator, Parts};
 use crate::outputs::Outputs;
@@ -91,12 +91,6 @@ const RESIDENT_UP_TO: usize = 64 << 20;
 enum StartError {
     #[error("could not tell whether another engine is running: {0}")]
     Instance(#[source] io::Error),
-    #[error("could not create {}: {source}", folder.display())]
-    DataFolder {
-        folder: PathBuf,
-        #[source]
-        source: io::Error,
-    },
     #[error("could not open the database: {0}")]
     Store(#[from] StoreError),
     #[error("Windows audio is not available: {0}")]
@@ -164,8 +158,17 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
         tracing::warn!(%error, "after a long idle, the first gain may take longer");
     }
 
-    let store = open_store(data_dir)?;
-    if !is_development && let Err(error) = autostart::set(Switch::StartWithWindows.is_on(&store)) {
+    // Without the folder there is no database either, and that is what gets told.
+    let _ = fs::create_dir_all(data_dir);
+    let (store, trouble) = Store::open(&data_dir.join("stapes.db"))?;
+    if let Some(trouble) = &trouble {
+        tracing::error!("{trouble}");
+    }
+    // If what the player chose cannot be read, the startup entry stays as it is.
+    if !is_development
+        && trouble.is_none()
+        && let Err(error) = autostart::set(Switch::StartWithWindows.is_on(&store))
+    {
         tracing::warn!(%error, "could not update the Windows startup entry");
     }
 
@@ -195,7 +198,8 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     let knowledge = SharedKnowledge::new(knowledge);
 
     let (events, received) = mpsc::channel();
-    let fast_path = FastPath::new(knowledge.clone(), events.clone(), steam.is_some());
+    let running_game: Option<RunningGame> = steam.is_some().then_some(Steam::running_game);
+    let fast_path = FastPath::new(knowledge.clone(), events.clone(), running_game);
     let outputs = Outputs::bringing_games_to(fast_path, events.clone());
     stop_when_asked(&events, args.run_for);
     let ui = ipc::start(&events);
@@ -228,18 +232,6 @@ fn become_the_engine() -> Result<Option<InstanceGuard>, StartError> {
         }
         thread::sleep(ASK_EVERY);
     }
-}
-
-fn open_store(data_dir: &Path) -> Result<Store, StartError> {
-    fs::create_dir_all(data_dir).map_err(|source| StartError::DataFolder {
-        folder: data_dir.to_owned(),
-        source,
-    })?;
-    let (store, trouble) = Store::open(&data_dir.join("stapes.db"))?;
-    if let Some(trouble) = trouble {
-        tracing::error!("{trouble}");
-    }
-    Ok(store)
 }
 
 /// Stops the engine on Ctrl+C, and after `run_for` in a test run.

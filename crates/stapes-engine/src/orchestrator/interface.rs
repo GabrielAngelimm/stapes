@@ -22,6 +22,8 @@ const NOTICE_LASTS: Duration = Duration::from_secs(10);
 /// What the interface's windows want to keep receiving.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Watching {
+    /// The state: every window does, from its hello on. One from another version never gets it.
+    pub(super) state: bool,
     pub(super) meters: bool,
     pub(super) library: bool,
 }
@@ -70,6 +72,7 @@ impl Orchestrator {
             tracing::warn!(protocol, "the interface is from another version of Stapes");
             return;
         }
+        self.watching.state = true;
         self.publish();
         if let Some(notice) = self.notice.take()
             && notice.since.elapsed() < NOTICE_LASTS
@@ -133,7 +136,7 @@ impl Orchestrator {
     /// Sends the full state to the interface and updates the tray icon.
     pub(super) fn publish(&mut self) {
         self.update_tray();
-        if self.ui.is_connected() {
+        if self.watching.state && self.ui.is_connected() {
             let snapshot = self.snapshot();
             self.ui.send(&ToUi::Snapshot(snapshot));
         }

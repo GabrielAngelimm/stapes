@@ -3,7 +3,7 @@
 //!
 //! It only reads memory, applies the first gain and hands the rest to the
 //! orchestrator. The one exception is a game installed after Stapes read the
-//! library: its manifest is read right there, because it has to be protected too.
+//! library: its manifest is looked up right there, because it has to be protected too.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,32 +11,35 @@ use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use stapes_audio_win::{AudioError, AudioSession, executable_path};
-use stapes_core::Volume;
+use stapes_core::{SteamAppId, Volume};
 
 use crate::audio::GameAudio;
 use crate::events::{EngineEvent, LeftAlone, Opened};
 use crate::knowledge::{Decision, GameIdentity, Opening, SharedKnowledge};
-use crate::steam::{Steam, installed_game_at};
+use crate::steam::installed_game_at;
+
+/// Asks Steam which game is open.
+pub(crate) type RunningGame = fn() -> Option<SteamAppId>;
 
 /// Meets every session as it opens.
 #[derive(Clone)]
 pub(crate) struct FastPath {
     knowledge: SharedKnowledge,
     events: Sender<EngineEvent>,
-    /// Whether to recognize games of the Steam library.
-    uses_steam: bool,
+    /// `None` not to recognize the games of the Steam library.
+    running_game: Option<RunningGame>,
 }
 
 impl FastPath {
     pub(crate) const fn new(
         knowledge: SharedKnowledge,
         events: Sender<EngineEvent>,
-        uses_steam: bool,
+        running_game: Option<RunningGame>,
     ) -> Self {
         Self {
             knowledge,
             events,
-            uses_steam,
+            running_game,
         }
     }
 
@@ -113,29 +116,38 @@ impl FastPath {
         let _ = self.events.send(event);
     }
 
+    /// The game a program belongs to, even one installed after the library was read.
     fn identify(&self, executable: &str, fresh: bool) -> Option<GameIdentity> {
-        let known = self
-            .knowledge
-            .lock()
-            .identify(executable, Steam::running_game);
-        if known.is_some() || !self.uses_steam {
+        let Some(running_game) = self.running_game else {
+            return self.knowledge.lock().identify(executable, || None);
+        };
+        let known = self.knowledge.lock().identify(executable, running_game);
+        if known.is_some() {
             return known;
         }
-        if let Some(game) = installed_game_at(Path::new(executable)) {
-            let mut knowledge = self.knowledge.lock();
-            knowledge.add_game(game);
+        let (identity, is_library_old) = match installed_game_at(Path::new(executable)) {
+            Some(game) => {
+                let mut knowledge = self.knowledge.lock();
+                knowledge.add_game(game);
+                (knowledge.identify(executable, running_game), true)
+            }
+            // A new game may also run from outside the library. Then it takes knowing its
+            // executables, which takes longer: it is picked up as soon as they are read.
+            None => (None, running_game().is_some_and(|id| !self.can_name(id))),
+        };
+        // Only for what just opened. Each time the library changes the open sessions are looked
+        // at again, so one that it never explains would have it read without end.
+        if fresh && is_library_old {
             let _ = self.events.send(EngineEvent::LibraryChanged);
-            return knowledge.identify(executable, Steam::running_game);
         }
-        // A new game may also run from outside the library. Then it takes knowing its
-        // executables, which takes longer: it is picked up as soon as they are read.
-        if fresh
-            && let Some(running) = Steam::running_game()
-            && self.knowledge.lock().catalog().get(running).is_none()
-        {
-            let _ = self.events.send(EngineEvent::LibraryChanged);
-        }
-        None
+        identity
+    }
+
+    /// Whether a game would be recognized by the name of its executable.
+    fn can_name(&self, game: SteamAppId) -> bool {
+        let knowledge = self.knowledge.lock();
+        let game = knowledge.catalog().get(game);
+        game.is_some_and(|game| !game.executables().is_empty())
     }
 }
 
@@ -159,11 +171,13 @@ mod tests {
     use crate::steam::tests::{install, steam_in};
     use crate::temp_dir::TempDir;
 
-    fn fast_path(catalog: Catalog) -> (FastPath, Receiver<EngineEvent>) {
+    const HADES: SteamAppId = SteamAppId::new(1_145_360);
+
+    fn fast_path(catalog: Catalog, running: RunningGame) -> (FastPath, Receiver<EngineEvent>) {
         let store = Store::open_in_memory().unwrap();
         let knowledge = Knowledge::load(&store, catalog, Vec::new(), Timing::default()).unwrap();
         let (events, received) = mpsc::channel();
-        let path = FastPath::new(SharedKnowledge::new(knowledge), events, true);
+        let path = FastPath::new(SharedKnowledge::new(knowledge), events, Some(running));
         (path, received)
     }
 
@@ -171,8 +185,8 @@ mod tests {
     fn a_game_installed_while_stapes_runs_is_protected_at_once() {
         let folder = TempDir::new("fast-path");
         let steam = steam_in(&folder);
-        let (fast_path, events) = fast_path(steam.catalog().unwrap());
-        let hades = install(&folder, SteamAppId::new(1_145_360), "Hades");
+        let (fast_path, events) = fast_path(steam.catalog().unwrap(), || None);
+        let hades = install(&folder, HADES, "Hades");
 
         let audio = FakeAudio::new("hades", 1.0);
         fast_path.on_program(audio.clone(), hades.to_str().unwrap(), Instant::now(), true);
@@ -185,8 +199,42 @@ mod tests {
     }
 
     #[test]
+    fn a_game_the_library_never_shows_does_not_have_it_read_again_and_again() {
+        let folder = TempDir::new("fast-path-unlisted");
+        steam_in(&folder);
+        let hades = install(&folder, HADES, "Hades");
+        let (fast_path, events) = fast_path(Catalog::default(), || None);
+        // Looked at again, as after each time the library is read.
+        let audio = FakeAudio::new("hades", 1.0);
+        fast_path.on_program(audio, hades.to_str().unwrap(), Instant::now(), false);
+        assert!(matches!(events.recv(), Ok(EngineEvent::Opened(_))));
+        assert!(events.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_game_that_runs_from_elsewhere_has_its_executables_read_if_they_were_not() {
+        let folder = TempDir::new("fast-path-elsewhere");
+        let steam = steam_in(&folder);
+        install(&folder, HADES, "Hades");
+        let elsewhere = r"C:\Users\player\AppData\Local\Hades.exe";
+        let opens = |catalog, running| {
+            let (fast_path, events) = fast_path(catalog, running);
+            let audio = FakeAudio::new("hades", 1.0);
+            fast_path.on_program(audio, elsewhere, Instant::now(), true);
+            events.try_recv().ok()
+        };
+        let quick = steam.catalog().unwrap();
+        let changed = opens(quick.clone(), || Some(HADES));
+        assert!(matches!(changed, Some(EngineEvent::LibraryChanged)));
+        assert!(opens(quick.clone(), || None).is_none());
+        let full = steam.full_catalog(&quick).unwrap();
+        let opened = opens(full, || Some(HADES));
+        assert!(matches!(opened, Some(EngineEvent::Opened(_))));
+    }
+
+    #[test]
     fn other_programs_are_not_touched() {
-        let (fast_path, events) = fast_path(Catalog::default());
+        let (fast_path, events) = fast_path(Catalog::default(), || None);
         let audio = FakeAudio::new("browser", 0.8);
         let browser = r"C:\Program Files\Browser\browser.exe";
         fast_path.on_program(audio.clone(), browser, Instant::now(), false);
