@@ -10,7 +10,7 @@
 
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
-  import type { Action } from "../../lib/components/ActionSign.svelte";
+  import ActionSign, { type Action } from "../../lib/components/ActionSign.svelte";
   import GameActions from "../../lib/components/GameActions.svelte";
   import GameVolume from "../../lib/components/GameVolume.svelte";
   import Icon from "../../lib/components/Icon.svelte";
@@ -91,6 +91,10 @@
   /** Na troca, a gaveta inteira já se dissolve. Pelo teclado, só a arte: a nova ainda vai abrir. */
   const leaving = $derived({ duration: arrival === "swap" ? 0 : 300 });
 </script>
+
+{#snippet details()}
+  <ActionSign action="details" /><span class="st-pad__name">Detalhes</span><Icon name="chevron" />
+{/snippet}
 
 <aside class="detail {arrival}" aria-label={game.title}>
   {#if banner.url}
@@ -174,10 +178,12 @@
 
     {#if game.isGame}
       <footer class="foot step">
-        <button class="st-btn st-btn--sm" type="button" onclick={() => (asking = "notAGame")}>{NOT_A_GAME}</button>
+        <button class="st-pad st-pad--half" type="button" onclick={() => (asking = "notAGame")}>
+          <ActionSign action="notAGame" /><span class="st-pad__name">{NOT_A_GAME}</span>
+        </button>
         {#if loudness !== null}
           <details>
-            <summary class="st-btn st-btn--sm">Detalhes técnicos<Icon name="chevron" /></summary>
+            <summary class="st-pad st-pad--half">{@render details()}</summary>
             <dl class="caption">
               <div><dt>Volume do jogo</dt><dd class="readout-sm">{formatTechnical(loudness, "LUFS")}</dd></div>
               <div><dt>Mudança do Stapes</dt><dd class="readout-sm">{formatTechnical(gain, "dB")}</dd></div>
@@ -185,7 +191,7 @@
             </dl>
           </details>
         {:else}
-          <button class="st-btn st-btn--sm" type="button" disabled>Detalhes técnicos<Icon name="chevron" /></button>
+          <button class="st-pad st-pad--half" type="button" disabled>{@render details()}</button>
         {/if}
       </footer>
     {/if}
@@ -200,6 +206,8 @@
   /* A arte em cima e a borda de baixo ficam paradas: só rola o que está entre elas. */
   .detail {
     --inset: 20px;
+    /* A folga em volta do título e entre as partes. */
+    --gap: var(--space-4);
     /* Quanto o conteúdo espera antes de assentar: a gaveta ou a capa chega primeiro. */
     --wait: 0s;
     position: relative;
@@ -219,8 +227,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-4) calc(var(--inset) - var(--scrollbar)) var(--space-3) var(--inset);
+    gap: var(--gap);
+    padding: var(--gap) calc(var(--inset) - var(--scrollbar)) var(--space-3) var(--inset);
   }
   .scroll > * {
     flex: none;
@@ -313,10 +321,13 @@
     gap: 14px;
     place-items: center;
     place-content: center;
-    min-height: 76px;
+    min-height: 68px;
   }
   /* Numa janela baixa, a arte cede um pouco da altura para o resto caber. */
   @media (height < 640px) {
+    .detail {
+      --gap: var(--space-3);
+    }
     .hero {
       aspect-ratio: auto;
       height: 17vh;
@@ -399,11 +410,6 @@
     padding: var(--space-2) var(--inset);
     border-top: 1px solid var(--line);
   }
-  .foot .st-btn {
-    height: 32px;
-    padding-inline: 6px;
-    gap: 6px;
-  }
   details {
     display: contents;
   }
@@ -414,20 +420,22 @@
     list-style: none;
     cursor: default;
   }
-  .foot :global(svg) {
-    width: 14px;
-    height: 14px;
+  .foot :global(.st-ico) {
     transform: rotate(-90deg);
     transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  summary:hover :global(svg) {
+  summary:hover :global(.st-ico) {
     transform: translateY(-2px) rotate(-90deg);
   }
-  details[open] summary :global(svg) {
+  details[open] summary :global(.st-ico) {
     transform: rotate(90deg);
   }
-  details[open] summary:hover :global(svg) {
+  details[open] summary:hover :global(.st-ico) {
     transform: translateY(2px) rotate(90deg);
+  }
+  /* Aberta, a tecla fica acesa. */
+  details[open] :global(.bars) {
+    stroke: var(--muff-ink);
   }
   details[open] dl > div {
     animation: settle 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;

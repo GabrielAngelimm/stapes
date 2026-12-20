@@ -1,7 +1,7 @@
 <!--
   O desenho de cada ação sobre um jogo. O escudo é a proteção e as três barras, o som: com elas
   dentro, ele está protegido; riscado, não está. Medir de novo dá a volta no som. O controle é um jogo
-  e, riscado, é um programa que não é.
+  e, riscado, é um programa que não é. Os detalhes são o som dentro de um quadro.
 -->
 <script lang="ts" module>
   export type Action = "turnOff" | "turnOn" | "remeasure" | "notAGame" | "isAGame";
@@ -11,7 +11,7 @@
 </script>
 
 <script lang="ts">
-  let { action }: { action: Action } = $props();
+  let { action }: { action: Action | "details" } = $props();
 
   const GAMEPAD = "M7.5 7h9c2.7 0 4 2.4 4.6 6.6.5 3.6-2.6 4.7-4.4 2.3L15.2 14H8.8l-1.5 1.9c-1.8 2.4-4.9 1.3-4.4-2.3C3.5 9.4 4.8 7 7.5 7z";
   const id = $props.id();
@@ -32,6 +32,9 @@
   {:else if action === "isAGame"}
     <path class="tone" d={GAMEPAD} />
     <path class="bars" d="M8.2 9.2v3M14.5 10.7h2.5" />
+  {:else if action === "details"}
+    <path class="tone" d="M3.5 4.5h17v15h-17z" />
+    <path class="bars" d="M8 12v4M12 8v8M16 10.5V16" />
   {:else}
     <path class="turn" d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1M18.2 2.4v3.8h-3.8" />
     <path class="bars" d="M8.5 10.5v3M12 8v8M15.5 9.8v4.4" />

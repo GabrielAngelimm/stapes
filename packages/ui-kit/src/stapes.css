@@ -69,6 +69,10 @@ button:disabled { cursor: default; }
 }
 .st-pad__name { display: block; font: 600 13px/18px var(--font-sans); }
 .st-pad__about { display: block; font: 400 12px/16px var(--font-sans); color: var(--ink-muted); white-space: nowrap; }
+/* A mesma tecla em meia largura: o desenho, o nome e, se ela abre algo, a seta na ponta. */
+.st-pad--half { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; min-height: 40px; padding: 0 11px 2px; white-space: nowrap; }
+.st-pad--half .st-sign { width: 22px; height: 22px; }
+.st-pad--half .st-ico { width: 14px; height: 14px; color: var(--ink-muted); }
 
 /* O desenho de uma ação: grade de 24px, corpo com um tom leve e as três barras do Stapes dentro */
 .st-sign { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; overflow: visible; }
