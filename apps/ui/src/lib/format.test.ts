@@ -6,6 +6,7 @@ import {
   describeBringingBack,
   describeRemeasuring,
   describeRemoving,
+  describeChange,
   describeSession,
   describeSource,
   describeState,
@@ -32,18 +33,25 @@ describe("números", () => {
   });
 });
 
+describe("describeChange", () => {
+  it("diz de onde o volume veio, ou que é o original", () => {
+    expect(describeChange({ original: 87, playing: 47, lowered: true })).toBe("era 87");
+    expect(describeChange({ original: 22, playing: 22, lowered: false })).toBe("original");
+  });
+});
+
 describe("describeVolume", () => {
   const game = (loudnessLufs: number, gainDb: number, adjustmentDb = 0) => ({ loudnessLufs, gainDb, adjustmentDb });
 
   it("separa o baixado do que já é mais baixo", () => {
-    expect(describeVolume(game(-12, -8), -20)).toBe("No seu volume");
+    expect(describeVolume(game(-12, -8), -20)).toBe("Baixado até o seu volume");
     expect(describeVolume(game(-32, 0), -20)).toBe("Já é mais baixo");
   });
   it("um jogo igual ao volume do jogador está no volume dele", () => {
-    expect(describeVolume(game(-17.5, 0), -17.5)).toBe("No seu volume");
+    expect(describeVolume(game(-17.5, 0), -17.5)).toBe("Já está no seu volume");
   });
   it("diz quando o jogador mudou o volume só daquele jogo", () => {
-    expect(describeVolume(game(-12, -10, -2), -20)).toBe("Com o seu ajuste");
+    expect(describeVolume(game(-12, -10, -2), -20)).toBe("Ajustado por você");
   });
 });
 
@@ -87,7 +95,7 @@ describe("textos de estado", () => {
   };
 
   it("diz o que o Stapes fez com o jogo aberto", () => {
-    expect(describeSession(session, -20)).toBe("No seu volume");
+    expect(describeSession(session, -20)).toBe("Baixado até o seu volume");
     expect(describeSession({ ...session, state: { kind: "adjusting" } }, -20)).toBe("Acabou de ser medido");
     expect(describeSession({ ...session, gainDb: 0, state: { kind: "ignored" } }, -20)).toBe("Sem proteção");
     const measuring = { kind: "measuring", heardSeconds: 3, neededSeconds: 20 } as const;

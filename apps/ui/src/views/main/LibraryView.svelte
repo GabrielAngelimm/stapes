@@ -11,11 +11,11 @@
   import LevelBar from "../../lib/components/LevelBar.svelte";
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
-  import StatusText from "../../lib/components/StatusText.svelte";
+  import StateSign from "../../lib/components/StateSign.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
-  import { describeSession, formatLevel } from "../../lib/format";
+  import { describeChange, describeSession, formatLevel } from "../../lib/format";
   import { gameImage, openAhead, reveal } from "../../lib/image.svelte";
-  import { gameVolume, sessionLevels, toLevel } from "../../lib/levels";
+  import { LEVEL_MAX, gameVolume, sessionLevels, toLevel } from "../../lib/levels";
   import {
     FILTERS,
     countByFilter,
@@ -172,9 +172,13 @@
       </div>
     </div>
 
-    <div class="table">
+    <!-- O volume do jogador é uma linha só, do nome dela no cabeçalho até o último jogo. -->
+    <div class="table" style:--ref={toLevel(referenceLufs) / LEVEL_MAX}>
       <div class="th label" aria-hidden="true">
-        <span>Jogo</span><span class="state" data-glide>Estado</span><span class="volume">Volume</span>
+        <span>Jogo</span>
+        <span class="state" data-glide>Estado</span>
+        <span class="yours"><span>Seu volume <b>{formatLevel(referenceLufs)}</b></span></span>
+        <span class="volume" data-glide>Volume</span>
       </div>
       <div class="rows st-scroll" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} {onkeydown}>
         {#each visible as game (game.game)}
@@ -203,15 +207,22 @@
               <Cover game={game.game} title={game.title} art={game.art} />
               <span class="st-row__name">{game.title}</span>
             </span>
-            <span class="cell-state state" data-glide>
-              {#if state.bars}
-                <StatusText text={state.text} tone={state.tone} />
+            <span class="cell-state" data-glide>
+              <StateSign sign={state.sign} />
+              <span class="lines">
+                <span class="doing">{state.text}</span>
+                <span class="about">{state.about}</span>
+              </span>
+            </span>
+            <span class="cell-bar"><LevelBar {volume} /></span>
+            <span class="cell-volume" data-glide>
+              {#if volume}
+                <span class="level" class:gain={volume.lowered}>{volume.playing}</span>
+                <span class="about">{describeChange(volume)}</span>
               {:else}
-                {state.text}
+                <span class="about" aria-label="Ainda sem medição">—</span>
               {/if}
             </span>
-            <span class="cell-bar">{#if volume}<LevelBar {volume} yourLevel={toLevel(referenceLufs)} />{/if}</span>
-            <span class="cell-volume" data-glide><VolumeReadout {volume} /></span>
           </div>
         {:else}
           <p class="none body muted">
@@ -412,10 +423,12 @@
     min-height: 0;
     flex: 1;
   }
+  /* Cada coluna tem o tamanho do que diz: o nome do jogo fica com o resto. */
   .th,
   .tr {
+    --columns: minmax(0, 1fr) 214px 27cqw 64px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 132px 24cqw 68px;
+    grid-template-columns: var(--columns);
     gap: var(--space-4);
     align-items: center;
   }
@@ -424,7 +437,18 @@
     border-bottom: 1px solid var(--line);
   }
   .volume {
-    grid-column: span 2;
+    text-align: right;
+  }
+  .yours > span {
+    position: relative;
+    left: clamp(44px, calc(var(--ref) * 100%), calc(100% - 44px));
+    display: inline-block;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .yours b {
+    color: var(--muff-ink);
+    font-weight: inherit;
   }
   /* A rolagem e o destaque das linhas ficam na margem da página: o conteúdo termina junto com o cartão. */
   .rows {
@@ -440,8 +464,7 @@
     padding-right: calc(var(--bleed) + var(--under));
   }
   .tr {
-    height: 44px;
-    font-size: 12px;
+    height: 52px;
     color: var(--ink);
   }
   .tr :global(.st-cover) {
@@ -452,43 +475,106 @@
     transform: scale(0.9);
   }
   /* Ao fechar a gaveta, as barras esperam os números passarem. */
-  :global(:root:active-view-transition-type(close)) .cell-bar {
+  :global(:root:active-view-transition-type(close)) :is(.cell-bar, .yours) {
     animation: st-appear 0.18s 0.2s backwards;
+  }
+  /* E, onde o estado estava embaixo do nome, ele espera também, para não passar por cima dele. */
+  @container page (width < 800px) {
+    :global(:root:active-view-transition-type(close)) .cell-state {
+      animation: st-appear 0.18s 0.2s backwards;
+    }
+  }
+  .cell-bar {
+    position: relative;
+    align-self: stretch;
+    display: grid;
+    align-items: center;
+  }
+  .cell-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto -1px calc(var(--ref) * 100% - 1px);
+    width: 2px;
+    background: var(--muff-ink);
+  }
+  .cell-state {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .cell-state :global(.st-sign) {
+    width: 22px;
+    height: 22px;
+  }
+  .lines {
+    display: grid;
+    min-width: 0;
+  }
+  .doing {
+    font: 500 13px/18px var(--font-sans);
+    white-space: nowrap;
+  }
+  .about {
+    color: var(--ink-muted);
+    font: 400 12px/16px var(--font-sans);
+    white-space: nowrap;
   }
   .cell-volume {
     display: grid;
     justify-items: end;
   }
-  .cell-state {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    color: var(--ink-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .level {
+    font: 500 15px/18px var(--font-mono);
+    font-variant-numeric: tabular-nums;
   }
-  /* Com o detalhe aberto, a barra já está lá. Numa janela pequena, o nome vale mais que o estado. */
+  /* Menos espaço: o estado fica com o desenho e a frase principal. */
+  @container page (width < 780px) {
+    .th,
+    .tr {
+      --columns: minmax(0, 1fr) 182px 22cqw 64px;
+    }
+    .lines .about {
+      display: none;
+    }
+  }
+  /* Com o detalhe aberto, a barra já está lá. */
   @container page (width < 680px) {
     .th,
     .tr {
-      grid-template-columns: minmax(0, 1fr) 132px 68px;
+      --columns: minmax(0, 1fr) 182px 64px;
     }
-    .cell-bar {
+    .cell-bar,
+    .yours {
       display: none;
     }
-    .volume {
-      grid-column: auto;
-      text-align: right;
-    }
   }
+  /* Numa janela pequena, o estado desce para baixo do nome. */
   @container page (width < 480px) {
     .th,
     .tr {
-      grid-template-columns: minmax(0, 1fr) 68px;
+      --columns: minmax(0, 1fr) 64px;
     }
-    .state {
+    .state,
+    .cell-state :global(.st-sign) {
       display: none;
+    }
+    .cell-name,
+    .cell-state {
+      grid-area: 1 / 1;
+      position: relative;
+    }
+    .cell-name .st-row__name {
+      position: relative;
+      top: -9px;
+    }
+    .cell-state {
+      top: 9px;
+      margin-left: 42px;
+    }
+    .doing {
+      color: var(--ink-muted);
+      font: 400 12px/16px var(--font-sans);
     }
   }
   .cell-name {

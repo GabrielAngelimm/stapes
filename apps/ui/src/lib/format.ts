@@ -1,7 +1,7 @@
 // Como números e estados viram texto, seguindo a voz do design system.
 // O jogador vê o volume de 0 a 100. LUFS e dB só aparecem em "Detalhes técnicos".
 
-import { YOUR_VOLUME, gainFor, gameVolume, isAdjusted, isLouder, toLevel, type Limit } from "./levels";
+import { YOUR_VOLUME, gainFor, gameVolume, isAdjusted, isLouder, toLevel, type GameVolume, type Limit } from "./levels";
 import type { ProfileSource, SessionState, SessionView } from "./protocol";
 
 const MINUS = "−";
@@ -39,9 +39,15 @@ export function describeVolume(
   game: { loudnessLufs: number; gainDb: number | null; adjustmentDb: number },
   referenceLufs: number,
 ): string {
-  if (isAdjusted(game.adjustmentDb)) return "Com o seu ajuste";
-  const playing = gameVolume(game)?.playing ?? 0;
-  return playing < Math.round(toLevel(referenceLufs)) ? "Já é mais baixo" : "No seu volume";
+  if (isAdjusted(game.adjustmentDb)) return "Ajustado por você";
+  const volume = gameVolume(game);
+  if (volume?.lowered) return "Baixado até o seu volume";
+  return (volume?.playing ?? 0) < Math.round(toLevel(referenceLufs)) ? "Já é mais baixo" : "Já está no seu volume";
+}
+
+/** O que o Stapes mudou no volume de um jogo, embaixo do número em que ele toca: `era 87`. */
+export function describeChange({ original, lowered }: GameVolume): string {
+  return lowered ? `era ${original}` : "original";
 }
 
 /** Um jogo em que o jogador desligou a proteção. */

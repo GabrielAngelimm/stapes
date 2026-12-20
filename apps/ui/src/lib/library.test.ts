@@ -49,7 +49,7 @@ describe("filtros", () => {
   it("um programa que não é jogo só aparece no filtro dele", () => {
     const program = game({ isGame: false, ignored: true, loudnessLufs: -12 });
     expect(countByFilter([program])).toEqual({ all: 0, measured: 0, never: 0, ignored: 0, notGames: 1 });
-    expect(describeLibraryState(program, undefined, -20).text).toBe("Não é um jogo");
+    expect(describeLibraryState(program, undefined, -20)).toMatchObject({ sign: "notAGame", text: "Não é um jogo" });
   });
   it("um jogo que nunca é baixado não aparece entre os nunca abertos", () => {
     expect(matchesFilter(game({ ignored: true }), "never")).toBe(false);
@@ -68,22 +68,47 @@ describe("matchesSearch", () => {
 });
 
 describe("describeLibraryState", () => {
-  it("diz por que um jogo medido toca no volume em que toca", () => {
-    expect(describeLibraryState(r6, undefined, -21).text).toBe("No seu volume");
-    expect(describeLibraryState(forHonor, undefined, -21).text).toBe("Já é mais baixo");
-    expect(describeLibraryState({ ...r6, adjustmentDb: -2 }, undefined, -21).text).toBe("Com o seu ajuste");
+  it("diz o que o Stapes faz com um jogo medido e o que isso muda", () => {
+    expect(describeLibraryState({ ...r6, gainDb: -10 }, undefined, -27.5)).toEqual({
+      sign: "lowered",
+      text: "Baixado até o seu volume",
+      about: "Era umas duas vezes mais alto",
+    });
+    expect(describeLibraryState(forHonor, undefined, -21)).toEqual({
+      sign: "fine",
+      text: "Já é mais baixo",
+      about: "Não precisa baixar",
+    });
+    expect(describeLibraryState({ ...forHonor, loudnessLufs: -21 }, undefined, -21).text).toBe("Já está no seu volume");
   });
-  it("um jogo que nunca é baixado diz isso, parado ou tocando", () => {
+  it("diz em que volume um jogo ajustado tocaria sozinho", () => {
+    expect(describeLibraryState({ ...r6, adjustmentDb: -2 }, undefined, -20)).toEqual({
+      sign: "adjusted",
+      text: "Ajustado por você",
+      about: "Sem o ajuste, tocaria em 50",
+    });
+  });
+  it("um jogo sem proteção diz isso, parado ou tocando", () => {
     const kept = { ...r6, ignored: true };
-    const written = { text: "Sem proteção", tone: "idle", bars: false };
+    const written = { sign: "unprotected", text: "Sem proteção", about: "Toca no volume original" };
     expect(describeLibraryState(kept, undefined, -21)).toEqual(written);
     expect(describeLibraryState(kept, playing({ kind: "ignored" }), -21)).toEqual(written);
   });
-  it("usa o estado da sessão quando o jogo está tocando", () => {
-    expect(describeLibraryState(r6, playing({ kind: "protecting" }), -21)).toEqual({ text: "Protegendo", tone: "on", bars: true });
+  it("com o jogo aberto, diz o que acontece agora", () => {
+    expect(describeLibraryState(r6, playing({ kind: "protecting" }), -21)).toEqual({
+      sign: "lowered",
+      text: "Protegendo agora",
+      about: "Baixado até o seu volume",
+    });
+    const measuring: SessionState = { kind: "measuring", heardSeconds: 3, neededSeconds: 20 };
+    expect(describeLibraryState(r6, playing(measuring), -21)).toEqual({
+      sign: "unmeasured",
+      text: "Medindo agora",
+      about: "Começa baixo até ser medido",
+    });
   });
   it("separa o nunca aberto do aberto sem medição", () => {
-    expect(describeLibraryState(hades, undefined, -21).text).toBe("Nunca aberto");
+    expect(describeLibraryState(hades, undefined, -21)).toMatchObject({ sign: "unmeasured", text: "Nunca aberto" });
     expect(describeLibraryState(game({ lastSeenMs: 5 }), undefined, -21).text).toBe("Ainda sem medição");
   });
 });

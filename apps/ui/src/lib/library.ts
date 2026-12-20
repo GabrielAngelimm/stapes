@@ -1,7 +1,8 @@
 // A biblioteca da janela principal: ordem, filtros, busca e o estado escrito de cada jogo.
 // Sem nada de tela aqui, para que as regras sejam testáveis.
 
-import { NOT_A_GAME, UNPROTECTED, describeState, describeVolume } from "./format";
+import { NOT_A_GAME, UNPROTECTED, describeLouder, describeSession, describeVolume, formatAutomatic } from "./format";
+import { gameVolume, isAdjusted } from "./levels";
 import type { GameKey, LibraryGame, SessionView } from "./protocol";
 
 /**
@@ -68,11 +69,14 @@ export function sortLibrary(games: LibraryGame[], playing: ReadonlySet<GameKey>)
   );
 }
 
+/** O desenho que resume o estado de um jogo. */
+export type StateSign = "lowered" | "fine" | "adjusted" | "unmeasured" | "unprotected" | "notAGame";
+
+/** O estado de um jogo na lista: o que acontece com ele e, embaixo, o que isso muda no som. */
 export interface WrittenState {
+  sign: StateSign;
   text: string;
-  tone: "on" | "wait" | "idle";
-  /** As três barras só aparecem quando o Stapes está agindo sobre o jogo agora. */
-  bars: boolean;
+  about: string;
 }
 
 /** O que a coluna "Estado" diz de um jogo. */
@@ -81,15 +85,35 @@ export function describeLibraryState(
   session: SessionView | undefined,
   referenceLufs: number,
 ): WrittenState {
-  if (session && session.state.kind !== "ignored") return { ...describeState(session.state), bars: true };
-  return { text: describeResting(game, referenceLufs), tone: "idle", bars: false };
+  const resting = describeResting(game, referenceLufs);
+  switch (session?.state.kind) {
+    case "measuring":
+      return { sign: "unmeasured", text: "Medindo agora", about: describeSession(session, referenceLufs) };
+    case "protecting":
+    case "adjusting":
+      return { ...resting, text: "Protegendo agora", about: resting.text };
+    case "paused":
+      return { sign: "unprotected", text: "Pausado", about: "Toca no volume original" };
+    default:
+      return resting;
+  }
 }
 
-/** Um jogo em que o Stapes não está agindo agora. */
-function describeResting(game: LibraryGame, referenceLufs: number): string {
-  const { loudnessLufs } = game;
-  if (!game.isGame) return NOT_A_GAME;
-  if (game.ignored) return UNPROTECTED;
-  if (loudnessLufs !== null) return describeVolume({ ...game, loudnessLufs }, referenceLufs);
-  return game.lastSeenMs === null ? "Nunca aberto" : "Ainda sem medição";
+/** Um jogo fechado, ou aberto sem o Stapes agir sobre ele. */
+function describeResting(game: LibraryGame, referenceLufs: number): WrittenState {
+  const { loudnessLufs, gainDb, adjustmentDb } = game;
+  if (!game.isGame) return { sign: "notAGame", text: NOT_A_GAME, about: "O Stapes não mexe no som dele" };
+  if (game.ignored) return { sign: "unprotected", text: UNPROTECTED, about: "Toca no volume original" };
+  if (loudnessLufs === null) {
+    return game.lastSeenMs === null
+      ? { sign: "unmeasured", text: "Nunca aberto", about: "Na primeira vez, abre mais baixo" }
+      : { sign: "unmeasured", text: "Ainda sem medição", about: "Abre mais baixo até ser medido" };
+  }
+  const text = describeVolume({ loudnessLufs, gainDb, adjustmentDb }, referenceLufs);
+  if (isAdjusted(adjustmentDb)) {
+    return { sign: "adjusted", text, about: `Sem o ajuste, tocaria em ${formatAutomatic(loudnessLufs, referenceLufs)}` };
+  }
+  return gameVolume(game)?.lowered
+    ? { sign: "lowered", text, about: `Era ${describeLouder(-(gainDb ?? 0))}` }
+    : { sign: "fine", text, about: "Não precisa baixar" };
 }
