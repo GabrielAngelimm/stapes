@@ -128,6 +128,7 @@
             {referenceLufs}
             ignored={game.ignored}
             {measuring}
+            centered
             onchange={(db) => send({ type: "setAdjustment", game: game.game, db })}
           />
           <p class="caption muted st-lines">
@@ -290,13 +291,21 @@
       opacity: 0;
     }
   }
+  /* O logo da arte, o título, o volume e a explicação ficam no mesmo eixo. As ações são uma lista, e
+     começam à esquerda. */
+  .who,
+  .card > .caption,
+  .card > .st-head {
+    text-align: center;
+  }
   /* Cabe um título de duas linhas, e o de uma fica no meio: a mesma folga até a arte e até o cartão,
      contada das letras (`text-box`), e não da linha. De um jogo para outro, o cartão e as teclas não saem
      do lugar. */
   .who {
-    display: flex;
+    display: grid;
     gap: 14px;
-    align-items: center;
+    place-items: center;
+    place-content: center;
     min-height: 76px;
   }
   /* Numa janela baixa, a arte cede um pouco da altura para o resto caber. */
@@ -312,6 +321,7 @@
   .names {
     display: grid;
     gap: var(--space-1);
+    justify-items: center;
     min-width: 0;
   }
   .t {

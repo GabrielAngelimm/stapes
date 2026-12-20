@@ -37,9 +37,11 @@
     measuring: Extract<SessionState, { kind: "measuring" }> | null;
     /** O som de agora, para um jogo aberto. Sem ele, o medidor mostra o volume conhecido. */
     live?: { inputLufs: number; outputLufs: number };
+    /** O número fica no meio, entre as teclas, como no detalhe de um jogo. */
+    centered?: boolean;
     onchange: (adjustmentDb: number) => void;
   }
-  let { title, loudnessLufs, gainDb, adjustmentDb, referenceLufs, ignored, measuring, live, onchange }: Props = $props();
+  let { title, loudnessLufs, gainDb, adjustmentDb, referenceLufs, ignored, measuring, live, centered = false, onchange }: Props = $props();
 
   /** O ajuste que o jogador escolheu agora, até o motor confirmar: a capa não espera por ele. */
   let wanted = $state<number | null>(null);
@@ -125,7 +127,7 @@
   }
 </script>
 
-<div class="game-volume">
+<div class="game-volume" class:centered>
   <div class="top">
     <div class="st-figure" class:wide={measuring}>
       {#if measuring}
@@ -192,6 +194,15 @@
   .keys {
     display: flex;
     gap: var(--space-1);
+  }
+  .centered .st-figure {
+    margin-inline: auto;
+  }
+  .centered .keys {
+    display: contents;
+  }
+  .centered .keys > :first-child {
+    order: -1;
   }
   .scale {
     position: relative;
