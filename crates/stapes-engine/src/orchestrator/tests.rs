@@ -103,12 +103,15 @@ impl Engine {
         let ui = UiOutbox::default();
         let (to_interface, interface) = mpsc::channel();
         ui.connect(1, Interface(to_interface));
+        let greeting = interface.recv_timeout(PATIENCE);
+        assert!(matches!(greeting, Ok(ToUi::Hello { .. })));
         let fast_path = FastPath::new(knowledge.clone(), events.clone(), None);
         let orchestrator = Orchestrator::new(Parts {
             records: Records { store, knowledge },
             outputs,
             catalog_reader: CatalogReader::new(None, events.clone()),
             artwork: Artwork::new(PathBuf::new()),
+            interface: Launcher::new(Path::new("")),
             ui,
             tray: None,
             events,

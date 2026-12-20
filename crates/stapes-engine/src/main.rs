@@ -71,7 +71,7 @@ use crate::orchestrator::{Orchestrator, Parts};
 use crate::outputs::Outputs;
 use crate::records::Records;
 use crate::settings::Switch;
-use crate::shell::View;
+use crate::shell::{Launcher, View};
 use crate::steam::{CatalogReader, Steam, SteamError};
 
 /// Held by the engine that is running in this Windows session.
@@ -144,10 +144,11 @@ fn list_games() -> Result<(), StartError> {
 
 /// Runs the engine until it is told to stop, unless one is running already.
 fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
+    let interface = Launcher::new(data_dir);
     let Some(_instance) = become_the_engine()? else {
         tracing::info!("Stapes is already running");
         if args.shows_itself() {
-            shell::launch_interface(View::Main);
+            interface.open(View::Main);
         }
         return Ok(());
     };
@@ -205,13 +206,14 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     let ui = ipc::start(&events);
     let tray = args.use_tray.then(|| show_tray(&events)).flatten();
     if shows_itself {
-        shell::launch_interface(View::Main);
+        interface.open(View::Main);
     }
     let parts = Parts {
         records: Records { store, knowledge },
         outputs,
         catalog_reader: CatalogReader::new(steam, events.clone()),
         artwork,
+        interface,
         ui,
         tray,
         events,

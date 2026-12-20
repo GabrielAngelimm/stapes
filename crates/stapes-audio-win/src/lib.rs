@@ -16,7 +16,6 @@ mod capture;
 mod com;
 mod devices;
 mod error;
-mod process;
 mod session;
 mod volume;
 mod watcher;
@@ -25,7 +24,6 @@ pub use capture::{CAPTURE_CHANNELS, CAPTURE_SAMPLE_RATE, Packet, ProcessCapture}
 pub use com::Com;
 pub use devices::DeviceWatcher;
 pub use error::AudioError;
-pub use process::executable_path;
 pub use session::AudioSession;
 pub use volume::{ChangedBy, VolumeChange, VolumeWatch};
 pub use watcher::SessionWatcher;

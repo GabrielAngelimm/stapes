@@ -10,7 +10,7 @@ use stapes_win::tray::TrayState;
 use super::Orchestrator;
 use crate::knowledge::Knowledge;
 use crate::settings::{self, Switch};
-use crate::shell::{self, View};
+use crate::shell::View;
 use crate::tracked::Tracked;
 use crate::{library, view};
 
@@ -64,10 +64,7 @@ impl Orchestrator {
     /// A window is ready to listen: it gets the full state, and the notice that started the
     /// interface, if any.
     fn on_ui_hello(&mut self, protocol: u16) {
-        self.ui.send(&ToUi::Hello {
-            protocol: PROTOCOL_VERSION,
-            engine_version: env!("CARGO_PKG_VERSION").to_owned(),
-        });
+        self.ui.greet();
         if protocol != PROTOCOL_VERSION {
             tracing::warn!(protocol, "the interface is from another version of Stapes");
             return;
@@ -92,7 +89,7 @@ impl Orchestrator {
         if self.ui.is_connected() {
             self.ui.send(request);
         } else {
-            shell::launch_interface(view);
+            self.interface.open(view);
         }
     }
 
@@ -116,7 +113,7 @@ impl Orchestrator {
         } else {
             let since = Instant::now();
             self.notice = Some(Notice { opened, since });
-            shell::launch_interface(View::Notice);
+            self.interface.open(View::Notice);
         }
     }
 

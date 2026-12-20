@@ -1,6 +1,6 @@
 [package]
 name = "stapes-win"
-description = "Integração com o Windows: ícone na bandeja, named pipes, instância única, memória residente. Com stapes-audio-win, os únicos crates com `unsafe`."
+description = "Integração com o Windows: ícone na bandeja, named pipes, processos, instância única, memória residente. Com stapes-audio-win, os únicos crates com `unsafe`."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

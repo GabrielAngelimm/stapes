@@ -1,4 +1,4 @@
-//! The engine's log: one file and the one before it, kept small.
+//! The log: one file and the one before it, kept small.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use tracing::Level;
 use tracing_subscriber::fmt::writer::MakeWriterExt;
 
+const FOLDER: &str = "logs";
 const CURRENT: &str = "engine.log";
 const PREVIOUS: &str = "engine.previous.log";
 
@@ -21,7 +22,7 @@ pub(crate) fn init(data_dir: &Path, level: Level) {
         .with_max_level(level)
         .with_target(false)
         .with_ansi(false);
-    match LogFile::open(data_dir.join("logs"), KEEP_UNDER) {
+    match LogFile::open(data_dir.join(FOLDER), KEEP_UNDER) {
         Ok(file) => builder.with_writer(io::stderr.and(Mutex::new(file))).init(),
         Err(error) => {
             builder.with_writer(io::stderr).init();
@@ -34,6 +35,12 @@ pub(crate) fn init(data_dir: &Path, level: Level) {
         tracing::error!("{panic}");
         default(panic);
     }));
+}
+
+/// The log, for another program to add lines to. Windows puts each one after the last, whoever
+/// writes it.
+pub(crate) fn shared(data_dir: &Path) -> io::Result<File> {
+    append_to(&data_dir.join(FOLDER).join(CURRENT))
 }
 
 /// The current log. It starts over when it gets too big, and the one before it is kept.

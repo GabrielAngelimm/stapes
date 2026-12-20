@@ -5,19 +5,24 @@
 //! that closes without saying anything (Alt+F4) never leaves the engine metering for nobody.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{File, OpenOptions};
+use std::env;
+use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
+use std::iter;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use stapes_ipc::{PROTOCOL_VERSION, SessionView, ToEngine, ToUi, commands_pipe, events_pipe};
+use stapes_win::pipe::{self, Direction};
 use stapes_win::session_id;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::windows::{self, NOTICE};
 
+/// The program this one talks to, installed next to it.
+const ENGINE: &str = "stapes-engine.exe";
 /// The event the windows listen to.
 const EVENT: &str = "engine";
 /// How long to wait before trying the engine's pipe again.
@@ -93,25 +98,24 @@ impl EngineLink {
             return Ok(());
         }
         // The first command, or the first one after the engine restarted.
-        let mut open = OpenOptions::new()
-            .write(true)
-            .open(commands_pipe(session_id()))?;
+        let mut open = connect(&commands_pipe(session_id()), Direction::Inbound)?;
         open.write_all(line.as_bytes())?;
         *pipe = Some(open);
         Ok(())
     }
 
     /// Asks an engine that just connected for what the windows need: the full state, and
-    /// everything they watch. With no engine there, it is asked again on the next connection.
-    fn greet(&self) {
-        let _ = self.send(&ToEngine::Hello {
+    /// everything they watch.
+    fn greet(&self) -> io::Result<()> {
+        self.send(&ToEngine::Hello {
             protocol: PROTOCOL_VERSION,
-        });
+        })?;
         for subject in Subject::ALL {
             if !self.watchers_of(subject).is_empty() {
-                let _ = self.send(&subject.command(true));
+                self.send(&subject.command(true))?;
             }
         }
+        Ok(())
     }
 
     fn set_watching(&self, window: &str, subject: Subject, enabled: bool) {
@@ -132,6 +136,12 @@ impl EngineLink {
             self.set_watching(window, subject, false);
         }
     }
+}
+
+/// Opens one of the engine's pipes.
+fn connect(pipe: &str, direction: Direction) -> io::Result<File> {
+    let engine = env::current_exe()?.with_file_name(ENGINE);
+    pipe::connect(pipe, direction, &engine)
 }
 
 /// What these locks guard is never left half changed, so it is still good after a panic.
@@ -168,16 +178,16 @@ pub(crate) fn follow_engine(app: AppHandle) {
     thread::spawn(move || {
         let mut last_seen = Instant::now();
         while last_seen.elapsed() < GIVE_UP_AFTER {
-            if let Ok(pipe) = File::open(&pipe) {
-                app.state::<EngineLink>().greet();
-                for line in BufReader::new(pipe).lines() {
-                    let Ok(line) = line else { break };
-                    match stapes_ipc::decode(&line) {
-                        Ok(message) => deliver(&app, message),
-                        Err(error) => eprintln!("Stapes interface: {error}"),
+            match connect(&pipe, Direction::Outbound) {
+                Ok(pipe) => {
+                    if let Err(error) = hear(&app, pipe) {
+                        eprintln!("interface: lost the engine: {error}");
                     }
+                    last_seen = Instant::now();
                 }
-                last_seen = Instant::now();
+                // It is not running.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => eprintln!("interface: cannot reach the engine: {error}"),
             }
             // After a connection that was lost too, and not only after one that failed: with an
             // engine that keeps closing the pipe, this would never stop to breathe.
@@ -185,6 +195,24 @@ pub(crate) fn follow_engine(app: AppHandle) {
         }
         app.exit(0);
     });
+}
+
+/// Delivers everything the engine says on this connection, until it closes it.
+fn hear(app: &AppHandle, pipe: File) -> io::Result<()> {
+    let mut lines = BufReader::new(pipe).lines();
+    // The engine says hello once it can answer. If it cannot be asked then, the next connection
+    // is another chance.
+    let Some(hello) = lines.next() else {
+        return Ok(());
+    };
+    app.state::<EngineLink>().greet()?;
+    for line in iter::once(hello).chain(lines) {
+        match stapes_ipc::decode(&line?) {
+            Ok(message) => deliver(app, message),
+            Err(error) => eprintln!("interface: {error}"),
+        }
+    }
+    Ok(())
 }
 
 /// Takes one message to the windows it is for, creating them if needed.

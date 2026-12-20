@@ -2,9 +2,12 @@
 
 use std::env;
 use std::io;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use stapes_win::tray::{ThemedIcon, TrayIcons};
+
+use crate::logging;
 
 /// The tray icons, by the resource ids `build.rs` gives them.
 pub(crate) const TRAY_ICONS: TrayIcons = TrayIcons {
@@ -30,20 +33,38 @@ pub(crate) enum View {
 }
 
 /// Starts the interface, which is a program of its own next to the engine.
-pub(crate) fn launch_interface(view: View) {
-    match start(view) {
-        Ok(process) => tracing::info!(process, ?view, "interface started"),
-        Err(error) => tracing::error!(%error, "could not start the interface"),
-    }
+#[derive(Debug)]
+pub(crate) struct Launcher {
+    data_dir: PathBuf,
 }
 
-fn start(view: View) -> io::Result<u32> {
-    let option: &[&str] = match view {
-        View::Panel => &[],
-        View::Main => &["--main"],
-        View::Notice => &["--notice"],
-    };
-    let interface = env::current_exe()?.with_file_name("stapes-ui.exe");
-    let process = Command::new(interface).args(option).spawn()?;
-    Ok(process.id())
+impl Launcher {
+    /// With nowhere to show them, the interface writes its errors to the log in `data_dir`.
+    pub(crate) fn new(data_dir: &Path) -> Self {
+        Self {
+            data_dir: data_dir.to_owned(),
+        }
+    }
+
+    /// Starts the interface on one of its windows.
+    pub(crate) fn open(&self, view: View) {
+        match self.start(view) {
+            Ok(process) => tracing::info!(process, ?view, "interface started"),
+            Err(error) => tracing::error!(%error, "could not start the interface"),
+        }
+    }
+
+    fn start(&self, view: View) -> io::Result<u32> {
+        let option: &[&str] = match view {
+            View::Panel => &[],
+            View::Main => &["--main"],
+            View::Notice => &["--notice"],
+        };
+        let errors = logging::shared(&self.data_dir).map_or_else(|_| Stdio::null(), Stdio::from);
+        let process = Command::new(env::current_exe()?.with_file_name("stapes-ui.exe"))
+            .args(option)
+            .stderr(errors)
+            .spawn()?;
+        Ok(process.id())
+    }
 }

@@ -58,6 +58,8 @@ impl Listener {
                     return;
                 }
             };
+            // Declared after COM to be let go of before it.
+            let audio = audio;
             let mut warned = false;
             while let Err(error) = listen(&*audio, &stopped, &mut on_sound) {
                 if warned {

@@ -1,24 +1,33 @@
-//! One-way named pipe servers.
+//! One-way named pipes: the side that serves one, and the side that opens it.
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::windows::io::{FromRawHandle, RawHandle};
+use std::mem;
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
+use std::path::Path;
 
-use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HLOCAL, INVALID_HANDLE_VALUE, LocalFree};
+use windows::Win32::Foundation::{
+    ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree,
+};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
 use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::{
-    FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, PIPE_ACCESS_OUTBOUND,
+    FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_INBOUND,
+    PIPE_ACCESS_OUTBOUND, SECURITY_IDENTIFICATION,
 };
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, PIPE_READMODE_BYTE,
-    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, GetNamedPipeServerProcessId,
+    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+    PIPE_WAIT,
 };
 use windows_core::{HSTRING, w};
 
-/// Which way data flows, seen from this (the server) side.
+use crate::process;
+
+/// Which way data flows, seen from the side that serves the pipe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     /// The server writes, the client reads.
@@ -45,24 +54,27 @@ pub struct Client {
 pub struct PipeServer {
     name: HSTRING,
     direction: Direction,
-    access: OwnerOnly,
-    /// Whether the name is this process's already. Until then, a pipe someone else created
-    /// under it is an error, not one to join.
-    owned: bool,
+    access: Access,
+    /// The end the next client connects to. There always is one, so the name never becomes
+    /// free for another program to take.
+    next: File,
 }
 
 impl PipeServer {
-    /// Prepares a server for the pipe `name`. [`accept`](Self::accept) creates it.
+    /// Creates the pipe `name`: from here on, clients can connect.
     ///
     /// # Errors
     ///
-    /// Fails only if Windows cannot build the access rules.
+    /// Fails if the name is taken already.
     pub fn new(name: &str, direction: Direction) -> io::Result<Self> {
+        let name = HSTRING::from(name);
+        let access = Access::owner_only()?;
+        let next = create(&name, direction, &access, FILE_FLAG_FIRST_PIPE_INSTANCE)?;
         Ok(Self {
-            name: HSTRING::from(name),
+            name,
             direction,
-            access: OwnerOnly::new()?,
-            owned: false,
+            access,
+            next,
         })
     }
 
@@ -70,70 +82,108 @@ impl PipeServer {
     ///
     /// # Errors
     ///
-    /// Fails if the pipe cannot be created (another program has its name, for example) or the
-    /// client vanished while connecting. It is fine to try again.
+    /// Fails if the client vanished while connecting. It is fine to try again.
     pub fn accept(&mut self) -> io::Result<Client> {
-        let mut mode = match self.direction {
-            Direction::Outbound => PIPE_ACCESS_OUTBOUND,
-            Direction::Inbound => PIPE_ACCESS_INBOUND,
-        };
-        if !self.owned {
-            mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
-        }
-        let attributes = self.access.attributes();
-        // SAFETY: the name is NUL-terminated, and the attributes point at a descriptor `self`
-        // keeps alive.
-        let handle = unsafe {
-            CreateNamedPipeW(
-                &self.name,
-                mode,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                PIPE_UNLIMITED_INSTANCES,
-                BUFFER,
-                BUFFER,
-                0,
-                Some(&raw const attributes),
-            )
-        };
-        if handle == INVALID_HANDLE_VALUE {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `handle` is a valid pipe handle owned by nobody else; the File takes ownership
-        // and closes it on drop.
-        let pipe = unsafe { File::from_raw_handle(handle.0 as RawHandle) };
-        // SAFETY: `handle` stays valid while `pipe` lives; synchronous connect, no OVERLAPPED.
+        let handle = HANDLE(self.next.as_raw_handle());
+        // SAFETY: `handle` stays valid while `self.next` lives; synchronous, no OVERLAPPED.
         let connected = unsafe { ConnectNamedPipe(handle, None) };
-        if let Err(error) = connected
-            // The client connected between create and connect: that is success.
-            && error.code() != ERROR_PIPE_CONNECTED.to_hresult()
-        {
-            return Err(error.into());
-        }
-        self.owned = true;
         let mut process_id = 0;
-        // SAFETY: `handle` is a connected pipe server handle; the out-pointer is a valid local.
-        // On failure the id stays 0.
+        // SAFETY: as above, and the out-pointer is a valid local. On failure the id stays 0.
         let _ = unsafe { GetNamedPipeClientProcessId(handle, &raw mut process_id) };
-        Ok(Client { pipe, process_id })
+        // Before letting go of this end, even if its client is gone: a new one takes clients from
+        // the moment it exists.
+        let no_flags = FILE_FLAGS_AND_ATTRIBUTES::default();
+        let next = create(&self.name, self.direction, &self.access, no_flags)?;
+        let pipe = mem::replace(&mut self.next, next);
+        match connected {
+            // The client connected before this call: that is success.
+            Err(error) if error.code() != ERROR_PIPE_CONNECTED.to_hresult() => Err(error.into()),
+            _ => Ok(Client { pipe, process_id }),
+        }
     }
 }
 
-/// Access rules that let in only whoever owns the object: the user running this program.
-/// Windows' default would also let everyone else on the computer read it.
+/// Creates one more end of the pipe `name`, for one client.
+fn create(
+    name: &HSTRING,
+    direction: Direction,
+    access: &Access,
+    flags: FILE_FLAGS_AND_ATTRIBUTES,
+) -> io::Result<File> {
+    let way = match direction {
+        Direction::Outbound => PIPE_ACCESS_OUTBOUND,
+        Direction::Inbound => PIPE_ACCESS_INBOUND,
+    };
+    let attributes = access.attributes();
+    // SAFETY: the name is NUL-terminated, and the attributes point at a descriptor `access`
+    // keeps alive.
+    let handle = unsafe {
+        CreateNamedPipeW(
+            name,
+            way | flags,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            PIPE_UNLIMITED_INSTANCES,
+            BUFFER,
+            BUFFER,
+            0,
+            Some(&raw const attributes),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: `handle` is a valid pipe handle owned by nobody else; the File takes ownership
+    // and closes it on drop.
+    Ok(unsafe { File::from_raw_handle(handle.0 as RawHandle) })
+}
+
+/// Opens the client's end of the pipe `name`, if the program serving it is `server`.
+///
+/// Every account on the computer sees the same pipe names, and whoever creates one first has
+/// it. Without asking who that was, a client would believe anyone.
+///
+/// # Errors
+///
+/// Fails if nobody serves the pipe ([`io::ErrorKind::NotFound`]), or if another program does
+/// ([`io::ErrorKind::PermissionDenied`]).
+pub fn connect(name: &str, direction: Direction, server: &Path) -> io::Result<File> {
+    let pipe = OpenOptions::new()
+        .read(direction == Direction::Outbound)
+        .write(direction == Direction::Inbound)
+        // Whoever serves the pipe may know who is calling, but not act in their name.
+        .security_qos_flags(SECURITY_IDENTIFICATION.0)
+        .open(name)?;
+    let mut process_id = 0;
+    // SAFETY: `pipe` is the client's end of a connected pipe; the out-pointer is a valid local.
+    unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &raw mut process_id) }?;
+    if !process::runs(process_id, server) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{name} belongs to a program other than {}",
+                server.display()
+            ),
+        ));
+    }
+    Ok(pipe)
+}
+
+/// Who can open a pipe.
 #[derive(Debug)]
-struct OwnerOnly(PSECURITY_DESCRIPTOR);
+struct Access(PSECURITY_DESCRIPTOR);
 
-// SAFETY: the descriptor is never written after `new`, and is freed only once, in Drop.
-unsafe impl Send for OwnerOnly {}
-
-impl OwnerOnly {
-    fn new() -> io::Result<Self> {
+impl Access {
+    /// Only the user running this program, and not from a program Windows runs with less trust
+    /// than usual, such as a browser's sandbox. The default would let everyone on the computer
+    /// read what goes through.
+    fn owner_only() -> io::Result<Self> {
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        // SAFETY: a constant, valid string (a protected list with one entry: the owner, all
-        // rights) and a valid out-pointer.
+        // SAFETY: a constant, valid string and a valid out-pointer. The string is a protected
+        // list with one entry (the owner, all rights) and a label (from medium integrity up, to
+        // write and to read).
         unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                w!("D:P(A;;GA;;;OW)"),
+                w!("D:P(A;;GA;;;OW)S:(ML;;NWNR;;;ME)"),
                 SDDL_REVISION_1,
                 &raw mut descriptor,
                 None,
@@ -151,17 +201,17 @@ impl OwnerOnly {
     }
 }
 
-impl Drop for OwnerOnly {
+impl Drop for Access {
     fn drop(&mut self) {
-        // SAFETY: the descriptor came from the conversion in `new`, which asks for LocalFree.
+        // SAFETY: the descriptor came from `owner_only`, whose conversion asks for LocalFree.
         unsafe { LocalFree(Some(HLOCAL(self.0.0))) };
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::env;
     use std::io::{Read, Write};
-    use std::thread;
 
     use super::*;
 
@@ -169,14 +219,9 @@ mod tests {
         format!(r"\\.\pipe\stapes-test-{}-{test}", std::process::id())
     }
 
-    /// Opens the client's side, once the server is waiting for it.
-    fn connect(name: &str) -> File {
-        loop {
-            match File::open(name) {
-                Ok(pipe) => return pipe,
-                Err(_) => thread::yield_now(),
-            }
-        }
+    /// Opens the client's end of a pipe this test serves.
+    fn open(name: &str, direction: Direction) -> File {
+        connect(name, direction, &env::current_exe().unwrap()).unwrap()
     }
 
     #[test]
@@ -184,32 +229,66 @@ mod tests {
         let name = name("clients");
         let mut server = PipeServer::new(&name, Direction::Outbound).unwrap();
         for greeting in [b"first", b"again"] {
-            let client = thread::spawn({
-                let name = name.clone();
-                move || {
-                    let mut heard = [0; 5];
-                    connect(&name).read_exact(&mut heard).unwrap();
-                    heard
-                }
-            });
+            let mut client = open(&name, Direction::Outbound);
             let mut accepted = server.accept().unwrap();
             assert_eq!(accepted.process_id, std::process::id());
             accepted.pipe.write_all(greeting).unwrap();
-            assert_eq!(&client.join().unwrap(), greeting);
+            let mut heard = [0; 5];
+            client.read_exact(&mut heard).unwrap();
+            assert_eq!(&heard, greeting);
         }
     }
 
     #[test]
-    fn a_name_someone_else_took_is_refused() {
+    fn the_server_reads_what_the_client_writes() {
+        let name = name("commands");
+        let mut server = PipeServer::new(&name, Direction::Inbound).unwrap();
+        let mut client = open(&name, Direction::Inbound);
+        let mut accepted = server.accept().unwrap().pipe;
+        client.write_all(b"hello").unwrap();
+        drop(client);
+        let mut heard = Vec::new();
+        accepted.read_to_end(&mut heard).unwrap();
+        assert_eq!(heard, b"hello");
+    }
+
+    #[test]
+    fn a_client_that_gave_up_does_not_hold_the_next() {
+        let name = name("gone");
+        let mut server = PipeServer::new(&name, Direction::Outbound).unwrap();
+        drop(open(&name, Direction::Outbound));
+        assert!(server.accept().is_err());
+        let _client = open(&name, Direction::Outbound);
+        assert!(server.accept().is_ok());
+    }
+
+    #[test]
+    fn the_name_stays_taken_from_the_first_client_to_the_last() {
         let name = name("taken");
-        let mut first = PipeServer::new(&name, Direction::Outbound).unwrap();
-        let client = thread::spawn({
-            let name = name.clone();
-            move || connect(&name)
-        });
-        let _held = first.accept().unwrap();
-        let _client = client.join().unwrap();
-        let mut second = PipeServer::new(&name, Direction::Outbound).unwrap();
-        assert!(second.accept().is_err());
+        let is_taken = || PipeServer::new(&name, Direction::Outbound).is_err();
+        let mut server = PipeServer::new(&name, Direction::Outbound).unwrap();
+        assert!(is_taken());
+        let client = open(&name, Direction::Outbound);
+        let accepted = server.accept().unwrap();
+        drop((client, accepted));
+        assert!(is_taken());
+        drop(server);
+        assert!(!is_taken());
+    }
+
+    #[test]
+    fn a_pipe_another_program_serves_is_refused() {
+        let name = name("another");
+        let _server = PipeServer::new(&name, Direction::Outbound).unwrap();
+        let expected = Path::new(r"C:\Windows\explorer.exe");
+        let error = connect(&name, Direction::Outbound, expected).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn nobody_serving_is_told_apart() {
+        let nobody = &env::current_exe().unwrap();
+        let error = connect(&name("nobody"), Direction::Outbound, nobody).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 }

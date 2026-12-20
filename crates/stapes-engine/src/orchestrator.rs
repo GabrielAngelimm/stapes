@@ -33,7 +33,7 @@ use crate::ipc::UiOutbox;
 use crate::listener::Listener;
 use crate::outputs::Outputs;
 use crate::records::Records;
-use crate::shell::View;
+use crate::shell::{Launcher, View};
 use crate::steam::CatalogReader;
 use crate::tracked::Tracked;
 use interface::{Notice, Watching};
@@ -51,6 +51,7 @@ pub(crate) struct Parts {
     pub(crate) outputs: Outputs,
     pub(crate) catalog_reader: CatalogReader,
     pub(crate) artwork: Artwork,
+    pub(crate) interface: Launcher,
     pub(crate) ui: UiOutbox,
     pub(crate) tray: Option<Tray>,
     pub(crate) events: Sender<EngineEvent>,
@@ -64,6 +65,7 @@ pub(crate) struct Orchestrator {
     outputs: Outputs,
     catalog_reader: CatalogReader,
     artwork: Artwork,
+    interface: Launcher,
     ui: UiOutbox,
     tray: Option<Tray>,
     events: Sender<EngineEvent>,
@@ -88,6 +90,7 @@ impl Orchestrator {
             outputs: parts.outputs,
             catalog_reader: parts.catalog_reader,
             artwork: parts.artwork,
+            interface: parts.interface,
             ui: parts.ui,
             tray: parts.tray,
             events: parts.events,

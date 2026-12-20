@@ -3,6 +3,9 @@
 //! Two one-way named pipes: the engine writes [`ToUi`] lines to the events
 //! pipe and reads [`ToEngine`] lines from the commands pipe. One interface at
 //! a time; a new connection replaces the old one.
+//!
+//! The engine speaks first. An interface that asked for something before its
+//! connection was in place would get no answer, so it waits for the greeting.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
@@ -10,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use stapes_ipc::{ToEngine, ToUi, commands_pipe, events_pipe};
+use stapes_ipc::{PROTOCOL_VERSION, ToEngine, ToUi, commands_pipe, events_pipe};
 use stapes_win::pipe::{Client, Direction, PipeServer};
 
 use crate::events::EngineEvent;
@@ -68,12 +71,21 @@ impl UiOutbox {
         self.connection().is_some()
     }
 
-    /// Makes `pipe`, read by process `interface`, the place messages go.
+    /// Makes `pipe`, read by process `interface`, the place messages go, and greets it.
     pub(crate) fn connect(&self, interface: u32, pipe: impl Write + Send + 'static) {
         let (lines, queue) = mpsc::sync_channel(BACKLOG);
         // Only this thread waits for the interface to read, never the engine.
         thread::spawn(move || deliver(&queue, pipe));
         *self.connection() = Some(Connection { interface, lines });
+        self.greet();
+    }
+
+    /// Says which Stapes this is. The answer to a greeting always finds the connection in place.
+    pub(crate) fn greet(&self) {
+        self.send(&ToUi::Hello {
+            protocol: PROTOCOL_VERSION,
+            engine_version: env!("CARGO_PKG_VERSION").to_owned(),
+        });
     }
 
     /// Forgets process `interface`, unless another interface took its place already.
@@ -138,28 +150,31 @@ pub(crate) fn start(events: &Sender<EngineEvent>) -> UiOutbox {
 
 /// Meets one client of a pipe after another, for as long as the engine runs.
 fn serve(name: &str, direction: Direction, mut on_client: impl FnMut(Client)) {
-    let mut server = match PipeServer::new(name, direction) {
-        Ok(server) => server,
-        Err(error) => {
-            tracing::error!(name, %error, "no pipe; the interface cannot connect");
-            return;
-        }
-    };
-    let mut warned = false;
+    let mut server = create(name, direction);
     loop {
         match server.accept() {
-            Ok(client) => {
-                warned = false;
-                on_client(client);
-            }
+            Ok(client) => on_client(client),
             Err(error) => {
-                if !warned {
-                    tracing::warn!(name, %error, "the interface cannot connect; trying again");
-                    warned = true;
-                }
+                tracing::warn!(name, %error, "the interface could not connect");
                 thread::sleep(RETRY_AFTER);
             }
         }
+    }
+}
+
+/// Creates a pipe, waiting for its name if another program has it.
+fn create(name: &str, direction: Direction) -> PipeServer {
+    let mut warned = false;
+    loop {
+        match PipeServer::new(name, direction) {
+            Ok(server) => return server,
+            Err(error) if !warned => {
+                tracing::warn!(name, %error, "the interface cannot connect yet; trying again");
+                warned = true;
+            }
+            Err(_) => {}
+        }
+        thread::sleep(RETRY_AFTER);
     }
 }
 
@@ -227,6 +242,18 @@ mod tests {
         assert!(outbox.is_connected());
         outbox.disconnect(2);
         assert!(!outbox.is_connected());
+    }
+
+    #[test]
+    fn whoever_connects_is_greeted() {
+        let outbox = UiOutbox::default();
+        let (mut interface, engine) = io::pipe().unwrap();
+        outbox.connect(1, engine);
+        outbox.disconnect(1);
+        let mut heard = String::new();
+        interface.read_to_string(&mut heard).unwrap();
+        let greeting = stapes_ipc::decode(&heard).unwrap();
+        assert!(matches!(greeting, ToUi::Hello { protocol, .. } if protocol == PROTOCOL_VERSION));
     }
 
     fn commands_in(sent: &[u8]) -> Vec<ToEngine> {

@@ -5,10 +5,9 @@
 
 use std::any::Any;
 
-use stapes_audio_win::{
-    AudioError, AudioSession, Packet, ProcessCapture, VolumeChange, executable_path,
-};
+use stapes_audio_win::{AudioError, AudioSession, Packet, ProcessCapture, VolumeChange};
 use stapes_core::Volume;
+use stapes_win::process;
 
 /// Told each time someone other than Stapes moves a session's slider.
 pub(crate) type OnVolumeChange = Box<dyn Fn(VolumeChange) + Send + Sync>;
@@ -72,7 +71,7 @@ impl GameAudio for AudioSession {
     }
 
     fn is_running(&self) -> bool {
-        executable_path(self.process_id()).is_some()
+        process::executable_path(self.process_id()).is_some()
     }
 
     fn listen(&self) -> Result<Box<dyn Ears>, AudioError> {

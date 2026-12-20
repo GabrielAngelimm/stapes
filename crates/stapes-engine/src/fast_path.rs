@@ -10,8 +10,9 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use stapes_audio_win::{AudioError, AudioSession, executable_path};
+use stapes_audio_win::{AudioError, AudioSession};
 use stapes_core::{SteamAppId, Volume};
+use stapes_win::process;
 
 use crate::audio::GameAudio;
 use crate::events::{EngineEvent, LeftAlone, Opened};
@@ -60,7 +61,7 @@ impl FastPath {
         if audio.process_id() == 0 || audio.is_system_sounds() {
             return;
         }
-        let Some(executable) = executable_path(audio.process_id()) else {
+        let Some(executable) = process::executable_path(audio.process_id()) else {
             tracing::debug!(process = audio.process_id(), "cannot tell who opened audio");
             return;
         };

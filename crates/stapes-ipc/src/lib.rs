@@ -5,10 +5,10 @@
 //! [`PROTOCOL_VERSION`], and deliberately separate from the domain types in
 //! `stapes-core` so the core can evolve without breaking the interface.
 //!
-//! The interface speaks first: each window says [`Hello`](ToEngine::Hello) once it is
-//! listening, and the engine answers with its own and the full state. The two programs
-//! are installed together, so they speak different versions only halfway through an
-//! update: then the engine's hello comes alone, and the window says so.
+//! The engine says [`Hello`](ToUi::Hello) as soon as an interface connects. From then on, each
+//! window says [its own](ToEngine::Hello) once it is listening, and gets the engine's again and
+//! the full state. The two programs are installed together, so they speak different versions
+//! only halfway through an update: then the engine's hello comes alone, and the window says so.
 
 use serde::{Deserialize, Serialize};
 
@@ -46,7 +46,7 @@ pub struct GameKey(pub String);
     rename_all_fields = "camelCase"
 )]
 pub enum ToUi {
-    /// The answer to a window's hello.
+    /// The first message of every connection, and of the answer to a window's hello.
     Hello {
         /// The engine's protocol version.
         protocol: u16,
