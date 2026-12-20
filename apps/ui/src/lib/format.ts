@@ -39,7 +39,7 @@ export function describeVolume(
   game: { loudnessLufs: number; gainDb: number | null; adjustmentDb: number },
   referenceLufs: number,
 ): string {
-  if (isAdjusted(game.adjustmentDb)) return "Ajustado por você";
+  if (isAdjusted(game, referenceLufs)) return "Ajustado por você";
   const volume = gameVolume(game);
   if (volume?.lowered) return "Baixado até o seu volume";
   return (volume?.playing ?? 0) < Math.round(toLevel(referenceLufs)) ? "Já é mais baixo" : "Já está no seu volume";
@@ -111,7 +111,7 @@ export function describeTurningOff(game: KnownGame, referenceLufs: number, playi
     const louder = describeLouder(loudnessLufs - referenceLufs);
     return [`${playing ? `Sobe para ${level} agora` : `Vai tocar em ${level}`}, ${louder}.`, warning];
   }
-  if (isAdjusted(game.adjustmentDb)) return [`Ele volta a tocar em ${level}, sem o seu ajuste.`, warning];
+  if (isAdjusted(game, referenceLufs)) return [`Ele volta a tocar em ${level}, sem o seu ajuste.`, warning];
   return [NOTHING_CHANGES, warning];
 }
 
@@ -128,7 +128,7 @@ export function describeTurningOn(game: KnownGame, referenceLufs: number, playin
   const always = "Se um dia abrir alto demais, o Stapes baixa.";
   if (!gameVolume({ loudnessLufs, gainDb })?.lowered) return [NOTHING_CHANGES, always];
   const level = formatLevel(loudnessLufs + gainDb);
-  const reason = isAdjusted(adjustmentDb) ? "com o seu ajuste" : "no seu volume";
+  const reason = isAdjusted(game, referenceLufs) ? "com o seu ajuste" : "no seu volume";
   return [`${playing ? `Baixa para ${level} agora` : `Vai tocar em ${level}`}, ${reason}.`, always];
 }
 

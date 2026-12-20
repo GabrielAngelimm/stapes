@@ -76,7 +76,7 @@
             <div class="text">
               <div class="heading title-line">{now.title}</div>
               <div class="caption" class:muted={!limit} aria-live="polite">
-                {limit ? LIMITS[limit][0] : describeSession(now, referenceLufs)}{#if !limit && now.loudnessLufs !== null && !ignored && isAdjusted(now.adjustmentDb)}.
+                {limit ? LIMITS[limit][0] : describeSession(now, referenceLufs)}{#if !limit && now.loudnessLufs !== null && !ignored && isAdjusted(now, referenceLufs)}.
                   <button class="st-link" type="button" onclick={() => engine.send({ type: "setAdjustment", game: now.game, db: 0 })}>Voltar para {formatAutomatic(now.loudnessLufs, referenceLufs)}</button>
                 {/if}
               </div>

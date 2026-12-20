@@ -49,7 +49,7 @@
   const adjustment = $derived(session?.adjustmentDb ?? game.adjustmentDb);
   const measuring = $derived(session?.state.kind === "measuring" ? session.state : null);
   const volume = $derived(gameVolume({ loudnessLufs: loudness, gainDb: gain }));
-  const adjusted = $derived(!game.ignored && isAdjusted(adjustment));
+  const adjusted = $derived(!game.ignored && isAdjusted({ loudnessLufs: loudness, adjustmentDb: adjustment }, referenceLufs));
   const isYourVolume = $derived(loudness !== null && Math.round(toLevel(loudness)) === Math.round(toLevel(referenceLufs)));
 
   const when = $derived(

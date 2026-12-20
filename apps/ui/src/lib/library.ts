@@ -110,7 +110,7 @@ function describeResting(game: LibraryGame, referenceLufs: number): WrittenState
       : { sign: "unmeasured", text: "Ainda sem medição", about: "Abre mais baixo até ser medido" };
   }
   const text = describeVolume({ loudnessLufs, gainDb, adjustmentDb }, referenceLufs);
-  if (isAdjusted(adjustmentDb)) {
+  if (isAdjusted(game, referenceLufs)) {
     return { sign: "adjusted", text, about: `Sem o ajuste, tocaria em ${formatAutomatic(loudnessLufs, referenceLufs)}` };
   }
   return gameVolume(game)?.lowered

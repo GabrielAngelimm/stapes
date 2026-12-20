@@ -188,8 +188,17 @@ describe("arrastar o volume de um jogo", () => {
   it("reconhece o mesmo ajuste, apesar do arredondamento", () => {
     expect(isSameAdjustment(-4.21, -4.2)).toBe(true);
     expect(isSameAdjustment(-4.3, -4.2)).toBe(false);
-    expect(isAdjusted(0.01)).toBe(false);
-    expect(isAdjusted(-0.5)).toBe(true);
+  });
+  it("um ajuste só conta se muda o número que o jogador vê", () => {
+    const game = (loudnessLufs: number | null, adjustmentDb: number) => ({ loudnessLufs, adjustmentDb });
+    expect(isAdjusted(game(-12, -4), -20)).toBe(true);
+    expect(isAdjusted(game(-12, 0.01), -20)).toBe(false);
+    expect(isAdjusted(game(null, -4), -20)).toBe(false);
+  });
+  it("um ajuste para cima deixa de contar quando o jogo já toca no original", () => {
+    const unravel = { loudnessLufs: -32, adjustmentDb: 1.2 };
+    expect(isAdjusted(unravel, toLufs(20))).toBe(true);
+    expect(isAdjusted(unravel, toLufs(22))).toBe(false);
   });
 });
 

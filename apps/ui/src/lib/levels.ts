@@ -140,9 +140,17 @@ export function isSameAdjustment(one: number, other: number): boolean {
   return Math.abs(one - other) < 0.05;
 }
 
-/** O jogador mudou o volume só deste jogo? */
-export function isAdjusted(adjustmentDb: number): boolean {
-  return !isSameAdjustment(adjustmentDb, 0);
+/**
+ * O ajuste do jogador muda o volume deste jogo, nos números que ele vê? Um ajuste guardado deixa de
+ * mudar quando o "Seu volume" passa do ponto em que ele deixou o jogo.
+ */
+export function isAdjusted(
+  { loudnessLufs, adjustmentDb }: { loudnessLufs: number | null; adjustmentDb: number },
+  referenceLufs: number,
+): boolean {
+  if (loudnessLufs === null) return false;
+  const playing = (db: number) => volumeAt(loudnessLufs, gainFor(loudnessLufs, db, referenceLufs)).playing;
+  return playing(adjustmentDb) !== playing(0);
 }
 
 // ----- A primeira abertura --------------------------------------------------------------------
