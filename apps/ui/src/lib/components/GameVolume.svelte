@@ -19,11 +19,11 @@
     nearestStop,
     stopAfter,
     toLevel,
-    type Limit,
     type Sound,
     type Step,
     type Way,
   } from "../levels";
+  import { LimitNote } from "../limit-note.svelte";
   import { bump } from "../motion";
   import type { GameTuning } from "../tuning.svelte";
   import Icon from "./Icon.svelte";
@@ -49,42 +49,29 @@
   const level = $derived(isMeasured(game) ? toLevel(game.loudnessLufs - loweredBy(game, tuning.referenceLufs)) : 0);
   const stopFor = (step: Step) => stopAfter(stops, game.adjustmentDb, step);
 
-  /** Quanto o aviso fica depois da última tentativa: dá para ler as duas linhas sem pressa. */
-  const NOTE_MS = 4500;
-  /** A última tentativa de ir além, enquanto o aviso dela está na tela. Cada uma o acende de novo. */
-  let refusal = $state<{ why: Limit; attempt: number } | null>(null);
-  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  const note = new LimitNote();
+  $effect(() => () => note.clear());
   let cap = $state<HTMLElement>();
 
   /** O volume não vai além: a capa bate na ponta, e o aviso diz por quê. */
   function refuse(way: Way) {
     if (!isMeasured(game)) return;
-    clearTimeout(noteTimer);
-    refusal = { why: limitOf(stops, game.loudnessLufs, way), attempt: (refusal?.attempt ?? 0) + 1 };
+    note.light(limitOf(stops, game.loudnessLufs, way));
     if (cap) bump(cap, way === "lower" ? "left" : "right");
   }
-  function forget() {
-    clearTimeout(noteTimer);
-    refusal = null;
-  }
-  function forgetSoon() {
-    clearTimeout(noteTimer);
-    noteTimer = setTimeout(forget, NOTE_MS);
-  }
-  $effect(() => () => clearTimeout(noteTimer));
 
   /** Uma tecla, da tela ou do teclado: anda até a parada ou, na ponta, diz por que não dá. */
   function press(step: Step, held = false) {
     const stop = stopFor(step);
     if (stop) {
-      forget();
+      note.clear();
       if (held) tuning.hold(stop.adjustmentDb);
       else tuning.choose(stop.adjustmentDb);
       return;
     }
     // Uma tecla segurada na ponta é uma tentativa só.
-    if (!held || !refusal) refuse(step.way);
-    forgetSoon();
+    if (!held || !note.shown) refuse(step.way);
+    note.leaveSoon();
   }
   function onsettle() {
     if (tuning.held) tuning.choose(game.adjustmentDb);
@@ -106,10 +93,10 @@
     if (way === pulled) return;
     pulled = way;
     if (way) refuse(way);
-    else forget();
+    else note.clear();
   }
   function letGo() {
-    if (pulled) forgetSoon();
+    if (pulled) note.leaveSoon();
     pulled = null;
   }
   function ondrop(at: number) {
@@ -167,11 +154,11 @@
     {/if}
   </div>
   <div class="words" class:over={!children} aria-live="polite">
-    {#if refusal}
-      {#key refusal.attempt}
+    {#if note.shown}
+      {#key note.shown.attempt}
         <p class="limit caption st-lines">
-          <span>{LIMITS[refusal.why][0]}</span>
-          {#if children}<span>{LIMITS[refusal.why][1]}</span>{/if}
+          <span>{LIMITS[note.shown.why][0]}</span>
+          {#if children}<span>{LIMITS[note.shown.why][1]}</span>{/if}
         </p>
       {/key}
     {:else}

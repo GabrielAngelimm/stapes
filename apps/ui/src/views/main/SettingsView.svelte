@@ -27,6 +27,7 @@
   <div class="groups">
     <section class="st-panel wide" aria-labelledby="g-first">
       <FirstOpening
+        titleId="g-first"
         blindShieldDb={settings.blindShieldDb}
         {referenceLufs}
         onchange={(db) => send({ type: "setBlindShield", db })}

@@ -12,11 +12,13 @@
   import StrengthKeys from "./StrengthKeys.svelte";
 
   interface Props {
+    /** O id do título, que também dá nome à seção em volta. */
+    titleId: string;
     blindShieldDb: number;
     referenceLufs: number;
     onchange: (db: number) => void;
   }
-  let { blindShieldDb, referenceLufs, onchange }: Props = $props();
+  let { titleId, blindShieldDb, referenceLufs, onchange }: Props = $props();
 
   const shield = new Optimistic(() => blindShieldDb);
   const { original, opening, measured } = $derived(firstOpeningExample(shield.current, referenceLufs));
@@ -66,7 +68,7 @@
 
 <div class="first">
   <div class="intro">
-    <h2 class="heading" id="g-first">Proteção na primeira vez</h2>
+    <h2 class="heading" id={titleId}>Proteção na primeira vez</h2>
     <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele.</p>
   </div>
 
@@ -110,7 +112,7 @@
     </svg>
   </div>
 
-  <StrengthKeys blindShieldDb={shield.current} labelledby="g-first" onchoose={choose} />
+  <StrengthKeys blindShieldDb={shield.current} labelledby={titleId} onchoose={choose} />
 </div>
 
 <style>
