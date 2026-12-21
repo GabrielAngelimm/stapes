@@ -1,4 +1,7 @@
-<!-- Uma chave de ligar com o nome e o que ela faz. Muda no clique, sem esperar o motor gravar. -->
+<!--
+  Uma chave de ligar com o nome e o que ela faz. Dá para clicar em qualquer ponto da linha, e ela muda na hora,
+  sem esperar o motor gravar.
+-->
 <script lang="ts">
   import { Optimistic } from "../optimistic.svelte";
 
@@ -20,7 +23,7 @@
   }
 </script>
 
-<div class="switch">
+<label class="switch">
   <span class="text">
     <span id="{id}-label">{label}</span>
     <span class="caption muted" id="{id}-about">{about}</span>
@@ -34,7 +37,7 @@
     aria-describedby="{id}-about"
     onclick={toggle}
   ></button>
-</div>
+</label>
 
 <style>
   .switch {
