@@ -79,7 +79,7 @@
     <LevelMeter
       sound={sound ?? { inputLufs: toLufs(alone.current), outputLufs: toLufs(Math.min(alone.current, heard)) }}
       referenceLufs={lufs}
-      segments={LEVEL_MAX}
+      fine
       labelled={story !== "volume"}
     />
   </div>

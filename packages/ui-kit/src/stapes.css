@@ -131,10 +131,11 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
 
 /* Uma seção da janela principal: a mesma margem, o mesmo título e o mesmo respiro em todas */
 .st-page {
+  container: page / inline-size;
   display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; min-height: 0;
   padding: var(--space-6) calc(var(--page) - var(--scrollbar)) var(--space-6) var(--page);
 }
-.st-page > * { width: 100%; max-width: 1040px; }
+.st-page > * { width: 100%; max-width: var(--page-max); }
 .st-head { display: grid; gap: 2px; }
 
 /* Grupo de ajustes: um título e o que ele reúne, no mesmo fundo da barra lateral */

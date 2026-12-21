@@ -89,6 +89,8 @@
   .win {
     /* A margem das seções: a mesma em todas, para o título não pular ao trocar. */
     --page: clamp(var(--space-6), 3vw, var(--space-8));
+    /* Numa tela muito larga, as linhas não ficam compridas demais para os olhos. */
+    --page-max: 1720px;
     width: 100vw;
     height: 100vh;
     display: grid;

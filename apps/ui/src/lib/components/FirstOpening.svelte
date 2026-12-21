@@ -32,10 +32,10 @@
     void shown.set(opening, { duration: prefersReducedMotion.current ? 0 : 420 });
   });
 
-  // O desenho, em pixels: uma janela mais larga dá mais tempo ao jogo, e não letras maiores.
-  const PER_LEVEL = 1.25;
-  const FLOOR = 117;
-  const HEIGHT = 140;
+  // O desenho, em pixels: mais espaço dá mais tempo e mais altura ao jogo, e não letras maiores.
+  /** Embaixo do chão, os nomes dos momentos. Em cima, a folga do jogo mais alto. */
+  const UNDER = 23;
+  const OVER = 8;
   /** O espaço dos nomes no fim das linhas, e a menor distância entre eles. */
   const NAMES = 116;
   const NAME_GAP = 22;
@@ -45,9 +45,11 @@
   const CORNER = 8;
 
   let width = $state(0);
+  let height = $state(0);
   const end = $derived(Math.max(START + TURN, width - NAMES));
   const turn = $derived(START + Math.round((end - START) * 0.62));
-  const yOf = (level: number) => FLOOR - level * PER_LEVEL;
+  const floor = $derived(height - UNDER);
+  const yOf = (level: number) => floor - ((floor - OVER) * level) / original;
   const top = $derived(yOf(original));
   const from = $derived(yOf(shown.current));
   const to = $derived(yOf(measured));
@@ -57,7 +59,7 @@
     `V${from + CORNER}Q${START} ${from} ${START + CORNER} ${from}H${turn}` +
       `C${turn + TURN / 2} ${from} ${turn + TURN / 2} ${to} ${turn + TURN} ${to}H${end}`,
   );
-  const line = $derived(`M0 ${FLOOR}H${START - CORNER}Q${START} ${FLOOR} ${START} ${FLOOR - CORNER}${heard}`);
+  const line = $derived(`M0 ${floor}H${START - CORNER}Q${START} ${floor} ${START} ${floor - CORNER}${heard}`);
 
   const id = $props.id();
 </script>
@@ -68,15 +70,15 @@
     <p class="caption muted">Um jogo novo abre mais baixo até o Stapes medir o volume dele.</p>
   </div>
 
-  <div class="chart" bind:clientWidth={width} style:height="{HEIGHT}px">
+  <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
     <svg
       {width}
-      height={HEIGHT}
+      {height}
       role="img"
       aria-label="Um jogo de volume {original} abre em {opening} e, depois de medido, vai para {measured}."
     >
       <defs>
-        <linearGradient id="{id}-cut" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={top} y2={FLOOR}>
+        <linearGradient id="{id}-cut" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={top} y2={floor}>
           <stop stop-color="var(--muff)" stop-opacity="0.26" />
           <stop offset="1" stop-color="var(--muff)" stop-opacity="0" />
         </linearGradient>
@@ -87,8 +89,8 @@
       </defs>
 
       <path fill="url(#{id}-cut)" d="M{START} {top}{heard}V{top}z" />
-      <path fill="url(#{id}-heard)" d="M{START} {FLOOR}{heard}V{FLOOR}z" />
-      <path class="floor" d="M{START} {FLOOR}H{end}" />
+      <path fill="url(#{id}-heard)" d="M{START} {floor}{heard}V{floor}z" />
+      <path class="floor" d="M{START} {floor}H{end}" />
       <path class="cut" d="M{START} {from}V{top}H{end}" />
       <path class="heard" d={line} />
       <circle cx={end} cy={to} r="4" />
@@ -102,9 +104,9 @@
         {measured < original ? "seu volume" : "volume dele"}
       </text>
 
-      <text x={START} y={HEIGHT - 5}>O jogo abre</text>
-      <path class="tick" d="M{turn} {FLOOR - 3}v6" />
-      <text x={turn} y={HEIGHT - 5} text-anchor="middle">Medido</text>
+      <text x={START} y={height - 5}>O jogo abre</text>
+      <path class="tick" d="M{turn} {floor - 3}v6" />
+      <text x={turn} y={height - 5} text-anchor="middle">Medido</text>
     </svg>
   </div>
 
@@ -112,8 +114,10 @@
 </div>
 
 <style>
+  /* O desenho fica com a altura que sobra. Numa janela baixa, ele cede um pouco, para a página caber sem rolar. */
   .first {
     display: grid;
+    grid-template-rows: auto minmax(clamp(112px, 17vh, 140px), 1fr) auto;
     gap: var(--space-4);
   }
   .intro {
@@ -122,11 +126,12 @@
   }
 
   .chart {
+    position: relative;
     min-width: 0;
     overflow: hidden;
   }
   svg[role="img"] {
-    display: block;
+    position: absolute;
     fill: none;
   }
   .floor {

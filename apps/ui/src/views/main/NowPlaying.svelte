@@ -22,6 +22,7 @@
   const banner = gameImage(() => [game.art.banner]);
 
   let card = $state<HTMLElement>();
+  let width = $state(0);
   /** A arte na forma que cabe na página agora. */
   const shownArt = () =>
     [...(card?.querySelectorAll<HTMLElement>(".now-art, .st-cover") ?? [])].find((art) => art.offsetWidth > 0) ?? null;
@@ -32,6 +33,7 @@
   aria-label={`Tocando agora: ${game.title}`}
   onpointerenter={() => openAhead(game.art.banner)}
   bind:this={card}
+  bind:clientWidth={width}
 >
   {#if banner.url}
     {#key banner.url}
@@ -53,13 +55,17 @@
         {#if game.measuring}<MeasureProgress {...game.measuring} />{:else}<VolumeReadout volume={gameVolume(game)} large />{/if}
       </div>
     </div>
-    <LevelMeter sound={live ?? knownSound(game)} {referenceLufs} large labelled />
+    <div class="meter">
+      <!-- Alinhado com as barras da lista, ele mostra cada número, como elas. -->
+      <LevelMeter sound={live ?? knownSound(game)} {referenceLufs} fine={width >= 1200} large labelled />
+    </div>
   </div>
 </section>
 
 <style>
   .now {
     --behind: var(--surface-raised);
+    --art: 272px;
     position: relative;
     flex: none;
     display: flex;
@@ -80,7 +86,7 @@
   }
   .now-art {
     flex: none;
-    width: 272px;
+    width: var(--art);
     min-height: 127px;
     object-fit: cover;
   }
@@ -145,6 +151,25 @@
   }
   .name:focus-visible::after {
     box-shadow: inset 0 0 0 2px var(--focus);
+  }
+  /* Numa janela larga, o medidor fica em cima das barras da lista, na mesma escala, e o nome e o volume,
+     entre ele e a arte. */
+  @container page (width >= 1200px) {
+    .now {
+      --bars: calc(var(--name) + var(--state) + 2 * var(--space-4));
+    }
+    .meter {
+      position: absolute;
+      top: 50%;
+      left: var(--bars);
+      right: calc(var(--level) + var(--space-4));
+      transform: translateY(-50%);
+    }
+    .now-top {
+      display: grid;
+      gap: var(--space-2);
+      width: calc(var(--bars) - var(--art) - var(--space-4) - var(--space-6));
+    }
   }
   /* Com o detalhe aberto não cabe a arte larga: entra a capa, como no painel da bandeja. */
   @container page (width < 680px) {

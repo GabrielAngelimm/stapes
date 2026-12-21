@@ -77,26 +77,37 @@ export async function moveTo(changes: Change[], update: () => void, art?: Arrivi
   await transition.updateCallbackDone;
 }
 
-/** Onde está cada coisa que anda de lado quando a página muda de largura (`data-glide`). */
-function gliders(): Map<HTMLElement, number> {
-  const places = new Map<HTMLElement, number>();
+/** Uma linha que ainda está abaixo da janela pode subir para ela com a mudança, e desliza junto com as outras. */
+const JUST_BELOW = 120;
+
+/**
+ * Onde está cada coisa que anda de lado quando a página muda de largura (`data-glide`). O que não tem letras
+ * para amassar também estica até a largura nova (`data-glide="stretch"`).
+ */
+function gliders(): Map<HTMLElement, DOMRect> {
+  const places = new Map<HTMLElement, DOMRect>();
   for (const element of document.querySelectorAll<HTMLElement>("[data-glide]")) {
-    const { left, width, top, bottom } = element.getBoundingClientRect();
-    if (width > 0 && bottom > 0 && top < innerHeight) places.set(element, left);
+    const place = element.getBoundingClientRect();
+    if (place.width > 0 && place.bottom > 0 && place.top < innerHeight + JUST_BELOW) places.set(element, place);
   }
   return places;
 }
 
 /** Cada uma parte de onde estava e desliza até o lugar novo, sem sumir no caminho e no ritmo da gaveta. */
-function glide(before: Map<HTMLElement, number>): void {
+function glide(before: Map<HTMLElement, DOMRect>): void {
   const pace = getComputedStyle(document.documentElement);
-  const duration = parseFloat(pace.getPropertyValue("--glide")) * 1000;
-  const easing = pace.getPropertyValue("--ease-travel");
-  for (const [element, left] of before) {
+  const timing = {
+    duration: parseFloat(pace.getPropertyValue("--glide")) * 1000,
+    easing: pace.getPropertyValue("--ease-travel"),
+  };
+  for (const [element, was] of before) {
     const now = element.getBoundingClientRect();
-    const moved = left - now.left;
-    if (now.width === 0 || Math.abs(moved) < 1) continue;
-    element.animate([{ transform: `translateX(${moved}px)` }, { transform: "none" }], { duration, easing });
+    if (now.width === 0) continue;
+    const moved = was.left - now.left;
+    if (Math.abs(moved) >= 1) element.animate([{ translate: `${moved}px` }, { translate: "0" }], timing);
+    if (element.dataset.glide === "stretch" && Math.abs(was.width - now.width) >= 1) {
+      element.animate([{ width: `${was.width}px` }, { width: `${now.width}px` }], timing);
+    }
   }
 }
 

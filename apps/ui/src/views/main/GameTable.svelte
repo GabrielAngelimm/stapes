@@ -53,7 +53,7 @@
   <div class="th label" aria-hidden="true">
     <span>Jogo</span>
     <span class="state" data-glide>Estado</span>
-    <span class="yours"><span>Seu volume <b>{levelOf(referenceLufs)}</b></span></span>
+    <span class="yours" data-glide="stretch"><span>Seu volume <b>{levelOf(referenceLufs)}</b></span></span>
     <span class="volume" data-glide>Volume</span>
   </div>
   <div class="rows st-scroll" role="listbox" aria-label="Jogos" tabindex="-1" bind:this={list} onkeydown={walk}>
@@ -89,7 +89,7 @@
             <span class="about">{state.about}</span>
           </span>
         </span>
-        <span class="cell-bar"><LevelBar {volume} /></span>
+        <span class="cell-bar" data-glide="stretch"><LevelBar {volume} /></span>
         <span class="cell-volume" data-glide>
           {#if volume}
             <span class="level" class:gain={volume.lowered}>{volume.playing}</span>
@@ -112,10 +112,11 @@
     min-height: 0;
     flex: 1;
   }
-  /* Cada coluna tem o tamanho do que diz: o nome do jogo fica com o resto. */
+  /* Cada coluna tem o tamanho do que diz, e o resto é das barras: numa janela larga, elas mostram melhor a
+     diferença entre os jogos, e o estado continua perto do nome. */
   .th,
   .tr {
-    --columns: minmax(0, 1fr) 214px 27cqw 64px;
+    --columns: minmax(0, var(--name)) var(--state) minmax(27cqw, 1fr) var(--level);
     display: grid;
     grid-template-columns: var(--columns);
     gap: var(--space-4);
@@ -163,9 +164,11 @@
   .tr:active :global(.st-cover) {
     transform: scale(0.9);
   }
-  /* Ao fechar a gaveta, as barras esperam os números passarem. */
-  :global(:root:active-view-transition-type(close)) :is(.cell-bar, .yours) {
-    animation: st-appear 0.18s 0.2s backwards;
+  /* Ao fechar a gaveta, as barras que ela escondia esperam os números passarem. */
+  @container page (width < 1000px) {
+    :global(:root:active-view-transition-type(close)) :is(.cell-bar, .yours) {
+      animation: st-appear 0.18s 0.2s backwards;
+    }
   }
   /* E, onde o estado estava embaixo do nome, ele espera também, para não passar por cima dele. */
   @container page (width < 800px) {
@@ -221,7 +224,7 @@
   @container page (width < 780px) {
     .th,
     .tr {
-      --columns: minmax(0, 1fr) 182px 22cqw 64px;
+      --columns: minmax(0, 1fr) 182px 22cqw var(--level);
     }
     .lines .about {
       display: none;
@@ -231,7 +234,7 @@
   @container page (width < 680px) {
     .th,
     .tr {
-      --columns: minmax(0, 1fr) 182px 64px;
+      --columns: minmax(0, 1fr) 182px var(--level);
     }
     .cell-bar,
     .yours {
@@ -242,7 +245,7 @@
   @container page (width < 480px) {
     .th,
     .tr {
-      --columns: minmax(0, 1fr) 64px;
+      --columns: minmax(0, 1fr) var(--level);
     }
     .state,
     .cell-state :global(.st-sign) {

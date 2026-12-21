@@ -118,6 +118,10 @@
 
 <style>
   .main {
+    /* As colunas da lista. Numa janela larga, o jogo tocando usa as mesmas: a linha do volume é uma só. */
+    --name: calc(220px + 10cqw);
+    --state: 214px;
+    --level: 64px;
     container: page / inline-size;
     display: flex;
     flex-direction: column;
@@ -125,6 +129,9 @@
     min-height: 0;
     padding: var(--space-6) var(--page) 0;
     gap: var(--space-4);
+  }
+  .main > :global(*) {
+    max-width: var(--page-max);
   }
   .head {
     display: flex;

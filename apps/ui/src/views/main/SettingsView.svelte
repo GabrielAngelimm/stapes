@@ -72,6 +72,16 @@
   }
   .wide {
     grid-column: 1 / -1;
+    align-content: stretch;
+  }
+  /* Numa janela larga, a proteção fica de um lado, e o sistema e o tema, um embaixo do outro, do outro. */
+  @container page (width >= 1280px) {
+    .groups {
+      grid-template-columns: minmax(0, 1fr) 440px;
+    }
+    .wide {
+      grid-area: 1 / 1 / span 2;
+    }
   }
   footer,
   .about {

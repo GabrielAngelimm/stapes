@@ -11,11 +11,12 @@
     large?: boolean;
     /** Escreve embaixo o que o entalhe é. */
     labelled?: boolean;
-    /** Quantas luzes ele tem. Com 100, cada uma é um número do volume. */
-    segments?: number;
+    /** Uma luz para cada número do volume, num medidor largo. */
+    fine?: boolean;
   }
-  let { sound, referenceLufs, large = false, labelled = false, segments = 40 }: Props = $props();
+  let { sound, referenceLufs, large = false, labelled = false, fine = false }: Props = $props();
 
+  const segments = $derived(fine ? LEVEL_MAX : 40);
   const input = $derived(sound ? meterSegments(sound.inputLufs, segments) : 0);
   const output = $derived(sound ? meterSegments(sound.outputLufs, segments) : 0);
 </script>
