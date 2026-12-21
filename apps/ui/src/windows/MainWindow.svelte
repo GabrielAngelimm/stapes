@@ -54,11 +54,11 @@
   let view = $state<Welcome | Workspace>();
 
   /** Aonde o painel pediu que a janela vá, até a tela dela chegar. A apresentação não se interrompe por isso. */
-  let asked = $state.raw<Place | null>(null);
-  $effect(() => onPlaceAsked((place) => (asked = place)));
+  let asked = $state.raw<{ place: Place; opening: boolean } | null>(null);
+  $effect(() => onPlaceAsked((place, opening) => (asked = { place, opening })));
   $effect(() => {
     if (!asked || !view) return;
-    if ("visit" in view) view.visit(asked);
+    if ("visit" in view) view.visit(asked.place, asked.opening);
     asked = null;
   });
 

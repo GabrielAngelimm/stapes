@@ -74,12 +74,16 @@ function follow(listen: (window: WebviewWindow) => Promise<UnlistenFn>): () => v
   return () => void listening.then((stop) => stop());
 }
 
-/** Diz aonde o painel pediu que esta janela vá: o pedido feito enquanto ela carregava e cada um depois dele. */
-export const onPlaceAsked = (callback: (place: Place) => void) =>
+/** Diz aonde o painel pediu que esta janela vá. Com `opening`, ela está nascendo por causa do pedido. */
+export const onPlaceAsked = (callback: (place: Place, opening: boolean) => void) =>
   follow(async (window) => {
-    const take = () => ask(() => invoke<Place | null>("take_asked_place").then((place) => place && callback(place)));
-    const stop = await window.listen("place-asked", take);
-    take();
+    const take = (opening: boolean) =>
+      ask(async () => {
+        const place = await invoke<Place | null>("take_asked_place");
+        if (place) callback(place, opening);
+      });
+    const stop = await window.listen("place-asked", () => take(false));
+    take(true);
     return stop;
   });
 

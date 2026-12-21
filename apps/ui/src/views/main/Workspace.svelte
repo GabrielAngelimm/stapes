@@ -3,6 +3,8 @@
   Stapes ao lado. O detalhe de um jogo é uma gaveta à direita da biblioteca.
 -->
 <script lang="ts">
+  import { tick } from "svelte";
+
   import type { Action } from "../../lib/actions";
   import Icon from "../../lib/components/Icon.svelte";
   import StatusText from "../../lib/components/StatusText.svelte";
@@ -76,10 +78,20 @@
     body?.querySelector<HTMLElement>("[aria-current=page]")?.focus();
   }
 
-  /** Vai aonde outra janela pediu. */
-  export function visit(place: Place) {
-    if (place.type === "volume") go("volume");
-    else if (library.some(({ game }) => game === place.game)) void openInLibrary(place.game);
+  /** Vai aonde outra janela pediu. Se esta está nascendo (`opening`), já aparece lá, sem movimento nenhum. */
+  export function visit(place: Place, opening: boolean) {
+    if (place.type === "volume") {
+      if (opening) section = "volume";
+      else go("volume");
+    } else if (library.some(({ game }) => game === place.game)) {
+      if (opening) void appearOn(place.game);
+      else void openInLibrary(place.game);
+    }
+  }
+  async function appearOn(game: GameKey) {
+    selected = game;
+    await tick();
+    rowOf(game)?.focus();
   }
 
   /** Troca de seção: a página vem do lado do menu para onde o jogador foi. */
