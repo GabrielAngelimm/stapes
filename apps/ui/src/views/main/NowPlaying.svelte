@@ -2,12 +2,11 @@
 <script lang="ts">
   import Cover from "../../lib/components/Cover.svelte";
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
-  import MeasureProgress from "../../lib/components/MeasureProgress.svelte";
-  import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
+  import VolumeFigure from "../../lib/components/VolumeFigure.svelte";
   import { describeOpenGame } from "../../lib/format";
   import type { Game } from "../../lib/game";
   import { gameImage, openAhead, reveal } from "../../lib/image.svelte";
-  import { gameVolume, knownSound, type Sound } from "../../lib/levels";
+  import { knownSound, type Sound } from "../../lib/levels";
 
   interface Props {
     game: Game;
@@ -50,10 +49,7 @@
         <button class="heading name" type="button" onclick={() => onopen(shownArt())}>{game.title}</button>
         <span class="caption muted">{describeOpenGame(game, referenceLufs)}</span>
       </div>
-      <!-- A medição ocupa o lugar do número que ela vai dar: o cartão nunca muda de altura. -->
-      <div class="st-figure" class:measuring={game.measuring}>
-        {#if game.measuring}<MeasureProgress {...game.measuring} />{:else}<VolumeReadout volume={gameVolume(game)} large />{/if}
-      </div>
+      <VolumeFigure {game} />
     </div>
     <div class="meter">
       <!-- Alinhado com as barras da lista, ele mostra cada número, como elas. -->
@@ -122,7 +118,7 @@
     gap: 2px;
     min-width: 0;
   }
-  .measuring {
+  .now-top :global(.measuring) {
     flex: none;
     width: 200px;
   }
@@ -189,7 +185,7 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 6px;
     }
-    .measuring {
+    .now-top :global(.measuring) {
       width: auto;
     }
   }

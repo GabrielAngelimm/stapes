@@ -41,6 +41,15 @@ describe("o motor de exemplo", () => {
     expect(last.snapshot?.sessions[0]?.state).toMatchObject({ kind: "measuring", heardSeconds: 15 });
   });
 
+  it("termina a medição e leva o jogo até o volume do jogador", () => {
+    const { last } = connect({ playing: NEW.game });
+    vi.advanceTimersByTime(6000);
+    const [measured] = last.snapshot?.sessions ?? [];
+    expect(measured?.state).toEqual({ kind: "protecting" });
+    expect((measured?.loudnessLufs ?? 0) + (measured?.gainDb ?? 0)).toBeCloseTo(toLufs(47));
+    expect(last.library?.games.find(({ game }) => game === NEW.game)?.loudnessLufs).toBe(measured?.loudnessLufs);
+  });
+
   it("sem proteção, o jogo toca no volume original", () => {
     const { engine, last } = connect({ playing: LOUD.game });
     engine.send({ type: "ignore", game: LOUD.game });

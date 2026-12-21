@@ -92,8 +92,8 @@
         <span class="cell-bar" data-glide="stretch"><LevelBar {volume} /></span>
         <span class="cell-volume" data-glide>
           {#if volume}
-            <span class="level" class:gain={volume.lowered}>{volume.playing}</span>
-            <span class="about">{describeChange(volume)}</span>
+            <span class="level" class:gain={volume.lowered} in:fade>{volume.playing}</span>
+            <span class="about" in:fade>{describeChange(volume)}</span>
           {:else}
             <span class="about" aria-label="Ainda sem medição">—</span>
           {/if}

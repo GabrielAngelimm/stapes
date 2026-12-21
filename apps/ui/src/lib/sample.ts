@@ -48,10 +48,12 @@ const FRAME_MS = 66;
 const LIBRARY_MS = 120;
 /** Quanto depois de a página abrir o jogo tocando dá o aviso dele. */
 const NOTICE_MS = 300;
+/** O volume que um jogo ainda não medido tem. */
+const UNMEASURED_LUFS = -14;
 
 /** Um quadro do medidor que oscila como um jogo de verdade. */
 const meterFrame = (session: SessionView, t: number): MeterFrame => {
-  const around = session.loudnessLufs ?? -14;
+  const around = session.loudnessLufs ?? UNMEASURED_LUFS;
   const inputLufs = around + 1.6 * Math.sin(t / 310) + 0.9 * Math.sin(t / 97);
   return { session: session.id, inputLufs, outputLufs: inputLufs + session.gainDb };
 };
@@ -92,11 +94,7 @@ export class SampleEngine implements EngineLink {
       const session = this.#session();
       if (session && !this.#silent) handlers.meter?.(meterFrame(session, performance.now()));
     }, FRAME_MS);
-    const measuring = setInterval(() => {
-      if (this.#silent || this.#session()?.state.kind !== "measuring") return;
-      this.#heardSeconds = (this.#heardSeconds + 1) % (NEEDED_SECONDS + 1);
-      handlers.snapshot?.(this.#snapshot());
-    }, 1000);
+    const measuring = setInterval(() => this.#hearOneSecond(), 1000);
     return () => {
       clearTimeout(notice);
       clearInterval(meter);
@@ -128,6 +126,7 @@ export class SampleEngine implements EngineLink {
         this.#change(message.game, (game) => (game.adjustmentDb = clampTo(ADJUSTMENT, message.db)));
         break;
       case "remeasure":
+        this.#heardSeconds = 0;
         this.#change(message.game, (game) => delete game.loudnessLufs);
         break;
       case "ignore":
@@ -139,8 +138,23 @@ export class SampleEngine implements EngineLink {
         this.#change(message.game, (game) => (game.isGame = message.type === "isAGame"));
         break;
     }
+    this.#tell();
+  }
+
+  #tell(): void {
     this.#handlers.snapshot?.(this.#snapshot());
     this.#handlers.library?.(this.#library());
+  }
+
+  /** A medição anda um segundo. No último, o volume do jogo passa a ser conhecido. */
+  #hearOneSecond(): void {
+    const session = this.#session();
+    if (this.#silent || session?.state.kind !== "measuring") return;
+    this.#heardSeconds += 1;
+    if (this.#heardSeconds >= NEEDED_SECONDS) {
+      this.#change(session.game, (game) => (game.loudnessLufs = UNMEASURED_LUFS));
+    }
+    this.#tell();
   }
 
   #change(wanted: GameKey, change: (game: SampleGame) => void): void {

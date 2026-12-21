@@ -2,8 +2,7 @@
   O volume de um jogo e o controle dele, numa peça só: o medidor é o trilho, e a capa de fader fica
   onde o jogo toca. As teclas − e + andam de 5 em 5, para chegar logo, e arrastar ou usar as setas do
   teclado anda de 1 em 1, para acertar. Os dois param no volume que o jogo teria sozinho e nunca
-  passam do original. Quem tenta ir além vê o motivo acender embaixo do medidor, e só então. Durante a
-  medição, o progresso ocupa o lugar do número que ela vai dar: nada em volta se mexe.
+  passam do original. Quem tenta ir além vê o motivo acender embaixo do medidor, e só então.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
@@ -13,7 +12,6 @@
   import {
     LEVEL_MAX,
     gameStops,
-    gameVolume,
     isMeasured,
     knownSound,
     limitOf,
@@ -30,8 +28,7 @@
   import type { GameTuning } from "../tuning.svelte";
   import Icon from "./Icon.svelte";
   import LevelMeter from "./LevelMeter.svelte";
-  import MeasureProgress from "./MeasureProgress.svelte";
-  import VolumeReadout from "./VolumeReadout.svelte";
+  import VolumeFigure from "./VolumeFigure.svelte";
 
   interface Props {
     tuning: GameTuning;
@@ -46,7 +43,6 @@
 
   const game = $derived(tuning.game);
   const label = $derived(`Volume de ${game.title}`);
-  const volume = $derived(gameVolume(game));
   /** Sem proteção, o volume é o do próprio jogo, e não há o que ajustar. */
   const stops = $derived(game.ignored || !isMeasured(game) ? [] : gameStops(game.loudnessLufs, tuning.referenceLufs));
   /** Aonde o jogo vai, mesmo enquanto o som ainda desliza até lá. */
@@ -143,15 +139,7 @@
 
 <div class="game-volume" class:centered>
   <div class="top">
-    <div class="st-figure" class:wide={game.measuring}>
-      {#if game.measuring}
-        <MeasureProgress {...game.measuring} />
-      {:else if volume}
-        <VolumeReadout {volume} large />
-      {:else}
-        <span class="heading muted">Ainda sem medição</span>
-      {/if}
-    </div>
+    <VolumeFigure {game} />
     {#if stops.length > 0}
       <div class="keys" role="group" aria-label={label}>
         {@render key("lower", "Mais baixo", "minus")}
@@ -205,14 +193,14 @@
     gap: var(--space-3);
     min-height: 34px;
   }
-  .wide {
+  .top :global(.measuring) {
     flex: 1;
   }
   .keys {
     display: flex;
     gap: var(--space-1);
   }
-  .centered .st-figure {
+  .centered :global(.st-figure) {
     margin-inline: auto;
   }
   .centered .keys {

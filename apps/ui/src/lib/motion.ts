@@ -145,6 +145,22 @@ export function bump(element: HTMLElement, side: "left" | "right"): void {
   element.animate([{ translate: "0" }, { translate: push }, { translate: "0" }], { duration: 220, easing: "ease-out" });
 }
 
+/** O que acabou de ser medido sobe até o lugar dele. */
+export function rise(_node: Element): TransitionConfig {
+  if (stillScreen()) return { duration: 0 };
+  return {
+    duration: 420,
+    easing: cubicOut,
+    css: (shown, hidden) => `opacity: ${shown}; transform: translateY(${hidden * 10}px)`,
+  };
+}
+
+/** Uma barra cresce da esquerda até o tamanho dela. */
+export function grow(_bar: Element): TransitionConfig {
+  if (stillScreen()) return { duration: 0 };
+  return { duration: 600, easing: cubicOut, css: (grown) => `transform: scaleX(${grown}); transform-origin: left` };
+}
+
 interface Fade {
   duration?: number;
   delay?: number;
