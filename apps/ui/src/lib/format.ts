@@ -144,7 +144,9 @@ export function startLine(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Ontem, há 3 dias, hoje às 21:12. */
+const ago = new Intl.RelativeTimeFormat("pt-BR");
+
+/** Hoje às 21:12, ontem, há 3 dias, há 2 semanas, há 5 meses. */
 export function describeWhen(lastSeenMs: number, nowMs: number): string {
   const day = 24 * 60 * 60 * 1000;
   const startOfToday = new Date(nowMs).setHours(0, 0, 0, 0);
@@ -154,5 +156,8 @@ export function describeWhen(lastSeenMs: number, nowMs: number): string {
   }
   if (lastSeenMs >= startOfToday - day) return "ontem";
   const days = Math.ceil((startOfToday - lastSeenMs) / day);
-  return `há ${days} dias`;
+  if (days < 7) return ago.format(-days, "day");
+  if (days < 30) return ago.format(-Math.floor(days / 7), "week");
+  if (days < 365) return ago.format(-Math.floor(days / 30), "month");
+  return ago.format(-Math.floor(days / 365), "year");
 }

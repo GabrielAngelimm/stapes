@@ -120,4 +120,17 @@ describe("quando um jogo foi visto", () => {
     expect(describeWhen(new Date(2026, 10, 28, 20, 0).getTime(), now)).toBe("ontem");
     expect(describeWhen(new Date(2026, 10, 25, 20, 0).getTime(), now)).toBe("há 4 dias");
   });
+  it("depois de uma semana, arredonda como quem lembra", () => {
+    const now = new Date(2026, 10, 29, 22, 0).getTime();
+    const described = (days: number) => describeWhen(new Date(2026, 10, 29 - days, 20, 0).getTime(), now);
+    expect([7, 20, 30, 200, 364, 400, 800].map(described)).toEqual([
+      "há 1 semana",
+      "há 2 semanas",
+      "há 1 mês",
+      "há 6 meses",
+      "há 12 meses",
+      "há 1 ano",
+      "há 2 anos",
+    ]);
+  });
 });
