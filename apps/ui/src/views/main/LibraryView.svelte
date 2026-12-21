@@ -35,12 +35,20 @@
 
   let filter = $state<LibraryFilter>("all");
   let query = $state("");
+  let search = $state<HTMLInputElement>();
   const counts = $derived(countByFilter(games));
   // O último jogo de um filtro saiu dele: a lista inteira volta, em vez de uma página vazia.
   $effect(() => {
     if (counts[filter] === 0) filter = "all";
   });
   const shown = $derived(sortLibrary(games).filter((game) => matchesFilter(game, filter) && matchesSearch(game, query)));
+
+  /** Ctrl+F busca na biblioteca, como em qualquer lista. */
+  function find({ ctrlKey, key }: KeyboardEvent) {
+    if (!ctrlKey || key.toLowerCase() !== "f") return;
+    search?.focus();
+    search?.select();
+  }
 
   const summary = $derived.by(() => {
     const kind = games.every(({ game }) => game.startsWith("steam:")) ? " da Steam" : "";
@@ -49,6 +57,8 @@
     return `${total}, ${counts.measured} ${counts.measured === 1 ? "medido" : "medidos"}`;
   });
 </script>
+
+<svelte:window onkeydown={find} />
 
 <main class="main">
   <div class="head">
@@ -65,6 +75,7 @@
           placeholder="Buscar jogo"
           aria-label="Buscar jogo"
           bind:value={query}
+          bind:this={search}
           onkeydown={(event) => event.key === "Escape" && query && event.stopPropagation()}
         />
       </label>
