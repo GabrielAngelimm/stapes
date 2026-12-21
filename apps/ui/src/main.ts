@@ -4,6 +4,7 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@stapes/design-tokens/tokens.css";
 import "@stapes/ui-kit/stapes.css";
+import "./lib/motion.css";
 
 import { mount } from "svelte";
 
