@@ -5,6 +5,8 @@ import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow, type WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
+import type { GameKey } from "./protocol";
+
 /** A página está numa janela do Stapes, e não no navegador. */
 export const isNative = isTauri();
 
@@ -42,8 +44,11 @@ export function fitWindow(content: HTMLElement): () => void {
   return () => resize.disconnect();
 }
 
-/** Abre a janela principal, ou a traz para a frente. */
-export const openMain = () => ask(() => invoke("open_main"));
+/** Um lugar da janela principal aonde o painel leva: um jogo, aberto na biblioteca, ou o volume do jogador. */
+export type Place = { type: "game"; game: GameKey } | { type: "volume" };
+
+/** Abre a janela principal, ou a traz para a frente, no lugar pedido. */
+export const openMain = (place?: Place) => ask(() => invoke("open_main", { place }));
 
 export const showWindow = () => ask((window) => window.show().then(() => window.setFocus()));
 export const hideWindow = () => ask((window) => window.hide());
@@ -68,6 +73,15 @@ function follow(listen: (window: WebviewWindow) => Promise<UnlistenFn>): () => v
   const listening = listen(getCurrentWebviewWindow());
   return () => void listening.then((stop) => stop());
 }
+
+/** Diz aonde o painel pediu que esta janela vá: o pedido feito enquanto ela carregava e cada um depois dele. */
+export const onPlaceAsked = (callback: (place: Place) => void) =>
+  follow(async (window) => {
+    const take = () => ask(() => invoke<Place | null>("take_asked_place").then((place) => place && callback(place)));
+    const stop = await window.listen("place-asked", take);
+    take();
+    return stop;
+  });
 
 export const onFocusLost = (callback: () => void) =>
   follow((window) => window.onFocusChanged(({ payload: focused }) => focused || callback()));

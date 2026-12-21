@@ -11,6 +11,7 @@
   import { levelOf, liveSound } from "../../lib/levels";
   import { countByFilter } from "../../lib/library";
   import { moveTo } from "../../lib/motion";
+  import type { Place } from "../../lib/native";
   import type { GameKey, LibraryGame, MeterFrame, Snapshot, ToEngine } from "../../lib/protocol";
   import GameDetail, { type Arrival } from "./GameDetail.svelte";
   import LibraryView from "./LibraryView.svelte";
@@ -75,6 +76,12 @@
     body?.querySelector<HTMLElement>("[aria-current=page]")?.focus();
   }
 
+  /** Vai aonde outra janela pediu. */
+  export function visit(place: Place) {
+    if (place.type === "volume") go("volume");
+    else if (library.some(({ game }) => game === place.game)) void openInLibrary(place.game);
+  }
+
   /** Troca de seção: a página vem do lado do menu para onde o jogador foi. */
   function go(next: Section) {
     if (next === section) return;
@@ -97,14 +104,18 @@
     else show();
   }
 
-  /** Abre um jogo a partir de outra seção: a biblioteca vem junto, com a linha dele à vista e em foco. */
+  /** Abre um jogo com a linha dele à vista e em foco. De outra seção, a biblioteca vem junto. */
   async function openInLibrary(game: GameKey) {
-    const show = () => {
-      section = "library";
-      arrival = "drawer";
-      selected = game;
-    };
-    await moveTo(["up", "open"], show, { to: heroArt });
+    if (section === "library") {
+      open(game, coverOf(game));
+    } else {
+      const show = () => {
+        section = "library";
+        arrival = "drawer";
+        selected = game;
+      };
+      await moveTo(["up", "open"], show, { to: heroArt });
+    }
     rowOf(game)?.focus();
   }
 

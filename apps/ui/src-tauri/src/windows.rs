@@ -8,10 +8,11 @@ use std::path::{Component, Path, Prefix};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 
-use stapes_ipc::{GameArt, ToUi};
+use serde::{Deserialize, Serialize};
+use stapes_ipc::{GameArt, GameKey, ToUi};
 use tauri::utils::config::WindowConfig;
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow,
     WebviewWindowBuilder,
 };
 
@@ -35,15 +36,49 @@ const BROWSER_ARGS: &str = "--disable-gpu --disable-background-networking --disa
      --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 /// The only kinds of file a game's images may be.
 const ART_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
+/// Tells the main window's page that it was asked to go somewhere.
+const PLACE_ASKED: &str = "place-asked";
 
 /// Held while a window is being created, so two requests for the same window (a double
 /// click on the tray icon, two games opening at once) cannot build it twice.
 static OPENING: Mutex<()> = Mutex::new(());
 
-/// Opens the main window, or brings it to the front.
+/// Somewhere in the main window that another window takes the player to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub(crate) enum Place {
+    /// A game, open in the library.
+    Game { game: GameKey },
+    /// Where the player picks their volume.
+    Volume,
+}
+
+/// Where the main window was asked to go. It waits here for the page, which may still be
+/// loading: an event sent before it listens is lost.
+#[derive(Debug, Default)]
+pub(crate) struct AskedPlace(Mutex<Option<Place>>);
+
+impl AskedPlace {
+    fn replace(&self, place: Option<Place>) -> Option<Place> {
+        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut asked, place)
+    }
+}
+
+/// Opens the main window, or brings it to the front, and takes it to `place`.
 #[tauri::command]
-pub(crate) fn open_main(app: AppHandle) {
+pub(crate) fn open_main(app: AppHandle, asked: State<'_, AskedPlace>, place: Option<Place>) {
+    if place.is_some() {
+        asked.replace(place);
+        let _ = app.emit_to(MAIN, PLACE_ASKED, ());
+    }
     show_main(&app);
+}
+
+/// Where the main window was asked to go, if it has not been told yet.
+#[tauri::command]
+pub(crate) fn take_asked_place(asked: State<'_, AskedPlace>) -> Option<Place> {
+    asked.replace(None)
 }
 
 /// Sizes a window to its content, as far as the screen goes, and shows it above the
@@ -237,7 +272,7 @@ fn signed(pixels: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use stapes_ipc::{GameKey, SessionState, SessionView};
+    use stapes_ipc::{SessionState, SessionView};
 
     use super::*;
 
@@ -270,6 +305,18 @@ mod tests {
             allowed.take_new(&opened(r"C:\art\new.jpg")),
             [r"C:\art\new.jpg"]
         );
+    }
+
+    #[test]
+    fn the_page_is_told_once_where_to_go() {
+        let asked = AskedPlace::default();
+        let game = Place::Game {
+            game: GameKey("steam:730".to_owned()),
+        };
+        asked.replace(Some(Place::Volume));
+        asked.replace(Some(game.clone()));
+        assert_eq!(asked.replace(None), Some(game));
+        assert_eq!(asked.replace(None), None);
     }
 
     #[test]

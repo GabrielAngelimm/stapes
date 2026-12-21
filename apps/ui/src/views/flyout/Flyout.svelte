@@ -1,6 +1,6 @@
 <!--
   O painel da bandeja: a tela que o jogador mais vê.
-  Ordem fixa: cabeçalho com o estado, "Agora", "Recentes" e, embaixo, o volume do jogador.
+  Ordem fixa: cabeçalho com o estado, "Agora", "Recentes" e, embaixo, o que leva à janela principal.
 -->
 <script lang="ts">
   import GameRow from "../../lib/components/GameRow.svelte";
@@ -10,6 +10,7 @@
   import StatusText from "../../lib/components/StatusText.svelte";
   import { describeStatus } from "../../lib/format";
   import { levelOf } from "../../lib/levels";
+  import type { Place } from "../../lib/native";
   import type { MeterFrame, Snapshot, ToEngine } from "../../lib/protocol";
   import OpenGame from "./OpenGame.svelte";
 
@@ -19,8 +20,8 @@
     /** O painel está na tela. */
     visible: boolean;
     send: (message: ToEngine) => void;
-    /** O jogador quer a janela principal. */
-    onopen: () => void;
+    /** O jogador quer a janela principal, ou um lugar dela. */
+    onopen: (place?: Place) => void;
   }
   let { snapshot, meter, visible, send, onopen }: Props = $props();
 
@@ -66,14 +67,16 @@
     <div class="st-section"><span class="label">Recentes</span></div>
     <div class="st-list">
       {#each recent as game (game.game)}
-        <GameRow {game} />
+        <GameRow {game} onopen={() => onopen({ type: "game", game: game.game })} />
       {/each}
     </div>
   {/if}
 
   <footer class="st-flyout__foot">
-    <span class="caption muted">Seu volume <span class="readout ref">{levelOf(referenceLufs)}</span></span>
-    <button class="st-btn st-btn--sm" type="button" onclick={onopen}><Icon name="open" />Abrir o Stapes</button>
+    <button class="st-btn st-btn--sm" type="button" onclick={() => onopen({ type: "volume" })}>
+      <Icon name="headphones" />Seu volume <span class="readout-sm">{levelOf(referenceLufs)}</span>
+    </button>
+    <button class="st-btn st-btn--sm" type="button" onclick={() => onopen()}><Icon name="open" />Abrir o Stapes</button>
   </footer>
 </div>
 
@@ -81,9 +84,5 @@
   .brand {
     flex: 1;
     font-stretch: 112%;
-  }
-  .ref {
-    color: var(--ink);
-    font-size: 13px;
   }
 </style>

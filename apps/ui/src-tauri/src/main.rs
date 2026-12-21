@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WindowEvent};
 
 use crate::link::EngineLink;
-use crate::windows::{AllowedArt, FLYOUT, MAIN, NOTICE};
+use crate::windows::{AllowedArt, AskedPlace, FLYOUT, MAIN, NOTICE};
 
 /// With nothing on screen for this long, the interface exits and frees its memory.
 const IDLE_EXIT_AFTER: Duration = Duration::from_secs(10 * 60);
@@ -78,12 +78,14 @@ fn main() {
         }))
         .manage(EngineLink::default())
         .manage(AllowedArt::default())
+        .manage(AskedPlace::default())
         .invoke_handler(tauri::generate_handler![
             link::send_to_engine,
             link::take_latest_notice,
             link::watch,
             windows::open_main,
             windows::place_window,
+            windows::take_asked_place,
         ])
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Destroyed) {

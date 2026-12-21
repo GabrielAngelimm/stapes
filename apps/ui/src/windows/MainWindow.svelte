@@ -7,7 +7,7 @@
   import type { EngineLink } from "../lib/engine";
   import { WELCOME, recall, remember } from "../lib/memory";
   import { moveTo } from "../lib/motion";
-  import { onMinimized, showWindow } from "../lib/native";
+  import { onMinimized, onPlaceAsked, showWindow, type Place } from "../lib/native";
   import type { Snapshot, ToEngine } from "../lib/protocol";
   import { EngineState } from "../lib/state.svelte";
   import Waiting from "../views/Waiting.svelte";
@@ -52,6 +52,16 @@
   }
 
   let view = $state<Welcome | Workspace>();
+
+  /** Aonde o painel pediu que a janela vá, até a tela dela chegar. A apresentação não se interrompe por isso. */
+  let asked = $state.raw<Place | null>(null);
+  $effect(() => onPlaceAsked((place) => (asked = place)));
+  $effect(() => {
+    if (!asked || !view) return;
+    if ("visit" in view) view.visit(asked);
+    asked = null;
+  });
+
   /** Entra ou sai da apresentação. Quem usa o teclado continua na tela que chegou. */
   async function present(wanted: boolean) {
     await moveTo(["dissolve"], () => (presenting = wanted));
