@@ -29,9 +29,9 @@ pub(crate) const MAIN: &str = "main";
 const EDGE_GAP: f64 = 12.0;
 /// Width of the panel and the notice, as in the design system.
 const WINDOW_WIDTH: f64 = 360.0;
-/// What every web view starts with, to stay light (`docs/desempenho.md`):
-/// no GPU process, and nothing that updates or syncs on its own. The disabled features are the
-/// ones Tauri turns off when nobody passes arguments.
+/// What every web view starts with, to stay light (`docs/desempenho.md`): it draws on the
+/// processor, not on the graphics card, and nothing updates or syncs on its own. The disabled
+/// features are the ones Tauri turns off when nobody passes arguments.
 const BROWSER_ARGS: &str = "--disable-gpu --disable-background-networking --disable-component-update --disable-sync \
      --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 /// The only kinds of file a game's images may be.

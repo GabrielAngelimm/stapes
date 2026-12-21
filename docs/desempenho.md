@@ -51,7 +51,7 @@ A primeira abertura do painel passa do limite nessa máquina. Num computador com
 - **O som de um jogo só é ouvido enquanto ele é medido ou uma janela o mostra**, e só o daquele processo e dos que ele abriu. O Windows guarda só os últimos 30 ms desse som, então o motor o busca a cada pedaço de 10 ms ([pesquisa](pesquisa/primeiro-som.md)). Um jogo mudo é conferido só duas vezes por segundo.
 - **O medidor ao vivo existe enquanto uma janela o mostra.** Fechada ou minimizada, ele para.
 - **Cada janela nasce quando é usada.** Abrir o painel não cria a janela do aviso.
-- **A WebView2 roda sem o processo de GPU**, que sozinho somava uns 70 MB. Desenhar estas janelas pelo processador custa pouco.
+- **A WebView2 desenha pelo processador, e não pela placa de vídeo.** O processo que cuida do desenho cai de uns 70 MB para uns 15 MB, a placa fica toda para o jogo, e desenhar estas janelas custa pouco.
 - **O motor não deixa o Windows tirar da memória o que ele usa na abertura de um jogo.** Depois de horas parado, buscar essas páginas no disco atrasaria o primeiro volume.
 
 ## Como medir
