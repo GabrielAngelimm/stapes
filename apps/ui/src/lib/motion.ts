@@ -6,6 +6,7 @@
 // uma vez.
 
 import { flushSync } from "svelte";
+import type { AnimationConfig } from "svelte/animate";
 import { cubicOut } from "svelte/easing";
 import type { TransitionConfig } from "svelte/transition";
 
@@ -105,6 +106,16 @@ async function opened(element: HTMLElement): Promise<void> {
   if (!image) return;
   const waited = new Promise<void>((done) => setTimeout(done, ART_WAIT_MS));
   await Promise.race([image.decode().catch(() => {}), waited]);
+}
+
+/**
+ * Uma linha de lista anda até o lugar novo, só para cima ou para baixo (`animate:`). A largura dela pode mudar
+ * junto, com a gaveta: acompanhar isso amassaria as letras.
+ */
+export function rearrange(_row: Element, { from, to }: { from: DOMRect; to: DOMRect }): AnimationConfig {
+  const climb = from.top - to.top;
+  if (climb === 0 || stillScreen()) return { duration: 0 };
+  return { duration: 280, easing: cubicOut, css: (_arrived, left) => `transform: translateY(${left * climb}px)` };
 }
 
 /** Uma pergunta que sobe da borda de baixo, por cima do que está na tela, sem empurrar nada. */

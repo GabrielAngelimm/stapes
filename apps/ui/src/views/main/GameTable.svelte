@@ -4,8 +4,6 @@
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { flip } from "svelte/animate";
-  import { cubicOut } from "svelte/easing";
 
   import Cover from "../../lib/components/Cover.svelte";
   import LevelBar from "../../lib/components/LevelBar.svelte";
@@ -15,7 +13,7 @@
   import { openAhead } from "../../lib/image.svelte";
   import { LEVEL_MAX, isMeasured, levelOf, settledVolume, toLevel } from "../../lib/levels";
   import { describeState } from "../../lib/library";
-  import { fade, stillScreen } from "../../lib/motion";
+  import { fade, rearrange } from "../../lib/motion";
   import type { GameKey } from "../../lib/protocol";
 
   interface Props {
@@ -65,7 +63,7 @@
       <!-- Filtrar, buscar ou abrir um jogo: as linhas andam até o lugar novo. -->
       <div
         class="tr st-hit"
-        animate:flip={{ duration: stillScreen() ? 0 : 280, easing: cubicOut }}
+        animate:rearrange
         in:fade
         role="option"
         aria-selected={game.game === selected}
