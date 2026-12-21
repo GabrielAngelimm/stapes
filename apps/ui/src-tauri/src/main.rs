@@ -11,8 +11,9 @@
 //! engine is gone.
 //!
 //! This side is a thin bridge: [`link`] carries messages between the engine
-//! and the web views, and [`windows`] puts the windows on screen. What they
-//! show is in `apps/ui/src`.
+//! and the web views, [`windows`] puts the windows on screen, and
+//! [`placement`] remembers where the main one was. What they show is in
+//! `apps/ui/src`.
 
 // Release builds are a windowed app; debug builds keep a console for logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -20,6 +21,7 @@
 #![allow(clippy::needless_pass_by_value)]
 
 mod link;
+mod placement;
 mod windows;
 
 use std::thread;
@@ -87,10 +89,10 @@ fn main() {
             windows::place_window,
             windows::take_asked_place,
         ])
-        .on_window_event(|window, event| {
-            if matches!(event, WindowEvent::Destroyed) {
-                window.state::<EngineLink>().forget(window.label());
-            }
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { .. } if window.label() == MAIN => placement::keep(window),
+            WindowEvent::Destroyed => window.state::<EngineLink>().forget(window.label()),
+            _ => {}
         })
         .setup(|app| {
             if let Err(error) = stapes_win::set_app_id(&app.config().identifier) {

@@ -3600,6 +3600,7 @@ name = "stapes-ui"
 version = "1.0.0"
 dependencies = [
  "serde",
+ "serde_json",
  "stapes-ipc",
  "stapes-win",
  "tauri",
@@ -3611,6 +3612,7 @@ dependencies = [
 name = "stapes-win"
 version = "1.0.0"
 dependencies = [
+ "serde",
  "windows 0.61.3",
  "windows-core 0.61.2",
  "windows-registry",

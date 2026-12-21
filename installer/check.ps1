@@ -47,21 +47,43 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public static class Screen {
+// A janela visível do Stapes, e o que o jogador faria com ela.
+public static class Window {
+    const int Maximized = 3, Restored = 9;
+    const uint CloseMessage = 0x10, KeepSizeAndOrder = 0x5;
+
     delegate bool OnWindow(IntPtr window, IntPtr context);
+    struct Edges { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern bool EnumWindows(OnWindow onWindow, IntPtr context);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Edges edges);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int length);
 
-    public static bool Shows(string title) {
-        var found = false;
+    static IntPtr Find() {
+        var found = IntPtr.Zero;
         EnumWindows((window, context) => {
             var text = new StringBuilder(64);
             GetWindowText(window, text, text.Capacity);
-            found |= IsWindowVisible(window) && text.ToString() == title;
+            if (IsWindowVisible(window) && text.ToString() == "Stapes") found = window;
             return true;
         }, IntPtr.Zero);
         return found;
+    }
+
+    public static bool IsShown() { return Find() != IntPtr.Zero; }
+    public static bool IsMaximized() { return IsZoomed(Find()); }
+    public static void MoveTo(int x, int y) { SetWindowPos(Find(), IntPtr.Zero, x, y, 0, 0, KeepSizeAndOrder); }
+    public static void Maximize() { ShowWindow(Find(), Maximized); }
+    public static void Restore() { ShowWindow(Find(), Restored); }
+    public static void Close() { PostMessage(Find(), CloseMessage, IntPtr.Zero, IntPtr.Zero); }
+    public static string Place() {
+        Edges edges;
+        GetWindowRect(Find(), out edges);
+        return edges.Left + "," + edges.Top + "," + edges.Right + "," + edges.Bottom;
     }
 }
 '@
@@ -70,7 +92,7 @@ public static class Screen {
 # motor e desenhou a primeira tela.
 function Open-Window {
     Start-Process "$app\stapes-engine.exe"
-    Assert 'a janela do Stapes apareceu' { [Screen]::Shows('Stapes') } 60
+    Assert 'a janela do Stapes apareceu' { [Window]::IsShown() } 60
 }
 
 function Get-Startup {
@@ -97,11 +119,24 @@ Open-Window
 Assert 'ele vai abrir com o Windows' { (Get-Startup) -eq "`"$app\stapes-engine.exe`" --background" }
 Write-Host '::endgroup::'
 
+Write-Host '::group::Fechar a janela e abrir de novo'
+[Window]::MoveTo(17, 9)
+$place = [Window]::Place()
+[Window]::Maximize()
+Assert 'a janela ficou maximizada' { [Window]::IsMaximized() }
+[Window]::Close()
+Assert 'a janela fechou' { -not [Window]::IsShown() }
+Open-Window
+Assert 'ela voltou maximizada' { [Window]::IsMaximized() }
+[Window]::Restore()
+Assert "ela voltou para onde estava ($place)" { [Window]::Place() -eq $place }
+Write-Host '::endgroup::'
+
 Write-Host '::group::Atualizar com a janela aberta'
 $before = (Get-Engine).Id
 Invoke-Setup $Setup
 Assert 'o Stapes foi trocado e voltou' { (Get-Engine) -and (Get-Engine).Id -ne $before }
-Assert 'ele voltou sem abrir a janela' { -not [Screen]::Shows('Stapes') } 0
+Assert 'ele voltou sem abrir a janela' { -not [Window]::IsShown() } 0
 Write-Host '::endgroup::'
 
 Write-Host '::group::Desinstalar com a janela aberta'

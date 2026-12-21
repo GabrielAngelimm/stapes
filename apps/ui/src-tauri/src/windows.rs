@@ -16,7 +16,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-use crate::link;
+use crate::{link, placement};
 
 /// The tray panel, as labeled in `tauri.conf.json`.
 pub(crate) const FLYOUT: &str = "flyout";
@@ -163,7 +163,8 @@ pub(crate) fn open(app: &AppHandle, label: &str) -> Result<(), String> {
     let window = WebviewWindowBuilder::from_config(app, config)
         .and_then(|window| window.additional_browser_args(BROWSER_ARGS).build())
         .map_err(|e| e.to_string())?;
-    if label == MAIN {
+    // The player left it on a screen that may have changed since.
+    if label == MAIN && !(placement::restore(&window) && fits_the_screen(&window)) {
         fit_to_screen(&window, config);
     }
     Ok(())
@@ -178,6 +179,15 @@ pub(crate) fn open_later(app: &AppHandle, label: &'static str) {
             eprintln!("interface: could not open the {label} window: {error}");
         }
     });
+}
+
+/// Whether the whole window has room on the screen it is on.
+fn fits_the_screen(window: &WebviewWindow) -> bool {
+    let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.outer_size()) else {
+        return true;
+    };
+    let area = monitor.work_area().size;
+    size.width <= area.width && size.height <= area.height
 }
 
 /// Shrinks a window that does not fit the screen (a small laptop, a remote session), so its

@@ -3,6 +3,7 @@
 //! - [`instance`]: one running copy per Windows session.
 //! - [`memory`]: staying in memory while idle, to answer in time.
 //! - [`notifications`]: whether the player can be interrupted right now.
+//! - [`placement`]: where a window is, to open it there again.
 //! - [`pipe`]: the one-way named pipes the two programs talk through.
 //! - [`process`]: which program a process is running.
 //! - [`tray`]: the notification-area icon and its menu.
@@ -15,6 +16,7 @@ pub mod instance;
 pub mod memory;
 pub mod notifications;
 pub mod pipe;
+pub mod placement;
 pub mod process;
 pub mod tray;
 pub mod window;
