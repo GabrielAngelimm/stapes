@@ -20,8 +20,10 @@
 // Tauri hands command arguments over by value; the signatures are the framework's contract.
 #![allow(clippy::needless_pass_by_value)]
 
+mod art;
 mod link;
 mod placement;
+mod size;
 mod windows;
 
 use std::thread;
@@ -29,8 +31,9 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
+use crate::art::AllowedArt;
 use crate::link::EngineLink;
-use crate::windows::{AllowedArt, AskedPlace, FLYOUT, MAIN, NOTICE};
+use crate::windows::{AskedPlace, FLYOUT, MAIN, NOTICE};
 
 /// With nothing on screen for this long, the interface exits and frees its memory.
 const IDLE_EXIT_AFTER: Duration = Duration::from_secs(10 * 60);

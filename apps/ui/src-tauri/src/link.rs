@@ -19,6 +19,7 @@ use stapes_win::pipe::{self, Direction};
 use stapes_win::session_id;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
+use crate::art::allow_art;
 use crate::windows::{self, NOTICE};
 
 /// The program this one talks to, installed next to it.
@@ -217,7 +218,7 @@ fn hear(app: &AppHandle, pipe: File) -> io::Result<()> {
 
 /// Takes one message to the windows it is for, creating them if needed.
 fn deliver(app: &AppHandle, message: ToUi) {
-    windows::allow_art(app, &message);
+    allow_art(app, &message);
     let link = app.state::<EngineLink>();
     match message {
         ToUi::ShowPanel => windows::show_panel(app),
