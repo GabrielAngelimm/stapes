@@ -47,7 +47,10 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
   transition-duration: .04s;
 }
 /* Com `aria-disabled`, a tecla está apagada e ainda recebe o foco: ela diz por quê, ou acabou de ser usada. */
-:is(.st-btn, .st-pad):is(:disabled, [aria-disabled="true"]) { color: var(--ink-muted); opacity: .5; }
+.st-btn:is(:disabled, [aria-disabled="true"]) { color: var(--ink-muted); opacity: .5; }
+/* A larga perde a face, e não as letras: o motivo escrito nela continua fácil de ler. */
+.st-pad:is(:disabled, [aria-disabled="true"]) { --face: transparent; --lip: transparent; color: var(--ink-muted); }
+.st-pad:is(:disabled, [aria-disabled="true"]) :is(.st-sign, .st-pad__name, .st-ico) { opacity: .55; }
 
 .st-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
