@@ -23,9 +23,12 @@ export const LEVEL_MAX = 100;
 const LOUDEST_LUFS = -10;
 /** Quantos dB a menos soam como metade do volume. */
 const HALVING_DB = 10;
+/** Daqui para baixo é silêncio: a norma de volume (EBU R 128) nem conta, e é o que o motor diz de um jogo mudo. */
+const SILENCE_LUFS = -70;
 
 /** Onde um volume fica na escala, sem arredondar: `−20 LUFS` é 50. */
 export function toLevel(lufs: number): number {
+  if (lufs <= SILENCE_LUFS) return 0;
   return Math.min(LEVEL_MAX, LEVEL_MAX * 2 ** ((lufs - LOUDEST_LUFS) / HALVING_DB));
 }
 

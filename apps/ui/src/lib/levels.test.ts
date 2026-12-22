@@ -240,8 +240,13 @@ describe("o medidor", () => {
   it("acende na proporção do volume, sem passar das pontas", () => {
     expect(meterSegments(-20, 40)).toBe(20);
     expect(meterSegments(toLufs(87), 100)).toBe(87);
-    expect(meterSegments(-Infinity, 40)).toBe(0);
     expect(meterSegments(10, 40)).toBe(40);
+  });
+  it("em silêncio não acende nada, por mais que o Stapes baixe o jogo", () => {
+    for (const lufs of [-70, -82, -Infinity]) {
+      expect(meterSegments(lufs, 40)).toBe(0);
+      expect(levelOf(lufs)).toBe(0);
+    }
   });
   it("só mostra o som do próprio jogo", () => {
     const frame = { session: 2, inputLufs: -14, outputLufs: -18 };
