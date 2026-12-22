@@ -81,6 +81,9 @@
   .key:has(input:checked) :global(.st-sign) {
     color: var(--muff-ink);
   }
+  .key:has(input:checked) .caption {
+    color: var(--ink-soft);
+  }
   .key:has(input:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: 2px;

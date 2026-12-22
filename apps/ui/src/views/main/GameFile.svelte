@@ -175,7 +175,7 @@
   }
   .when {
     text-box: trim-end cap alphabetic;
-    color: color-mix(in oklab, var(--ink), var(--ink-muted) 35%);
+    color: var(--ink-soft);
   }
   .card {
     --behind: var(--surface-raised);

@@ -98,7 +98,7 @@
       <circle cx={end} cy={to} r="4" />
 
       <text class="level" x={START + 14} y={from - 9}>{Math.round(shown.current)}</text>
-      <text x={START + 58} y={from - 9}>ao abrir</text>
+      <text class="opening" x={START + 58} y={from - 9}>ao abrir</text>
 
       <text class="without" x={end + 14} y={top + 5}><tspan class="number">{original}</tspan> sem o Stapes</text>
       <text x={end + 14} y={Math.max(to, top + NAME_GAP) + 5}>
@@ -157,6 +157,9 @@
   text {
     fill: var(--ink-muted);
     font: 400 12px var(--font-sans);
+  }
+  .opening {
+    fill: var(--ink-soft);
   }
   .number,
   .level {
