@@ -31,6 +31,10 @@ features = [
   "Win32_UI_WindowsAndMessaging",
 ]
 
+[dev-dependencies.windows]
+workspace = true
+features = ["Win32_UI_Input_KeyboardAndMouse"]
+
 # Mesmas regras do workspace, exceto `unsafe`: este crate fala com a API Win32.
 # Cada bloco `unsafe` precisa de um comentário `// SAFETY:`.
 [lints.rust]

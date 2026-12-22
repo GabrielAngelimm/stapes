@@ -27,7 +27,7 @@ mod windows;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 use crate::link::EngineLink;
 use crate::windows::{AllowedArt, AskedPlace, FLYOUT, MAIN, NOTICE};
@@ -67,7 +67,7 @@ fn exit_when_idle(app: AppHandle) {
 }
 
 fn main() {
-    let result = tauri::Builder::default()
+    let built = tauri::Builder::default()
         // One interface only: a second launch shows the window it asks for in the one already
         // running and exits, instead of fighting it for the engine's pipe.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -85,6 +85,7 @@ fn main() {
             link::send_to_engine,
             link::take_latest_notice,
             link::watch,
+            windows::hide_window,
             windows::open_main,
             windows::place_window,
             windows::take_asked_place,
@@ -103,11 +104,23 @@ fn main() {
             exit_when_idle(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        eprintln!("interface: could not start: {error}");
-        std::process::exit(1);
-    }
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("interface: could not start: {error}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| {
+        // The player quit from the tray, or an update or Windows is closing everything. No
+        // window hears that it is closing.
+        if let RunEvent::Exit = event
+            && let Some(window) = app.get_webview_window(MAIN)
+        {
+            placement::keep(&window.as_ref().window());
+        }
+    });
 }
 
 #[cfg(test)]

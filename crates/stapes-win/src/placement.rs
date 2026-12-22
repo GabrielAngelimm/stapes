@@ -6,16 +6,19 @@ use std::io;
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowPlacement, SW_HIDE, SetWindowPlacement, WINDOWPLACEMENT,
+    GetWindowPlacement, SHOW_WINDOW_CMD, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED,
+    SetWindowPlacement, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
 };
 
-/// The edges of a window while it is not maximized, in pixels.
+/// The edges of a window while it is not maximized, in pixels, and whether it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Placement {
     left: i32,
     top: i32,
     right: i32,
     bottom: i32,
+    /// Whether it fills the screen or, while minimized, goes back to filling it.
+    pub is_maximized: bool,
 }
 
 /// Where the window with this handle is or, if it is maximized, where it would go back to.
@@ -33,11 +36,15 @@ pub fn of(window: *mut c_void) -> io::Result<Placement> {
         top: edges.top,
         right: edges.right,
         bottom: edges.bottom,
+        is_maximized: match SHOW_WINDOW_CMD(placement.showCmd.cast_signed()) {
+            SW_SHOWMINIMIZED => placement.flags.contains(WPF_RESTORETOMAXIMIZED),
+            state => state == SW_SHOWMAXIMIZED,
+        },
     })
 }
 
-/// Puts a hidden window there, and keeps it hidden. If the screen it was on is gone, Windows
-/// brings it into view on another one.
+/// Puts a hidden window there, not maximized yet, and keeps it hidden. If the screen it was on
+/// is gone, Windows brings it into view on another one.
 ///
 /// # Errors
 ///
@@ -73,7 +80,8 @@ fn empty() -> WINDOWPLACEMENT {
 #[cfg(test)]
 mod tests {
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, IsWindowVisible, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW,
+        CreateWindowExW, DestroyWindow, IsWindowVisible, WINDOW_EX_STYLE, WINDOW_STYLE,
+        WS_MAXIMIZE, WS_OVERLAPPEDWINDOW,
     };
     use windows_core::w;
 
@@ -84,6 +92,10 @@ mod tests {
 
     impl Hidden {
         fn open() -> Self {
+            Self::with(WINDOW_STYLE::default())
+        }
+
+        fn with(style: WINDOW_STYLE) -> Self {
             let (class, name) = (w!("STATIC"), w!("Stapes"));
             // SAFETY: a plain window of a class that comes with Windows.
             let window = unsafe {
@@ -91,7 +103,7 @@ mod tests {
                     WINDOW_EX_STYLE::default(),
                     class,
                     name,
-                    WS_OVERLAPPEDWINDOW,
+                    WS_OVERLAPPEDWINDOW | style,
                     0,
                     0,
                     640,
@@ -120,6 +132,7 @@ mod tests {
             top: 40,
             right: 760,
             bottom: 540,
+            is_maximized: false,
         };
         let window = Hidden::open();
         assert_ne!(of(window.0.0).unwrap(), place);
@@ -137,10 +150,17 @@ mod tests {
             top: 90_000,
             right: 90_700,
             bottom: 90_500,
+            is_maximized: false,
         };
         restore(window.0.0, gone).unwrap();
         let place = of(window.0.0).unwrap();
         assert!(place.left < 90_000 && place.top < 90_000, "{place:?}");
+    }
+
+    #[test]
+    fn a_maximized_window_is_told_from_one_that_only_fills_the_screen() {
+        assert!(!of(Hidden::open().0.0).unwrap().is_maximized);
+        assert!(of(Hidden::with(WS_MAXIMIZE).0.0).unwrap().is_maximized);
     }
 
     #[test]

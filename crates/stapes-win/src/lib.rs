@@ -7,7 +7,7 @@
 //! - [`pipe`]: the one-way named pipes the two programs talk through.
 //! - [`process`]: which program a process is running.
 //! - [`tray`]: the notification-area icon and its menu.
-//! - [`window`]: which program the player is using.
+//! - [`window`]: which program the player is using, and staying out of its way.
 //!
 //! Like `stapes-audio-win`, this crate wraps unsafe Win32 calls behind a small
 //! safe surface so the programs themselves stay free of `unsafe`.

@@ -10,6 +10,7 @@ use std::thread;
 
 use serde::{Deserialize, Serialize};
 use stapes_ipc::{GameArt, GameKey, ToUi};
+use stapes_win::window::{hide, show_inactive};
 use tauri::utils::config::WindowConfig;
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow,
@@ -83,15 +84,44 @@ pub(crate) fn take_asked_place(asked: State<'_, AskedPlace>) -> Option<Place> {
 
 /// Sizes a window to its content, as far as the screen goes, and shows it above the
 /// notification area.
-///
-/// The panel is also focused, because it hides when it loses focus. The notice never is, so a
-/// game that is starting keeps it.
 #[tauri::command]
 pub(crate) fn place_window(window: WebviewWindow, height: f64) -> Result<(), String> {
-    place(&window, height).map_err(|e| e.to_string())
+    fit_above_the_clock(&window, height)
+        .and_then(|()| appear(&window))
+        .map_err(|e| e.to_string())
 }
 
-fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
+/// Hides the panel or the notice.
+#[tauri::command]
+pub(crate) fn hide_window(window: WebviewWindow) -> Result<(), String> {
+    disappear(&window).map_err(|e| e.to_string())
+}
+
+/// The panel is also focused, because it hides when it loses focus. The notice never is, so a
+/// game that is starting keeps it. Tauri has no way to ask for that, and never knows that the
+/// notice is on screen.
+fn appear(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_visible()? {
+        // Its content changed. The focus is where the player left it.
+        return Ok(());
+    }
+    if window.label() == NOTICE {
+        show_inactive(window.hwnd()?.0);
+        return Ok(());
+    }
+    window.show()?;
+    window.set_focus()
+}
+
+fn disappear(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.label() == NOTICE {
+        hide(window.hwnd()?.0);
+        return Ok(());
+    }
+    window.hide()
+}
+
+fn fit_above_the_clock(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
     // The notification area is on the main screen, which the player may have changed since the
     // window was created.
     if let Some(monitor) = window.primary_monitor()? {
@@ -112,10 +142,6 @@ fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
             area.position.x + signed(area.size.width) - signed(size.width) - gap,
             area.position.y + signed(area.size.height) - signed(size.height) - gap,
         ))?;
-    }
-    window.show()?;
-    if window.label() == FLYOUT {
-        window.set_focus()?;
     }
     Ok(())
 }

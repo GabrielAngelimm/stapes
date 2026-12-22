@@ -51,7 +51,7 @@ export type Place = { type: "game"; game: GameKey } | { type: "volume" };
 export const openMain = (place?: Place) => ask(() => invoke("open_main", { place }));
 
 export const showWindow = () => ask((window) => window.show().then(() => window.setFocus()));
-export const hideWindow = () => ask((window) => window.hide());
+export const hideWindow = () => ask(() => invoke("hide_window"));
 export const minimizeWindow = () => ask((window) => window.minimize());
 export const toggleMaximizeWindow = () => ask((window) => window.toggleMaximize());
 export const closeWindow = () => ask((window) => window.close());

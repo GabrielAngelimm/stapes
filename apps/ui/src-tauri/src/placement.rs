@@ -8,16 +8,8 @@ use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
 use stapes_win::placement::{self, Placement};
 use tauri::{Manager, Runtime, WebviewWindow, Window};
-
-/// How the player left the window.
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Left {
-    placement: Placement,
-    maximized: bool,
-}
 
 /// Keeps how the window is, for the next time. It is closing.
 pub(crate) fn keep(window: &Window) {
@@ -27,10 +19,7 @@ pub(crate) fn keep(window: &Window) {
 }
 
 fn write(window: &Window) -> Result<(), Box<dyn Error>> {
-    let left = Left {
-        placement: placement::of(window.hwnd()?.0)?,
-        maximized: window.is_maximized()?,
-    };
+    let left = placement::of(window.hwnd()?.0)?;
     Ok(fs::write(file(window)?, serde_json::to_vec(&left)?)?)
 }
 
@@ -40,9 +29,9 @@ pub(crate) fn restore(window: &WebviewWindow) -> bool {
 }
 
 fn read(window: &WebviewWindow) -> Result<(), Box<dyn Error>> {
-    let left: Left = serde_json::from_slice(&fs::read(file(window)?)?)?;
-    placement::restore(window.hwnd()?.0, left.placement)?;
-    if left.maximized {
+    let left: Placement = serde_json::from_slice(&fs::read(file(window)?)?)?;
+    placement::restore(window.hwnd()?.0, left)?;
+    if left.is_maximized {
         // Hidden as it is, the window only takes note, and is already maximized when it shows up.
         window.maximize()?;
     }

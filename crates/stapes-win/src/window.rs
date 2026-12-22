@@ -1,7 +1,10 @@
-//! Which program the player is using.
+//! Which program the player is using, and how to show something without getting in its way.
 
+use std::ffi::c_void;
+
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetForegroundWindow, GetWindowThreadProcessId,
+    FindWindowExW, GetForegroundWindow, GetWindowThreadProcessId, SW_HIDE, SW_SHOWNA, ShowWindow,
 };
 use windows_core::{PCWSTR, w};
 
@@ -24,4 +27,57 @@ pub fn process_in_front() -> Option<u32> {
     // SAFETY: as above, and the out-pointer is a valid local.
     unsafe { GetWindowThreadProcessId(framed.unwrap_or(window), Some(&raw mut process_id)) };
     (process_id != 0).then_some(process_id)
+}
+
+/// Shows a window without making it the active one, so the keyboard stays with the program the
+/// player is using. Its style alone (`WS_EX_NOACTIVATE`) only says so for a click on it.
+pub fn show_inactive(window: *mut c_void) {
+    // SAFETY: a plain call, and Windows checks the handle.
+    let _ = unsafe { ShowWindow(HWND(window), SW_SHOWNA) };
+}
+
+/// Hides a window.
+pub fn hide(window: *mut c_void) {
+    // SAFETY: as above.
+    let _ = unsafe { ShowWindow(HWND(window), SW_HIDE) };
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, IsWindowVisible, WS_EX_NOACTIVATE, WS_POPUP,
+    };
+
+    use super::*;
+
+    #[test]
+    fn showing_something_does_not_take_the_keyboard() {
+        // Of one pixel, and far from any screen.
+        let (far, tiny) = (-32_000, 1);
+        // SAFETY: a plain window of a class that comes with Windows, destroyed by this thread.
+        unsafe {
+            let window = CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                None,
+                WS_POPUP,
+                far,
+                far,
+                tiny,
+                tiny,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            show_inactive(window.0);
+            assert!(IsWindowVisible(window).as_bool());
+            assert_ne!(GetActiveWindow(), window);
+            hide(window.0);
+            assert!(!IsWindowVisible(window).as_bool());
+            DestroyWindow(window).unwrap();
+        }
+    }
 }

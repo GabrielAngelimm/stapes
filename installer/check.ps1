@@ -49,7 +49,7 @@ using System.Text;
 
 // A janela visível do Stapes, e o que o jogador faria com ela.
 public static class Window {
-    const int Maximized = 3, Restored = 9;
+    const int Maximized = 3, Minimized = 6, Restored = 9;
     const uint CloseMessage = 0x10, KeepSizeAndOrder = 0x5;
 
     delegate bool OnWindow(IntPtr window, IntPtr context);
@@ -78,6 +78,7 @@ public static class Window {
     public static bool IsMaximized() { return IsZoomed(Find()); }
     public static void MoveTo(int x, int y) { SetWindowPos(Find(), IntPtr.Zero, x, y, 0, 0, KeepSizeAndOrder); }
     public static void Maximize() { ShowWindow(Find(), Maximized); }
+    public static void Minimize() { ShowWindow(Find(), Minimized); }
     public static void Restore() { ShowWindow(Find(), Restored); }
     public static void Close() { PostMessage(Find(), CloseMessage, IntPtr.Zero, IntPtr.Zero); }
     public static string Place() {
@@ -114,6 +115,11 @@ Assert 'o Windows sabe desinstalar' { (Get-Uninstaller).DisplayVersion -eq (Get-
 Assert 'uma instalação silenciosa não abre o Stapes' { -not (Get-Engine) } 0
 Write-Host '::endgroup::'
 
+# Só existe um instalador para testar. Com um byte a mais, os programas passam por uma versão anterior.
+$programs = 'stapes-engine.exe', 'stapes-ui.exe' | ForEach-Object { "$app\$_" }
+$latest = (Get-FileHash $programs).Hash
+foreach ($program in $programs) { [IO.File]::AppendAllText($program, ' ') }
+
 Write-Host '::group::Abrir'
 Open-Window
 Assert 'ele vai abrir com o Windows' { (Get-Startup) -eq "`"$app\stapes-engine.exe`" --background" }
@@ -124,6 +130,7 @@ Write-Host '::group::Fechar a janela e abrir de novo'
 $place = [Window]::Place()
 [Window]::Maximize()
 Assert 'a janela ficou maximizada' { [Window]::IsMaximized() }
+[Window]::Minimize()
 [Window]::Close()
 Assert 'a janela fechou' { -not [Window]::IsShown() }
 Open-Window
@@ -133,14 +140,18 @@ Assert "ela voltou para onde estava ($place)" { [Window]::Place() -eq $place }
 Write-Host '::endgroup::'
 
 Write-Host '::group::Atualizar com a janela aberta'
+[Window]::MoveTo(33, 21)
+$place = [Window]::Place()
 $before = (Get-Engine).Id
 Invoke-Setup $Setup
-Assert 'o Stapes foi trocado e voltou' { (Get-Engine) -and (Get-Engine).Id -ne $before }
+Assert 'o Stapes voltou' { (Get-Engine) -and (Get-Engine).Id -ne $before }
+Assert 'os programas foram trocados' { -not (Compare-Object (Get-FileHash $programs).Hash $latest) } 0
 Assert 'ele voltou sem abrir a janela' { -not [Window]::IsShown() } 0
+Open-Window
+Assert "a janela voltou para onde a atualização a fechou ($place)" { [Window]::Place() -eq $place }
 Write-Host '::endgroup::'
 
 Write-Host '::group::Desinstalar com a janela aberta'
-Open-Window
 Invoke-Setup "$app\unins000.exe"
 Assert 'o Stapes fechou' { -not (Get-Process stapes-engine, stapes-ui -ErrorAction SilentlyContinue) }
 Assert 'a pasta do programa sumiu' { -not (Test-Path $app) }
