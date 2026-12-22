@@ -51,6 +51,12 @@ struct Session {
     been: Vec<f32>,
 }
 
+impl Session {
+    fn has_been_at(&self, volume: f32) -> bool {
+        self.been.iter().any(|at| (at - volume).abs() < APART)
+    }
+}
+
 /// Rolls the same numbers every time it starts from the same one (xorshift64).
 struct Dice(u64);
 
@@ -181,13 +187,14 @@ impl Evening {
     /// The game sets its own volume. Windows may take a while to say so.
     fn the_game_moves(&mut self, which: usize) {
         let volume = self.dice.volume();
-        let goes_to = self.managed(which).map(|open| {
-            let ceiling = open.slider().ceiling();
-            ceiling.with_gain(open.session.target()).get()
+        // Right where a glide happens to be when Windows says so, it passes for a step of it.
+        let is_on_the_way = self.managed(which).is_some_and(|open| {
+            let (from, ceiling) = (open.slider().shown().get(), open.slider().ceiling());
+            let to = ceiling.with_gain(open.session.target()).get();
+            (from.min(to) - APART..from.max(to) + APART).contains(&volume)
         });
         let session = &mut self.sessions[which];
-        let known = session.been.iter().chain(&goes_to);
-        if !session.is_open || known.into_iter().any(|at| (at - volume).abs() < APART) {
+        if !session.is_open || is_on_the_way || session.has_been_at(volume) {
             return;
         }
         session.own = volume;
@@ -205,6 +212,9 @@ impl Evening {
         let is_still = self.managed(which).is_some() && !self.engine.orchestrator.is_gliding();
         if self.dice.roll(4) == 0 && is_still {
             volume = session.been[usize::from(self.dice.roll(1000)) % session.been.len()];
+        } else if session.has_been_at(volume) {
+            // Right where Stapes left it, by accident: nobody could tell that it moved.
+            return;
         }
         session.audio.mixer_in_front();
         self.moves(which, ChangedBy::Mixer, volume);
