@@ -46,7 +46,13 @@ jobs:
       - name: Instalar, atualizar e desinstalar
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: installer/check.ps1 "target/installer/Stapes-$env:VERSION-setup.exe"
+        run: installer/check.ps1 "target/installer/Stapes-$env:VERSION-setup.exe" -Pictures target/installer/fotos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fotos
+          path: target/installer/fotos
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stapes

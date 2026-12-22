@@ -7,9 +7,15 @@ Mexe nos programas do usuário atual do Windows, então só roda no GitHub Actio
 
 .PARAMETER Setup
 O instalador, como sai de installer\build.ps1.
+
+.PARAMETER Pictures
+Uma pasta para as fotos da tela em cada passo, e na hora em que algo não passou.
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory)] [string] $Setup)
+param(
+    [Parameter(Mandatory)] [string] $Setup,
+    [Parameter(Mandatory)] [string] $Pictures
+)
 
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'Este teste instala e desinstala o Stapes: ele só roda no GitHub Actions.' }
@@ -18,12 +24,28 @@ $app = "$env:LOCALAPPDATA\Programs\Stapes"
 $data = "$env:LOCALAPPDATA\Stapes"
 $shortcut = "$([Environment]::GetFolderPath('Programs'))\Stapes.lnk"
 $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+$Pictures = (New-Item $Pictures -ItemType Directory -Force).FullName
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+
+function Save-Screen([string] $Name) {
+    # O que acabou de chegar termina de se mover.
+    Start-Sleep -Seconds 2
+    $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $picture = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+    $canvas = [Drawing.Graphics]::FromImage($picture)
+    $canvas.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+    $picture.Save("$Pictures\$Name.png")
+    $canvas.Dispose()
+    $picture.Dispose()
+}
 
 # Confere uma condição, esperando até $Seconds por ela.
 function Assert([string] $What, [scriptblock] $Condition, [int] $Seconds = 20) {
     $until = (Get-Date).AddSeconds($Seconds)
     while (-not (& $Condition)) {
         if ((Get-Date) -ge $until) {
+            Save-Screen 'nao-passou'
             Get-Content "$data\logs\engine.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
             throw "Não passou: $What"
         }
@@ -86,6 +108,11 @@ public static class Window {
         GetWindowRect(Find(), out edges);
         return edges.Left + "," + edges.Top + "," + edges.Right + "," + edges.Bottom;
     }
+    public static int Width() {
+        Edges edges;
+        GetWindowRect(Find(), out edges);
+        return edges.Right - edges.Left;
+    }
 }
 '@
 
@@ -94,6 +121,14 @@ public static class Window {
 function Open-Window {
     Start-Process "$app\stapes-engine.exe"
     Assert 'a janela do Stapes apareceu' { [Window]::IsShown() } 60
+}
+
+# Fecha a interface inteira e a abre de novo no painel ao lado do relógio.
+function Open-Panel {
+    Stop-Process -Name stapes-ui
+    Assert 'a interface fechou' { -not [Window]::IsShown() }
+    Start-Process "$app\stapes-ui.exe"
+    Assert 'o painel apareceu' { [Window]::IsShown() } 60
 }
 
 function Get-Startup {
@@ -122,6 +157,7 @@ foreach ($program in $programs) { [IO.File]::AppendAllText($program, ' ') }
 
 Write-Host '::group::Abrir'
 Open-Window
+Save-Screen 'primeira-vez'
 Assert 'ele vai abrir com o Windows' { (Get-Startup) -eq "`"$app\stapes-engine.exe`" --background" }
 Write-Host '::endgroup::'
 
@@ -149,6 +185,23 @@ Assert 'os programas foram trocados' { -not (Compare-Object (Get-FileHash $progr
 Assert 'ele voltou sem abrir a janela' { -not [Window]::IsShown() } 0
 Open-Window
 Assert "a janela voltou para onde a atualização a fechou ($place)" { [Window]::Place() -eq $place }
+Save-Screen 'janela'
+Write-Host '::endgroup::'
+
+Write-Host '::group::Abrir com o texto do Windows maior'
+Open-Panel
+Assert 'o painel tem a largura de sempre' { [Window]::Width() -eq 360 }
+Save-Screen 'painel'
+$textSize = @{ Path = 'HKCU:\Software\Microsoft\Accessibility'; Name = 'TextScaleFactor' }
+if (-not (Test-Path $textSize.Path)) { $null = New-Item $textSize.Path }
+Set-ItemProperty @textSize -Value 150 -Type DWord
+Open-Panel
+Assert 'o painel cresceu junto com o texto' { [Window]::Width() -eq 540 }
+Save-Screen 'painel-com-texto-maior'
+Start-Process "$app\stapes-engine.exe"
+Assert 'a janela apareceu no lugar do painel' { [Window]::Width() -gt 540 }
+Save-Screen 'janela-com-texto-maior'
+Remove-ItemProperty @textSize
 Write-Host '::endgroup::'
 
 Write-Host '::group::Desinstalar com a janela aberta'

@@ -1,7 +1,9 @@
-//! Which program the player is using, and how to show something without getting in its way.
+//! Which program the player is using, how to show something without getting in its way, and how
+//! large the player likes it.
 
 use std::ffi::c_void;
 
+use windows::UI::ViewManagement::UISettings;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GetForegroundWindow, GetWindowThreadProcessId, SW_HIDE, SW_SHOWNA, ShowWindow,
@@ -42,6 +44,15 @@ pub fn hide(window: *mut c_void) {
     let _ = unsafe { ShowWindow(HWND(window), SW_HIDE) };
 }
 
+/// How much larger the player asked Windows to show text, from 1 to 2.25. It is "Text size", in
+/// the accessibility settings.
+#[must_use]
+pub fn text_scale() -> f64 {
+    UISettings::new()
+        .and_then(|settings| settings.TextScaleFactor())
+        .unwrap_or(1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
@@ -50,6 +61,12 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn windows_says_how_large_text_is() {
+        let settings = UISettings::new().unwrap();
+        assert!((1.0..=2.25).contains(&settings.TextScaleFactor().unwrap()));
+    }
 
     #[test]
     fn showing_something_does_not_take_the_keyboard() {
