@@ -86,7 +86,7 @@
         }}
       >
         <span class="cell-name">
-          <Cover game={game.game} title={game.title} art={game.art} />
+          <Cover game={game.game} title={game.title} art={game.art} lazy />
           <span class="st-row__name">{game.title}</span>
         </span>
         <span class="cell-state" data-glide>

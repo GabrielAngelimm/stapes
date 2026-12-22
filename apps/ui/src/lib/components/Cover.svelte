@@ -11,8 +11,10 @@
     title: string;
     art: GameArt;
     large?: boolean;
+    /** Só carrega quando vai aparecer, para uma lista longa. Numa janela ainda escondida, isso seria tarde. */
+    lazy?: boolean;
   }
-  let { game, title, art, large = false }: Props = $props();
+  let { game, title, art, large = false, lazy = false }: Props = $props();
 
   const image = gameImage(() => [art.cover, art.banner]);
 
@@ -33,7 +35,15 @@
 <span class="st-cover" class:st-cover--lg={large} style:background={`hsl(${hue} 24% 28%)`} aria-hidden="true">
   {#if image.url}
     {#key image.url}
-      <img class="st-reveal" src={image.url} alt="" decoding="async" loading="lazy" use:reveal onerror={image.fail} />
+      <img
+        class="st-reveal"
+        src={image.url}
+        alt=""
+        decoding="async"
+        loading={lazy ? "lazy" : "eager"}
+        use:reveal
+        onerror={image.fail}
+      />
     {/key}
   {:else}
     {initials}
