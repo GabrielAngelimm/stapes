@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- A imagem que aparece quando alguém manda o link do repositório: 1280 × 640. Como gerar está no README desta pasta. -->
+<html lang="pt-BR">
+  <meta charset="utf-8" />
+  <title>Stapes</title>
+  <style>
+    @font-face {
+      font-family: Archivo;
+      src: url("../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2");
+      font-weight: 100 900;
+      font-stretch: 62% 125%;
+    }
+    body {
+      position: relative;
+      width: 1280px;
+      height: 640px;
+      margin: 0;
+      overflow: hidden;
+      background: #131517;
+      color: #ece7dd;
+      font-family: Archivo;
+      font-stretch: 125%;
+    }
+    header {
+      position: absolute;
+      left: 80px;
+      top: 72px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 40px;
+      font-weight: 640;
+    }
+    h1 {
+      position: absolute;
+      left: 80px;
+      bottom: 72px;
+      margin: 0;
+      font-size: 84px;
+      font-weight: 640;
+      line-height: 0.98;
+      letter-spacing: -0.02em;
+    }
+    #sound {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <svg id="sound" width="1280" height="640"></svg>
+  <header>
+    <svg viewBox="6 8 52 48" height="46">
+      <circle cx="9.5" cy="32" r="3.2" fill="#ece7dd" />
+      <path d="M47 13H35a19 19 0 0 0 0 38h12V40H35a8 8 0 0 1 0-16h12z" fill="#ece7dd" />
+      <rect x="50" y="8" width="8" height="48" rx="4" fill="#f5c02e" />
+    </svg>
+    Stapes
+  </header>
+  <h1>Abra o jogo<br />sem levar susto.</h1>
+  <script>
+    // O som de um jogo que abre: silêncio, e então alto demais. O osso é o que se ouve, a mesma onda mais baixa, e o
+    // amarelo é o que o Stapes tira.
+    const MIDDLE = 236;
+    const LOUDEST = 186;
+    const HEARD = 0.42;
+    const GAP = 4;
+    const STEP = 16;
+    const OPENS = 41;
+    let seed = 11;
+    const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const bar = (x, from, to, color) =>
+      `<rect x="${x}" y="${from}" width="8" height="${Math.max(to - from, 4)}" rx="2" fill="${color}" />`;
+    let bars = "";
+    for (let i = 0; i * STEP < 1280; i++) {
+      const since = i - OPENS;
+      const loud = since < 0 ? 0 : (0.5 + 0.5 * chance()) * Math.min(1, 0.7 + since * 0.15) * Math.exp(-since / 80);
+      const half = 2 + LOUDEST * loud;
+      const heard = loud ? half * HEARD : half;
+      if (loud) {
+        bars += bar(i * STEP, MIDDLE - half, MIDDLE - heard - GAP, "#f5c02e");
+        bars += bar(i * STEP, MIDDLE + heard + GAP, MIDDLE + half, "#f5c02e");
+      }
+      bars += bar(i * STEP, MIDDLE - heard, MIDDLE + heard, loud ? "#ece7dd" : "#3a4045");
+    }
+    document.getElementById("sound").innerHTML = bars;
+  </script>
+</html>

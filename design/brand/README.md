@@ -17,6 +17,14 @@ As fontes são os SVG de [`svg`](svg). Os PNG, de 1024 × 1024, saem deles:
 npx @tauri-apps/cli@2 icon design/brand/svg/<nome>.svg -o <pasta> -p 1024
 ```
 
+A imagem que aparece quando alguém manda o link do repositório é `stapes-link.png`, de 1280 × 640. Ela sai de [`link.html`](link.html), com o `npm ci` já feito:
+
+```powershell
+& "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" --headless=new --hide-scrollbars --allow-file-access-from-files --window-size=1280,640 --screenshot="$PWD\design\brand\stapes-link.png" "$PWD\design\brand\link.html"
+```
+
+O GitHub só a aceita à mão, em **Settings > General > Social preview**.
+
 ## Cores
 
 | | Escuro | Claro | Uso |
