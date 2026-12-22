@@ -83,7 +83,7 @@ Para remover, vá em **Configurações > Aplicativos**. Os jogos abertos voltam 
 
 Nada sai do seu computador. O Stapes não tem conta nem telemetria, e não usa a internet. Só o instalador usa, quando falta no Windows o WebView2, da Microsoft.
 
-O som de um jogo é ouvido para medir e mostrar o volume dele, e nunca é gravado. Os volumes e as suas escolhas ficam em `%LOCALAPPDATA%\Stapes`, e o tema, no perfil da WebView2.
+O som de um jogo é ouvido para medir e mostrar o volume dele, e nunca é gravado. Os volumes e as suas escolhas ficam em `%LOCALAPPDATA%\Stapes`, e o tema e o lugar da janela, em `%LOCALAPPDATA%\app.stapes.desktop`.
 
 ## O que ele não faz
 
