@@ -1,6 +1,6 @@
 # Desempenho
 
-O Stapes só serve se ninguém perceber que ele está ligado. Os limites abaixo são requisito. Os do motor são conferidos a cada mudança na `main` (`crates/stapes-engine/tests/sound/limits.rs`). Os da interface e o do instalador são medidos antes de cada versão.
+O Stapes só serve se ninguém perceber que ele está ligado. Os limites abaixo são requisito. Os do motor são conferidos a cada mudança na `main` (`crates/stapes-engine/tests/sound/limits.rs`). O teste do instalador mede o painel antes de cada versão (`installer/check.ps1`).
 
 ## Limites
 

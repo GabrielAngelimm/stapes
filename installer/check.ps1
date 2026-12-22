@@ -131,6 +131,17 @@ function Open-Panel {
     Assert 'o painel apareceu' { [Window]::IsShown() } 60
 }
 
+# O que a interface e os processos da WebView2 que ela abre ocupam, em MB. É a memória privada.
+function Get-InterfaceMemory {
+    $all = Get-CimInstance Win32_Process
+    $own = $new = @((Get-Process stapes-ui).Id)
+    while ($new) {
+        $new = @($all | Where-Object { $_.ParentProcessId -in $new } | ForEach-Object { $_.ProcessId })
+        $own += $new
+    }
+    [int] ((Get-Process -Id $own | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)
+}
+
 function Get-Startup {
     (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PSObject.Properties['Stapes'].Value
 }
@@ -189,6 +200,22 @@ Assert 'ele voltou sem abrir a janela' { -not [Window]::IsShown() } 0
 Open-Window
 Assert "a janela voltou para onde a atualização a fechou ($place)" { [Window]::Place() -eq $place }
 Save-Screen 'janela'
+Write-Host '::endgroup::'
+
+# Os limites de docs\desempenho.md. O tempo só é mostrado: sem placa de vídeo, esta máquina passa dele.
+Write-Host '::group::Medir o painel'
+foreach ($opening in 1..3) {
+    Stop-Process -Name stapes-ui
+    Assert 'a interface fechou' { -not [Window]::IsShown() }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    Start-Process "$app\stapes-ui.exe"
+    while (-not [Window]::IsShown() -and $watch.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 5 }
+    Write-Host "O painel levou $($watch.ElapsedMilliseconds) ms, da interface fechada até aparecer."
+}
+Start-Sleep -Seconds 3
+$memory = Get-InterfaceMemory
+Write-Host "Com o painel aberto, a interface ocupa $memory MB."
+Assert 'a interface cabe no limite de memória' { $memory -lt 120 } 0
 Write-Host '::endgroup::'
 
 Write-Host '::group::Abrir com o texto do Windows maior'

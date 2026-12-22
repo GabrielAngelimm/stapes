@@ -67,7 +67,7 @@ cargo test --workspace --all-features
 | As regras e os textos das telas, com os limites lidos do código do motor | `apps/ui/src/**/*.test.ts` |
 | As mensagens que o motor manda e recebe, contra os tipos das telas | `crates/stapes-ipc/tests/pages.rs` |
 | O motor no mixer do Windows, com um programa que toca de verdade, e os [limites](desempenho.md) dele | `crates/stapes-engine/tests/sound` |
-| O instalador e as janelas: instalar, abrir, atualizar com o Stapes aberto, aumentar o texto do Windows e desinstalar | `installer/check.ps1`, só no GitHub, que guarda uma foto de cada parte |
+| O instalador e as janelas: instalar, abrir, atualizar com o Stapes aberto, medir o painel, aumentar o texto do Windows e desinstalar | `installer/check.ps1`, só no GitHub, que guarda uma foto de cada parte |
 
 O teste das mensagens escreve um exemplo de cada uma em `apps/ui/src/lib/protocol.samples.ts`. Se uma muda no Rust, ele refaz o arquivo e falha uma vez, e o TypeScript aponta o que mudar nas telas.
 
