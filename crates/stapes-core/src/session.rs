@@ -153,6 +153,18 @@ impl Session {
         self.gain
     }
 
+    /// The gain the rules give the game: where it is or is gliding to, unless the player took
+    /// its slider higher.
+    #[must_use]
+    pub fn target(&self) -> Decibels {
+        if self.ignored {
+            return Decibels::ZERO;
+        }
+        self.reading.map_or(self.policy.blind_shield(), |known| {
+            self.policy.gain_for(known.loudness, self.adjustment)
+        })
+    }
+
     /// How loud the game is, once measured.
     #[must_use]
     pub const fn reading(&self) -> Option<Reading> {
@@ -193,7 +205,7 @@ impl Session {
             return None;
         }
         self.reading = Some(reading);
-        let gain = self.policy.gain_for(reading.loudness, self.adjustment);
+        let gain = self.target();
         if self.phase != Phase::Measuring && gain < self.gain {
             self.phase = Phase::Holding;
             return self.move_to(gain, Decibels::ZERO);
@@ -202,21 +214,28 @@ impl Session {
         None
     }
 
-    /// The player moved the game's slider beyond what the gain allows, so it plays at `gain`
-    /// until something else changes it. A glide under way ends there: it would take the slider
-    /// back.
+    /// Someone else moved the game's slider, and it plays at `gain` until something changes it.
+    /// A glide under way ends there, or it would take the slider back. It goes on if only the
+    /// volume under the gain changed, as when the game sets its own.
     pub fn moved_to(&mut self, gain: Decibels) {
-        if self.is_gliding() && !is_same(gain, self.gain) {
-            self.phase = Phase::Holding;
+        if !is_same(gain, self.gain) {
+            self.stop_gliding();
         }
         self.gain = gain;
+    }
+
+    /// Ends a glide where it is.
+    pub fn stop_gliding(&mut self) {
+        if self.is_gliding() {
+            self.phase = Phase::Holding;
+        }
     }
 
     /// The player wants this game never turned down: it glides back to its own volume, so it
     /// does not jump up, and no setting moves it until [`protect`](Self::protect).
     pub fn ignore(&mut self, now: Duration) {
         self.ignored = true;
-        self.glide_to(Decibels::ZERO, now);
+        self.glide_to(self.target(), now);
     }
 
     /// The player wants this game protected again. It glides to its gain or, if it was never
@@ -224,12 +243,12 @@ impl Session {
     #[must_use]
     pub fn protect(&mut self, now: Duration) -> Option<Decibels> {
         self.ignored = false;
-        if let Some(known) = self.reading {
-            self.glide_to(self.policy.gain_for(known.loudness, self.adjustment), now);
+        if self.reading.is_some() {
+            self.glide_to(self.target(), now);
             return None;
         }
         self.phase = Phase::Measuring;
-        self.move_to(self.policy.blind_shield(), Decibels::ZERO)
+        self.move_to(self.target(), Decibels::ZERO)
     }
 
     /// Advances timed phases. Call it regularly while [`Phase::Ramping`] (the engine uses
@@ -251,33 +270,26 @@ impl Session {
     /// interface already animates the change.
     #[must_use]
     pub fn set_adjustment(&mut self, adjustment: Adjustment) -> Option<Decibels> {
-        self.adjustment = adjustment;
-        self.reapply()
+        self.change_rules(|session| session.adjustment = adjustment)
     }
 
     /// The player changed the gain rules: how loud any game may play, or what one gets until it
     /// is measured. Applied at once too.
     #[must_use]
     pub fn set_policy(&mut self, policy: GainPolicy) -> Option<Decibels> {
-        self.policy = policy;
-        self.reapply()
+        self.change_rules(|session| session.policy = policy)
     }
 
-    fn reapply(&mut self) -> Option<Decibels> {
-        if self.ignored {
+    /// Changes what the gain comes from. If that changes nothing for this game, it goes on as it
+    /// was: gliding, or where the player took its slider.
+    fn change_rules(&mut self, change: impl FnOnce(&mut Self)) -> Option<Decibels> {
+        let before = self.target();
+        change(self);
+        let target = self.target();
+        if is_same(before, target) {
             return None;
         }
-        let target = match self.reading {
-            Some(reading) => self.policy.gain_for(reading.loudness, self.adjustment),
-            None => self.policy.blind_shield(),
-        };
-        if let Phase::Ramping { to, .. } = self.phase {
-            if is_same(to, target) {
-                // What changed does not change where it is going.
-                return None;
-            }
-            self.phase = Phase::Holding;
-        }
+        self.stop_gliding();
         self.move_to(target, Decibels::ZERO)
     }
 
@@ -412,6 +424,19 @@ mod tests {
         let quieter = GainPolicy::new(Reference::new(Lufs::new(-25.0)));
         assert!(close(session.set_policy(quieter), -12.6));
         assert!(!session.is_gliding());
+    }
+
+    #[test]
+    fn nor_does_it_take_the_slider_back_from_the_player() {
+        let mut session = start(Some(ARC_RAIDERS));
+        session.moved_to(Decibels::new(-2.0));
+        let gentler = GainPolicy::default().with_blind_shield(Decibels::new(-6.0));
+        assert_eq!(session.set_policy(gentler), None);
+        assert_eq!(session.set_adjustment(Adjustment::NONE), None);
+        assert!(close(Some(session.gain()), -2.0));
+
+        let tuned = session.set_adjustment(Adjustment::new(Decibels::new(-1.5)));
+        assert!(close(tuned, -9.1));
     }
 
     #[test]

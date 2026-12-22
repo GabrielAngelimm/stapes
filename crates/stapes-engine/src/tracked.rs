@@ -66,8 +66,9 @@ impl Tracked {
             is_leaving: false,
             _watch: watch.ok(),
         };
-        // A change made before Windows was asked to report them.
-        tracked.read_slider();
+        // Windows will never report a change made before it was asked to. This early, it is the
+        // game's.
+        tracked.take_in_unreported();
         watch_closely(&tracked.audio, id, tracked.slider.shown(), events);
         tracked
     }
@@ -111,18 +112,38 @@ impl Tracked {
         self.audio.is_expired() || (self.is_leaving && !self.session.is_gliding())
     }
 
-    /// Plays `gain` under the player's volume.
+    /// Plays `gain` under the player's volume. What Windows refuses did not happen, and nothing
+    /// is to remember it as if it did.
     pub(crate) fn set_gain(&mut self, gain: Decibels) -> Result<(), AudioError> {
-        self.audio.set_volume(self.slider.play(gain))
+        self.audio
+            .set_volume(self.slider.ceiling().with_gain(gain))?;
+        self.slider.play(gain);
+        Ok(())
     }
 
-    /// Takes in the slider's position, in case it moved before Windows said so.
+    /// Goes a step further in a glide, if there is one. Returns the gain to set, if it is a new
+    /// one.
+    ///
+    /// Once the game closes the session, the glide ends where it is: the next opening may show
+    /// the last volume it played at, and none of the ones after that (ADR 0010).
+    pub(crate) fn glide(&mut self, now: Duration) -> Option<Decibels> {
+        if self.session.is_gliding() && self.audio.is_expired() {
+            self.session.stop_gliding();
+        }
+        self.session.tick(now)
+    }
+
+    /// Takes in the slider's position, in case the game moved it before Windows said so. With a
+    /// mixer in front it may be the player, and only what Windows says tells the two apart.
     pub(crate) fn read_slider(&mut self) {
-        let Ok(volume) = self.audio.volume() else {
-            return;
-        };
-        if !volume.is_same_as(self.slider.shown()) {
-            let by = self.audio.who_moved();
+        if !self.audio.is_mixer_in_front() {
+            self.take_in_unreported();
+        }
+    }
+
+    fn take_in_unreported(&mut self) {
+        if let Ok(volume) = self.audio.volume() {
+            let by = ChangedBy::App;
             self.on_volume_changed(VolumeChange { volume, by });
         }
     }
@@ -131,10 +152,20 @@ impl Tracked {
     pub(crate) fn on_volume_changed(&mut self, change: VolumeChange) {
         let game = &self.identity.title;
         let volume = change.volume;
-        let moved = self.slider.on_change(change);
-        match moved {
+        let left_at = self.slider.shown();
+        match self.slider.on_change(change, self.session.target()) {
             Moved::No => return,
-            Moved::ByPlayer | Moved::ByGame { back_to: None } => {}
+            Moved::ByPlayer => {
+                // A step of a glide may have gone over it before Windows said so. If the slider
+                // is anywhere else, the player is still dragging it.
+                let is_undone = |now: Volume| now.is_same_as(left_at);
+                if self.audio.volume().is_ok_and(is_undone)
+                    && let Err(error) = self.audio.set_volume(volume)
+                {
+                    tracing::warn!(%game, %volume, %error, "the player's volume could not be put back");
+                }
+            }
+            Moved::ByGame { back_to: None } => {}
             Moved::ByGame {
                 back_to: Some(back_to),
             } => match self.audio.set_volume(back_to) {

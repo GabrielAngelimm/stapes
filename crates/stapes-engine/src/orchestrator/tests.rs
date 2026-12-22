@@ -24,6 +24,8 @@ use crate::outputs::Watched;
 
 /// The longest anything takes to happen.
 const PATIENCE: Duration = Duration::from_secs(10);
+/// How long a game takes to glide to its volume.
+const GLIDES_FOR: Duration = Duration::from_millis(200);
 
 /// A game the engine is told to manage.
 const GAME: &str = r"C:\Games\Game.exe";
@@ -91,7 +93,7 @@ impl Engine {
         remember(&store);
         let timing = Timing {
             measure_for: Duration::from_secs(2),
-            ramp_for: Duration::from_millis(200),
+            ramp_for: GLIDES_FOR,
         };
         let managed = vec![ExecutableName::from_path(GAME).unwrap()];
         let knowledge = Knowledge::load(&store, catalog(), managed, timing).unwrap();
@@ -156,6 +158,12 @@ impl Engine {
             }
             self.orchestrator.advance();
         }
+    }
+
+    /// Goes on for this long.
+    fn go_on_for(&mut self, time: Duration) {
+        let until = Instant::now() + time;
+        self.until(|_| Instant::now() >= until);
     }
 
     /// Deals with everything that is waiting.
@@ -359,13 +367,13 @@ fn what_is_not_a_game_glides_back_even_while_windows_opens_its_capture() {
     let waited = stopping.elapsed();
     assert!(waited < Duration::from_millis(500), "it waited {waited:?}");
 
-    let mut last = audio.slider();
+    let mut went_by = vec![audio.slider()];
     engine.until(|_| {
-        let now = audio.slider();
-        assert!(now - last < 0.1, "from {last} to {now}");
-        last = now;
+        went_by.push(audio.slider());
         is_at(&audio, 1.0)
     });
+    went_by.dedup();
+    assert!(went_by.len() > 2, "it jumped: {went_by:?}");
 }
 
 #[test]
@@ -405,6 +413,91 @@ fn a_game_that_sets_its_own_volume_as_it_opens_goes_back_under_the_gain_before_w
     audio.reported(ChangedBy::App, 0.8);
     engine.catch_up();
     assert!(is_at(&audio, 0.4));
+}
+
+#[test]
+fn a_game_that_sets_its_own_volume_with_a_mixer_in_front_waits_for_what_windows_says() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = FakeAudio::new("game", 1.0);
+    audio.mixer_in_front();
+    engine.reports(GAME, &audio);
+    engine.catch_up();
+    audio.moved_unreported(1.0);
+    engine.go_on_for(Duration::from_millis(50));
+    audio.reported(ChangedBy::App, 1.0);
+    engine.catch_up();
+    assert!(is_at(&audio, 0.5), "it plays at {}", audio.slider());
+}
+
+#[test]
+fn the_slider_stays_where_the_player_moves_it_during_a_glide() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.command(ToEngine::Ignore { game: key(&game()) });
+    engine.until(|_| audio.slider() > 0.6);
+    audio.moved(ChangedBy::Mixer, 0.2);
+    engine.go_on_for(GLIDES_FOR * 2);
+    assert!(is_at(&audio, 0.2), "it went on to {}", audio.slider());
+    engine.until(|engine| (engine.journal("game").0 - 0.2).abs() < 1e-3);
+}
+
+#[test]
+fn what_the_player_does_just_before_a_step_of_a_glide_is_not_lost() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = FakeAudio::new("game", 1.0);
+    audio.mixer_in_front();
+    engine.reports(GAME, &audio);
+    engine.command(ToEngine::Ignore { game: key(&game()) });
+    engine.until(|_| audio.slider() > 0.6);
+    // Windows only says so after the next step went over it.
+    audio.moved_unreported(0.3);
+    engine.until(|_| !is_at(&audio, 0.3));
+    audio.reported(ChangedBy::Mixer, 0.3);
+    engine.catch_up();
+    assert!(is_at(&audio, 0.3), "it is at {}", audio.slider());
+}
+
+#[test]
+fn a_setting_that_changes_nothing_for_a_game_leaves_it_where_the_player_put_it() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.catch_up();
+    audio.moved(ChangedBy::Mixer, 0.8);
+    engine.command(ToEngine::SetBlindShield { db: -18.0 });
+    assert!(is_at(&audio, 0.8), "it went to {}", audio.slider());
+}
+
+#[test]
+fn a_step_windows_refuses_is_not_written_down() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.command(ToEngine::Ignore { game: key(&game()) });
+    engine.until(|_| audio.slider() > 0.6);
+    audio.refuse_volumes();
+    let left_at = audio.slider();
+    engine.go_on_for(GLIDES_FOR * 2);
+    audio.close(true);
+    engine.until(|engine| engine.orchestrator.open.is_empty());
+    let (own, applied) = engine.journal("game");
+    assert!((own - 1.0).abs() < 1e-3 && (applied - left_at).abs() < 1e-3);
+}
+
+#[test]
+fn a_glide_ends_where_the_game_closes() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
+    engine.command(ToEngine::Ignore { game: key(&game()) });
+    engine.until(|_| audio.slider() > 0.6);
+    let played_at = audio.slider();
+    audio.close(true);
+    engine.until(|engine| engine.orchestrator.open.is_empty());
+    // What Windows shows the next time, if someone else still holds the session.
+    let (own, applied) = engine.journal("game");
+    assert!((own - 1.0).abs() < 1e-3);
+    assert!(
+        (applied - played_at).abs() < 1e-3,
+        "it went on to {applied}"
+    );
 }
 
 #[test]

@@ -6,8 +6,8 @@ use stapes_win::{process, window};
 
 /// Mixers that can change a volume without signing it (ADR 0013).
 const UNSIGNED: [&str; 2] = ["systemsettings.exe", "eartrumpet.exe"];
-/// The volume mixer of Windows, which signs its changes.
-const SIGNING: &str = "sndvol.exe";
+/// The classic volume mixer of Windows, which signs its changes.
+const CLASSIC: &str = "sndvol.exe";
 
 /// Who made a change with this signature, given the program the player is using.
 pub(crate) fn who_changed(
@@ -23,15 +23,10 @@ pub(crate) fn who_changed(
     }
 }
 
-/// Who moved a slider, for a change Windows has not reported yet, so it carries no signature.
-/// With a mixer in front, the player may be dragging it.
-pub(crate) fn who_moved(program_in_front: impl FnOnce() -> Option<ExecutableName>) -> ChangedBy {
-    match program_in_front() {
-        Some(program) if program.as_str() == SIGNING || UNSIGNED.contains(&program.as_str()) => {
-            ChangedBy::Mixer
-        }
-        _ => ChangedBy::App,
-    }
+/// Whether a program is a mixer, where the player can drag a slider.
+pub(crate) fn is_one(program: Option<ExecutableName>) -> bool {
+    program
+        .is_some_and(|program| program.as_str() == CLASSIC || UNSIGNED.contains(&program.as_str()))
 }
 
 /// The program the player is using.
@@ -65,16 +60,14 @@ mod tests {
     }
 
     #[test]
-    fn a_move_not_reported_yet_is_the_players_with_any_mixer_in_front() {
-        let moved_with = |program| who_moved(|| ExecutableName::from_path(program));
-        assert_eq!(
-            moved_with(r"C:\Windows\System32\SndVol.exe"),
-            ChangedBy::Mixer
-        );
-        let settings = r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe";
-        assert_eq!(moved_with(settings), ChangedBy::Mixer);
-        assert_eq!(moved_with(r"D:\Games\Hades.exe"), ChangedBy::App);
-        assert_eq!(who_moved(|| None), ChangedBy::App);
+    fn a_mixer_that_signs_its_changes_is_a_mixer_too() {
+        let is_mixer = |program| is_one(ExecutableName::from_path(program));
+        assert!(is_mixer(r"C:\Windows\System32\SndVol.exe"));
+        assert!(is_mixer(
+            r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe"
+        ));
+        assert!(!is_mixer(r"D:\Games\Hades.exe"));
+        assert!(!is_one(None));
     }
 
     #[test]

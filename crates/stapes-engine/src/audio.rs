@@ -6,7 +6,7 @@
 use std::any::Any;
 use std::time::Duration;
 
-use stapes_audio_win::{AudioError, AudioSession, ChangedBy, Packet, ProcessCapture, VolumeChange};
+use stapes_audio_win::{AudioError, AudioSession, Packet, ProcessCapture, VolumeChange};
 use stapes_core::Volume;
 use stapes_win::process;
 
@@ -32,8 +32,8 @@ pub(crate) trait GameAudio: Send + Sync {
     /// Reports the changes Stapes does not make, until what it returns is dropped.
     fn watch_volume(&self, on_change: OnVolumeChange) -> Result<Box<dyn Any>, AudioError>;
 
-    /// Who moved the slider, for a change Windows has not reported yet.
-    fn who_moved(&self) -> ChangedBy;
+    /// Whether the player is using a mixer, and so may be the one who is moving the slider.
+    fn is_mixer_in_front(&self) -> bool;
 
     /// Whether the game closed the session for good.
     fn is_expired(&self) -> bool;
@@ -80,8 +80,8 @@ impl GameAudio for AudioSession {
         Ok(Box::new(watch))
     }
 
-    fn who_moved(&self) -> ChangedBy {
-        mixers::who_moved(mixers::program_in_front)
+    fn is_mixer_in_front(&self) -> bool {
+        mixers::is_one(mixers::program_in_front())
     }
 
     fn is_expired(&self) -> bool {
@@ -116,6 +116,7 @@ pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
     use std::thread;
 
+    use stapes_audio_win::ChangedBy;
     use stapes_core::Decibels;
 
     use super::*;
@@ -138,6 +139,10 @@ pub(crate) mod fake {
         most_ears: usize,
         /// How long Windows takes to open a capture.
         opening_takes: Duration,
+        /// Whether the player is using a mixer.
+        is_in_use: bool,
+        /// Whether Windows refuses to move the slider.
+        refuses: bool,
     }
 
     impl FakeAudio {
@@ -150,6 +155,8 @@ pub(crate) mod fake {
                 ears: 0,
                 most_ears: 0,
                 opening_takes: Duration::ZERO,
+                is_in_use: false,
+                refuses: false,
             };
             Arc::new(Self {
                 id: id.to_owned(),
@@ -202,6 +209,16 @@ pub(crate) mod fake {
             self.mixer.lock().unwrap().opening_takes = time;
         }
 
+        /// The player goes to a mixer.
+        pub(crate) fn mixer_in_front(&self) {
+            self.mixer.lock().unwrap().is_in_use = true;
+        }
+
+        /// Windows refuses to move the slider from now on, as when the output is unplugged.
+        pub(crate) fn refuse_volumes(&self) {
+            self.mixer.lock().unwrap().refuses = true;
+        }
+
         /// The game closes the session, and exits or goes on running.
         pub(crate) fn close(&self, exits: bool) {
             self.is_closed.store(true, Ordering::Relaxed);
@@ -232,7 +249,11 @@ pub(crate) mod fake {
         }
 
         fn set_volume(&self, volume: Volume) -> Result<(), AudioError> {
-            self.mixer.lock().unwrap().volume = volume;
+            let mut mixer = self.mixer.lock().unwrap();
+            if mixer.refuses {
+                return Err(AudioError::Missing { what: "output" });
+            }
+            mixer.volume = volume;
             Ok(())
         }
 
@@ -241,8 +262,8 @@ pub(crate) mod fake {
             Ok(Box::new(()))
         }
 
-        fn who_moved(&self) -> ChangedBy {
-            ChangedBy::App
+        fn is_mixer_in_front(&self) -> bool {
+            self.mixer.lock().unwrap().is_in_use
         }
 
         fn is_expired(&self) -> bool {

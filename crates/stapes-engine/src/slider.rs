@@ -17,8 +17,6 @@ const MAX_RESTS: usize = 4;
 pub(crate) struct Slider {
     /// Where it would be without Stapes, whose gain applies under it.
     ceiling: Volume,
-    /// The gain Stapes asked for.
-    asked: Decibels,
     /// The gain in effect: the player may have dragged the slider above what Stapes allows.
     gain: Decibels,
     shown: Volume,
@@ -58,7 +56,6 @@ impl Slider {
     pub(crate) fn new(ceiling: Volume, gain: Decibels) -> Self {
         let mut slider = Self {
             ceiling,
-            asked: gain,
             gain,
             shown: ceiling.with_gain(gain),
             rests: Vec::new(),
@@ -84,11 +81,10 @@ impl Slider {
         self.gain
     }
 
-    /// Moves to play `gain`. Returns where that is.
-    pub(crate) fn play(&mut self, gain: Decibels) -> Volume {
-        self.asked = gain;
+    /// Stapes moved it to play `gain`.
+    pub(crate) fn play(&mut self, gain: Decibels) {
         self.gain = gain;
-        self.go_under_gain()
+        self.go_under_gain();
     }
 
     /// Remembers where the slider is as a place it rests at. Call it now and then.
@@ -105,18 +101,18 @@ impl Slider {
         }
     }
 
-    /// Takes in a change Stapes did not make.
-    pub(crate) fn on_change(&mut self, change: VolumeChange) -> Moved {
+    /// Takes in a change Stapes did not make, to a slider it wants to play at `target`.
+    pub(crate) fn on_change(&mut self, change: VolumeChange, target: Decibels) -> Moved {
         let VolumeChange { volume, by } = change;
         if volume.is_same_as(self.shown) {
             return Moved::No;
         }
         if by == ChangedBy::Mixer {
-            self.follow(volume);
+            self.follow(volume, target);
             return Moved::ByPlayer;
         }
         if self.corrections >= MAX_CORRECTIONS {
-            self.follow(volume);
+            self.follow(volume, target);
             return Moved::ByGame { back_to: None };
         }
         self.ceiling = self.ceiling_of(volume);
@@ -126,7 +122,7 @@ impl Slider {
         self.corrections += 1;
         self.is_contested = true;
         if self.corrections == MAX_CORRECTIONS {
-            self.follow(volume);
+            self.follow(volume, target);
             return Moved::ByGameForGood;
         }
         Moved::ByGame {
@@ -151,14 +147,15 @@ impl Slider {
         self.shown
     }
 
-    /// Stays where someone else left it. They moved it from where Stapes' gain had it, so that
-    /// is still the gain, unless the ceiling this takes is higher than the mixer goes. Only the
-    /// place they leave it at counts, and not the ones a drag goes through.
-    fn follow(&mut self, volume: Volume) {
-        self.ceiling = volume.without_gain(self.asked);
+    /// Stays where someone else left it. That is the volume they want under Stapes' gain, so it
+    /// plays at `target` there, even if it was still on its way to it, unless the ceiling this
+    /// takes is higher than the mixer goes. Only the place they leave it at counts, and not the
+    /// ones a drag goes through.
+    fn follow(&mut self, volume: Volume, target: Decibels) {
+        self.ceiling = volume.without_gain(target);
         self.shown = volume;
-        self.gain = if self.ceiling.with_gain(self.asked).is_same_as(volume) {
-            self.asked
+        self.gain = if self.ceiling.with_gain(target).is_same_as(volume) {
+            target
         } else {
             volume.to_gain()
         };
@@ -198,7 +195,7 @@ mod tests {
     fn a_game_that_goes_to_full_volume_goes_back_behind_the_shield() {
         // For Honor's voice chat, 1.5 s after it opened.
         let mut slider = Slider::new(Volume::FULL, QUARTER);
-        assert!(goes_back_to(slider.on_change(by_game(1.0)), 0.25));
+        assert!(goes_back_to(slider.on_change(by_game(1.0), QUARTER), 0.25));
         assert!(is_at(slider.shown(), 0.25));
         assert_eq!(slider.ceiling(), Volume::FULL);
     }
@@ -206,16 +203,16 @@ mod tests {
     #[test]
     fn the_volume_a_game_chooses_is_its_ceiling() {
         let mut slider = Slider::new(Volume::FULL, HALF);
-        assert!(goes_back_to(slider.on_change(by_game(0.6)), 0.3));
+        assert!(goes_back_to(slider.on_change(by_game(0.6), HALF), 0.3));
         // Its control goes up again: the first choice does not hold it down.
-        assert!(goes_back_to(slider.on_change(by_game(0.8)), 0.4));
+        assert!(goes_back_to(slider.on_change(by_game(0.8), HALF), 0.4));
     }
 
     #[test]
     fn a_game_stapes_does_not_turn_down_is_left_where_it_wants_to_be() {
         let mut slider = Slider::new(Volume::FULL, Decibels::ZERO);
         for volume in [0.6, 0.7, 0.8] {
-            let moved = slider.on_change(by_game(volume));
+            let moved = slider.on_change(by_game(volume), Decibels::ZERO);
             assert_eq!(moved, Moved::ByGame { back_to: None });
             assert!(is_at(slider.ceiling(), volume));
         }
@@ -227,9 +224,9 @@ mod tests {
         let mut slider = Slider::new(Volume::FULL, QUARTER);
         for _ in 0..3 {
             // It saves the volume it sees (Stapes' 25%), goes silent, and puts it back later.
-            slider.on_change(by_game(0.0));
+            slider.on_change(by_game(0.0), QUARTER);
             slider.settle();
-            let moved = slider.on_change(by_game(0.25));
+            let moved = slider.on_change(by_game(0.25), QUARTER);
             assert_eq!(moved, Moved::ByGame { back_to: None });
             assert_eq!(slider.ceiling(), Volume::FULL);
             assert!(is_at(slider.shown(), 0.25));
@@ -239,10 +236,10 @@ mod tests {
     #[test]
     fn the_same_goes_for_a_game_that_only_gets_quieter_in_the_background() {
         let mut slider = Slider::new(Volume::FULL, QUARTER);
-        assert!(goes_back_to(slider.on_change(by_game(0.1)), 0.025));
+        assert!(goes_back_to(slider.on_change(by_game(0.1), QUARTER), 0.025));
         slider.settle();
         assert_eq!(
-            slider.on_change(by_game(0.25)),
+            slider.on_change(by_game(0.25), QUARTER),
             Moved::ByGame { back_to: None }
         );
         assert_eq!(slider.ceiling(), Volume::FULL);
@@ -251,18 +248,28 @@ mod tests {
     #[test]
     fn the_player_keeps_the_slider_where_they_left_it() {
         let mut slider = Slider::new(Volume::FULL, HALF);
-        assert_eq!(slider.on_change(by_player(0.2)), Moved::ByPlayer);
+        assert_eq!(slider.on_change(by_player(0.2), HALF), Moved::ByPlayer);
         assert!(is_at(slider.shown(), 0.2));
         assert!(is_at(slider.ceiling(), 0.4));
         assert_eq!(slider.gain(), HALF);
         // And a new gain follows from there.
-        assert!(is_at(slider.play(QUARTER), 0.1));
+        slider.play(QUARTER);
+        assert!(is_at(slider.shown(), 0.1));
+    }
+
+    #[test]
+    fn a_slider_the_player_moves_on_its_way_to_a_gain_plays_at_that_gain() {
+        let mut slider = Slider::new(Volume::FULL, QUARTER);
+        assert_eq!(slider.on_change(by_player(0.2), HALF), Moved::ByPlayer);
+        assert!(is_at(slider.shown(), 0.2));
+        assert!(is_at(slider.ceiling(), 0.4));
+        assert_eq!(slider.gain(), HALF);
     }
 
     #[test]
     fn dragging_it_above_what_the_gain_allows_changes_the_gain() {
         let mut slider = Slider::new(Volume::FULL, HALF);
-        assert_eq!(slider.on_change(by_player(0.8)), Moved::ByPlayer);
+        assert_eq!(slider.on_change(by_player(0.8), HALF), Moved::ByPlayer);
         assert_eq!(slider.ceiling(), Volume::FULL);
         assert!(is_at(slider.shown(), 0.8));
         assert!((slider.gain().get() - -1.938).abs() < 1e-2);
@@ -271,15 +278,15 @@ mod tests {
     #[test]
     fn only_where_a_drag_ends_counts() {
         let mut straight = Slider::new(Volume::FULL, QUARTER);
-        straight.on_change(by_player(0.4));
+        straight.on_change(by_player(0.4), QUARTER);
         let mut wandering = Slider::new(Volume::FULL, QUARTER);
         for volume in [0.3, 0.7, 1.0, 0.8, 0.4] {
-            wandering.on_change(by_player(volume));
+            wandering.on_change(by_player(volume), QUARTER);
         }
         assert_eq!(wandering, straight);
         assert_eq!(wandering.ceiling(), Volume::FULL);
 
-        wandering.on_change(by_player(0.1));
+        wandering.on_change(by_player(0.1), QUARTER);
         assert!(is_at(wandering.ceiling(), 0.4));
         assert_eq!(wandering.gain(), QUARTER);
     }
@@ -287,32 +294,32 @@ mod tests {
     #[test]
     fn a_game_that_sets_its_volume_does_not_undo_what_the_player_dragged() {
         let mut slider = Slider::new(Volume::FULL, HALF);
-        slider.on_change(by_player(0.8));
-        assert!(goes_back_to(slider.on_change(by_game(1.0)), 0.8));
-        assert!(goes_back_to(slider.on_change(by_game(0.6)), 0.48));
+        slider.on_change(by_player(0.8), HALF);
+        assert!(goes_back_to(slider.on_change(by_game(1.0), HALF), 0.8));
+        assert!(goes_back_to(slider.on_change(by_game(0.6), HALF), 0.48));
     }
 
     #[test]
     fn muting_or_hearing_twice_of_a_change_is_not_a_move() {
         let mut slider = Slider::new(Volume::FULL, HALF);
-        assert_eq!(slider.on_change(by_player(0.5)), Moved::No);
-        assert_eq!(slider.on_change(by_player(0.2)), Moved::ByPlayer);
-        assert_eq!(slider.on_change(by_player(0.2)), Moved::No);
+        assert_eq!(slider.on_change(by_player(0.5), HALF), Moved::No);
+        assert_eq!(slider.on_change(by_player(0.2), HALF), Moved::ByPlayer);
+        assert_eq!(slider.on_change(by_player(0.2), HALF), Moved::No);
     }
 
     #[test]
     fn a_game_that_never_stops_insisting_has_the_last_word() {
         let mut slider = Slider::new(Volume::FULL, HALF);
         for _ in 1..MAX_CORRECTIONS {
-            assert!(goes_back_to(slider.on_change(by_game(1.0)), 0.5));
+            assert!(goes_back_to(slider.on_change(by_game(1.0), HALF), 0.5));
             slider.settle();
         }
-        assert_eq!(slider.on_change(by_game(1.0)), Moved::ByGameForGood);
+        assert_eq!(slider.on_change(by_game(1.0), HALF), Moved::ByGameForGood);
         assert!(is_at(slider.shown(), 1.0));
         slider.settle();
         slider.settle();
         // It is told once.
-        let moved = slider.on_change(by_game(0.9));
+        let moved = slider.on_change(by_game(0.9), HALF);
         assert_eq!(moved, Moved::ByGame { back_to: None });
         assert!(is_at(slider.shown(), 0.9));
     }
@@ -321,7 +328,7 @@ mod tests {
     fn a_game_that_sets_its_volume_now_and_then_never_runs_out_of_corrections() {
         let mut slider = Slider::new(Volume::FULL, HALF);
         for _ in 0..2 * MAX_CORRECTIONS {
-            assert!(goes_back_to(slider.on_change(by_game(1.0)), 0.5));
+            assert!(goes_back_to(slider.on_change(by_game(1.0), HALF), 0.5));
             slider.settle();
             slider.settle();
         }

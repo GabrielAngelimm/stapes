@@ -207,7 +207,7 @@ impl Orchestrator {
     /// Moves the games that are gliding a step closer. Returns whether any is.
     fn glide(&mut self) -> bool {
         let now = self.now();
-        self.change_sessions(None, |session| session.tick(now))
+        self.change_tracked(None, |open| open.glide(now))
     }
 
     /// Now, on the clock sessions glide on.
