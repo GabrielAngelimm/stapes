@@ -44,7 +44,7 @@ O instalador tem 5,2 MB.
 O que o teste do instalador não mede foi medido à mão:
 
 - **Na mesma máquina do GitHub, em 2026-12-20,** o painel com a interface já aberta levou de 67 a 68 ms em 5 cliques no ícone, e a memória foi a 0 depois de 10 minutos sem uso, porque a interface fechou. O primeiro clique depois de instalar levou 959 ms.
-- **Num computador com Windows 11, em 2026-12-03,** a primeira abertura do painel levou de 434 a 522 ms. O painel e a janela principal juntos somaram 156 MB, e até 221 MB com o medidor ao vivo de um jogo tocando.
+- **Num computador com Windows 11, em 2026-12-21,** a primeira abertura do painel levou 482 ms, e o painel e a janela principal juntos somaram 155 MB. Em 2026-12-03, no mesmo computador, eles chegaram a 221 MB com o medidor ao vivo de um jogo tocando.
 
 ## O que mantém os números
 
