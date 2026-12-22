@@ -12,7 +12,7 @@ use crate::knowledge::Knowledge;
 use crate::settings::{self, Switch};
 use crate::shell::View;
 use crate::tracked::Tracked;
-use crate::{library, view};
+use crate::{autostart, library, view};
 
 /// How many recent games the panel lists.
 const RECENT_GAMES: usize = 3;
@@ -149,7 +149,8 @@ impl Orchestrator {
 
     fn snapshot(&mut self) -> Snapshot {
         let policy = self.records.knowledge.lock().policy();
-        let settings = settings::view(&self.records.store, policy);
+        let mut settings = settings::view(&self.records.store, policy);
+        settings.start_with_windows &= self.is_development || !autostart::is_blocked();
         let seen = self.records.recent();
 
         let playing = self.playing();

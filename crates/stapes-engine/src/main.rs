@@ -13,7 +13,6 @@
 //! stapes-engine [--manage <game.exe>]... [--no-steam] [--no-tray] [--data-dir <dir>]
 //!               [--measure-seconds 20] [--run-for <seconds>] [--verbose]
 //! stapes-engine --list-games
-//! stapes-engine --disable-autostart
 //! ```
 
 // Release builds run in the background with no console window; debug builds keep one.
@@ -98,8 +97,6 @@ enum StartError {
     Audio(#[from] AudioError),
     #[error(transparent)]
     Steam(#[from] SteamError),
-    #[error("could not change the startup entry: {0}")]
-    Autostart(#[source] io::Error),
 }
 
 fn main() -> ExitCode {
@@ -115,7 +112,6 @@ fn main() -> ExitCode {
     let done = match args.mode {
         Mode::Run => run(args, &data_dir),
         Mode::ListGames => list_games(),
-        Mode::DisableAutostart => autostart::set(false).map_err(StartError::Autostart),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

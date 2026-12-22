@@ -1,5 +1,5 @@
-//! The engine's command line. Players never see it: it exists for development, for tests
-//! and for the installer.
+//! The engine's command line. Players never see it: it exists for development, for tests and
+//! for the Windows startup entry.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -17,8 +17,6 @@ pub(crate) enum Mode {
     Run,
     /// Log the recognized Steam games and exit.
     ListGames,
-    /// Remove the Windows startup entry and exit.
-    DisableAutostart,
 }
 
 /// Command-line settings.
@@ -76,7 +74,6 @@ impl Args {
                 "--no-tray" => args.use_tray = false,
                 BACKGROUND => args.in_background = true,
                 "--list-games" => args.mode = Mode::ListGames,
-                "--disable-autostart" => args.mode = Mode::DisableAutostart,
                 "--verbose" => args.log_level = Level::DEBUG,
                 other => return Err(format!("unknown option {other}")),
             }

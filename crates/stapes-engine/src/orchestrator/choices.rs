@@ -89,11 +89,11 @@ impl Orchestrator {
     pub(super) fn turn(&mut self, switch: Switch, on: bool) {
         tracing::info!(?switch, on, "the player changed a preference");
         report("a preference", switch.turn(&self.records.store, on));
-        if matches!(switch, Switch::StartWithWindows)
-            && !self.is_development
-            && let Err(error) = autostart::set(on)
-        {
-            tracing::warn!(%error, "could not change the Windows startup entry");
+        if matches!(switch, Switch::StartWithWindows) && !self.is_development {
+            let unblocked = if on { autostart::unblock() } else { Ok(()) };
+            if let Err(error) = unblocked.and_then(|()| autostart::set(on)) {
+                tracing::warn!(%error, "could not change the Windows startup entry");
+            }
         }
         self.publish();
     }

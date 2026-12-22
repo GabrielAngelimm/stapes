@@ -133,7 +133,8 @@ Name: "{autodesktop}\Stapes"; Filename: "{app}\{#Engine}"; AppUserModelID: "app.
 Type: files; Name: "{autodesktop}\Stapes.lnk"; Check: not WantsDesktopShortcut
 
 [Registry]
-; O próprio Stapes cria estas entradas, para abrir com o Windows. Aqui elas só são apagadas, na desinstalação.
+; O próprio Stapes cria a primeira, para abrir com o Windows, e o Windows cria a segunda, com o que o jogador escolheu
+; no Gerenciador de Tarefas. Aqui elas só são apagadas, na desinstalação.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Stapes"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueName: "Stapes"; Flags: dontcreatekey uninsdeletevalue
 
