@@ -23,21 +23,21 @@ O instalador fica abaixo de 10 MB.
 
 ## Medido
 
-Em 2026-12-21, no GitHub, numa máquina limpa com o Windows Server 2025, que tem o áudio do Windows 11 e uma placa de som virtual. A CPU conta o processador inteiro, como no Gerenciador de Tarefas, e a memória é a privada. O teste do motor rodou duas vezes, e a tabela mostra o maior valor.
+Em 2026-12-21, no GitHub, numa máquina limpa com o Windows Server 2025, que tem o áudio do Windows 11 e uma placa de som virtual. A CPU conta o processador inteiro, como no Gerenciador de Tarefas, e a memória é a privada. O teste do motor rodou três vezes, e a tabela mostra o maior valor.
 
 | Motor | Medido | Limite |
 | --- | --- | --- |
 | Parado, sem jogo aberto | 0,00% de CPU e 2,4 MB | < 0,1% e < 10 MB |
 | Protegendo um jogo | 0,00% de CPU e 5,6 MB | < 0,2% e < 10 MB |
-| Medindo um jogo | 0,19% de CPU e 6,0 MB | < 1% e < 15 MB |
-| Do aviso do Windows ao volume aplicado | 0,26 a 0,44 ms em 16 aberturas | < 5 ms |
+| Medindo um jogo | 0,23% de CPU e 6,0 MB | < 1% e < 15 MB |
+| Do aviso do Windows ao volume aplicado | 0,26 a 0,44 ms em 24 aberturas | < 5 ms |
 
-A interface foi medida no Stapes instalado. O tempo de abertura vai do início do programa até o painel aparecer.
+A interface foi medida duas vezes, no Stapes instalado. O tempo de abertura vai do início do programa até o painel aparecer.
 
 | Interface | Medido | Limite |
 | --- | --- | --- |
-| Primeira abertura do painel | 505 a 645 ms em 3 aberturas, **acima do limite** em duas | < 600 ms |
-| Memória com o painel aberto | 98 MB, somando os processos da WebView2 | < 120 MB |
+| Primeira abertura do painel | 505 a 789 ms em 6 aberturas, **acima do limite** em 5 | < 600 ms |
+| Memória com o painel aberto | 98 e 100 MB, somando os processos da WebView2 | < 120 MB |
 
 O instalador tem 5,2 MB.
 
