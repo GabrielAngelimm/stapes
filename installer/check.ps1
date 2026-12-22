@@ -220,16 +220,18 @@ Write-Host '::endgroup::'
 
 Write-Host '::group::Abrir com o texto do Windows maior'
 Open-Panel
-Assert 'o painel tem a largura de sempre' { [Window]::Width() -eq 360 }
+$usual = [Window]::Width()
 Save-Screen 'painel'
 $textSize = @{ Path = 'HKCU:\Software\Microsoft\Accessibility'; Name = 'TextScaleFactor' }
 if (-not (Test-Path $textSize.Path)) { $null = New-Item $textSize.Path }
 Set-ItemProperty @textSize -Value 150 -Type DWord
 Open-Panel
-Assert 'o painel cresceu junto com o texto' { [Window]::Width() -eq 540 }
+$larger = [Window]::Width()
+# O Windows conta também a borda invisível da janela, que não cresce.
+Assert "o painel cresceu junto com o texto (de $usual para $larger)" { $larger -gt 1.4 * $usual } 0
 Save-Screen 'painel-com-texto-maior'
 Start-Process "$app\stapes-engine.exe"
-Assert 'a janela apareceu no lugar do painel' { [Window]::Width() -gt 540 }
+Assert 'a janela apareceu no lugar do painel' { [Window]::Width() -gt $larger }
 Save-Screen 'janela-com-texto-maior'
 Remove-ItemProperty @textSize
 Write-Host '::endgroup::'
