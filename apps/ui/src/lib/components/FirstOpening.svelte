@@ -45,6 +45,9 @@
   const START = 44;
   const TURN = 100;
   const CORNER = 8;
+  /** A altura dos algarismos do volume em que ele abre, e a folga deles até a linha. */
+  const DIGITS = 21;
+  const LIFT = 9;
 
   let width = $state(0);
   let height = $state(0);
@@ -55,6 +58,8 @@
   const top = $derived(yOf(original));
   const from = $derived(yOf(shown.current));
   const to = $derived(yOf(measured));
+  /** Com pouco amarelo em cima da linha, o número fica no meio dele, sem encostar no pontilhado. */
+  const base = $derived(from - Math.min(LIFT, (from - top - DIGITS) / 2));
 
   /** Da abertura em diante, a partir de `x = START`. */
   const heard = $derived(
@@ -97,8 +102,8 @@
       <path class="heard" d={line} />
       <circle cx={end} cy={to} r="4" />
 
-      <text class="level" x={START + 14} y={from - 9}>{Math.round(shown.current)}</text>
-      <text class="opening" x={START + 58} y={from - 9}>ao abrir</text>
+      <text class="level" x={START + 14} y={base}>{Math.round(shown.current)}</text>
+      <text class="opening" x={START + 58} y={base}>ao abrir</text>
 
       <text class="without" x={end + 14} y={top + 5}><tspan class="number">{original}</tspan> sem o Stapes</text>
       <text x={end + 14} y={Math.max(to, top + NAME_GAP) + 5}>
