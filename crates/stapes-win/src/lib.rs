@@ -24,8 +24,9 @@ pub mod window;
 use std::io;
 
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-use windows_core::HSTRING;
+use windows::Win32::UI::Shell::{SetCurrentProcessExplicitAppUserModelID, ShellExecuteW};
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows_core::{HSTRING, PCWSTR, w};
 
 /// Which Windows session this process runs in. Two people signed in on the same PC are in
 /// different ones, each with their own Stapes.
@@ -48,4 +49,23 @@ pub fn session_id() -> u32 {
 pub fn set_app_id(id: &str) -> io::Result<()> {
     // SAFETY: a plain call with a NUL-terminated string, which Windows copies.
     Ok(unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(id)) }?)
+}
+
+/// Opens a web page in the browser the player uses.
+///
+/// # Errors
+///
+/// Fails if Windows does not open it, as when there is no browser.
+pub fn open_page(address: &str) -> io::Result<()> {
+    let nothing = PCWSTR::null();
+    let address = HSTRING::from(address);
+    // SAFETY: a plain call with NUL-terminated strings, which Windows copies.
+    let answer =
+        unsafe { ShellExecuteW(None, w!("open"), &address, nothing, nothing, SW_SHOWNORMAL) };
+    // It pretends to be a handle, for programs from before Windows 95. Up to 32, it is an error.
+    if answer.0 as usize > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }

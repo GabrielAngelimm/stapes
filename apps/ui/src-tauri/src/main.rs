@@ -52,6 +52,17 @@ fn requested_window(args: impl IntoIterator<Item = String>) -> &'static str {
         .unwrap_or(FLYOUT)
 }
 
+/// Opens, in the browser, the page where a problem is told, with this version filled in already.
+#[tauri::command]
+fn report_problem() -> Result<(), String> {
+    const PAGE: &str = concat!(
+        env!("CARGO_PKG_REPOSITORY"),
+        "/issues/new?template=problema.yml&version=",
+        env!("CARGO_PKG_VERSION")
+    );
+    stapes_win::open_page(PAGE).map_err(|e| e.to_string())
+}
+
 /// Exits once no window has been visible for [`IDLE_EXIT_AFTER`].
 fn exit_when_idle(app: AppHandle) {
     thread::spawn(move || {
@@ -85,6 +96,7 @@ fn main() {
             link::send_to_engine,
             link::take_latest_notice,
             link::watch,
+            report_problem,
             windows::hide_window,
             windows::open_main,
             windows::place_window,

@@ -50,6 +50,9 @@ export type Place = { type: "game"; game: GameKey } | { type: "volume" };
 /** Abre a janela principal, ou a traz para a frente, no lugar pedido. */
 export const openMain = (place?: Place) => ask(() => invoke("open_main", { place }));
 
+/** Abre no navegador a página onde se conta um problema. */
+export const reportProblem = () => ask(() => invoke("report_problem"));
+
 export const showWindow = () => ask((window) => window.show().then(() => window.setFocus()));
 export const hideWindow = () => ask(() => invoke("hide_window"));
 export const minimizeWindow = () => ask((window) => window.minimize());

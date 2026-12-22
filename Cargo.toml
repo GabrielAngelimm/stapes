@@ -7,6 +7,7 @@ version = "1.0.0"
 edition = "2024"
 rust-version = "1.91"
 license = "LicenseRef-Proprietary"
+repository = "https://github.com/GabrielAngelimm/stapes"
 publish = false
 
 [workspace.dependencies]

@@ -6,6 +6,7 @@
   import FirstOpening from "../../lib/components/FirstOpening.svelte";
   import ThemePicker from "../../lib/components/ThemePicker.svelte";
   import Toggle from "../../lib/components/Toggle.svelte";
+  import { reportProblem } from "../../lib/native";
   import type { Settings, ToEngine } from "../../lib/protocol";
 
   interface Props {
@@ -60,6 +61,7 @@
     <span class="promise">O Stapes só mexe no mixer de volume do Windows e ouve o jogo como um app de gravação. Nunca injeta código nem lê a memória dos jogos.</span>
     <span class="about">
       <button class="st-link" type="button" onclick={onpresent}>Ver a apresentação</button>
+      <button class="st-link" type="button" onclick={reportProblem}>Relatar um problema</button>
       <span>Versão {version}</span>
     </span>
   </footer>

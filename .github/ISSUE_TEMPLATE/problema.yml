@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Versão do Stapes
-      description: Em Configurações > Aplicativos.
+      description: Em Ajustes, no canto de baixo.
       placeholder: 1.0.0
   - type: textarea
     id: log
