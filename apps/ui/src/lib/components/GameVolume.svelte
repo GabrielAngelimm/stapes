@@ -73,6 +73,12 @@
     if (!held || !note.shown) refuse(step.way);
     note.leaveSoon();
   }
+  /** O que um leitor de tela diz ao apertar − ou +: o volume novo. A capa já diz o dela, e o aviso, o motivo. */
+  let said = $state("");
+  function tap(step: Step) {
+    press(step);
+    said = `${Math.round(level)}`;
+  }
   function onsettle() {
     if (tuning.held) tuning.choose(game.adjustmentDb);
   }
@@ -118,7 +124,7 @@
     type="button"
     aria-label={name}
     aria-disabled={!stopFor(step)}
-    onclick={() => press(step)}
+    onclick={() => tap(step)}
   >
     <Icon name={icon} />
   </button>
@@ -153,18 +159,21 @@
       </div>
     {/if}
   </div>
-  <div class="words" class:over={!children} aria-live="polite">
-    {#if note.shown}
-      {#key note.shown.attempt}
-        <p class="limit caption st-lines">
-          <span>{LIMITS[note.shown.why][0]}</span>
-          {#if children}<span>{LIMITS[note.shown.why][1]}</span>{/if}
-        </p>
-      {/key}
-    {:else}
-      {@render children?.()}
-    {/if}
+  <div class="words" class:over={!children}>
+    <!-- Só o aviso é dito em voz alta: a explicação que volta depois dele não é novidade. -->
+    <div aria-live="polite">
+      {#if note.shown}
+        {#key note.shown.attempt}
+          <p class="limit caption st-lines">
+            <span>{LIMITS[note.shown.why][0]}</span>
+            {#if children}<span>{LIMITS[note.shown.why][1]}</span>{/if}
+          </p>
+        {/key}
+      {/if}
+    </div>
+    {#if !note.shown}{@render children?.()}{/if}
   </div>
+  <span class="st-said" aria-live="polite">{said}</span>
 </div>
 
 <style>

@@ -61,7 +61,7 @@
     <div class="row control">
       <div class="picked">
         <div class="number">
-          <output class="big">{yours.level}</output>
+          <span class="big">{yours.level}</span>
           <!-- Ao lado do número: escolher o volume some com o botão, e a lista fica onde está. -->
           {#if !chosen}
             <button

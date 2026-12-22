@@ -118,6 +118,9 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
 .st-seg button[aria-pressed="true"] { anchor-name: --st-seg-on; color: var(--ink); }
 .st-seg .num { margin-left: 6px; font: 500 11px var(--font-mono); color: var(--ink-muted); }
 
+/* Só um leitor de tela lê isto. */
+.st-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* Um radio de verdade, invisível: o rótulo em volta é quem aparece e mostra o foco */
 .st-radio { position: absolute; opacity: 0; pointer-events: none; }
 
