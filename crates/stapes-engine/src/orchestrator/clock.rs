@@ -30,6 +30,12 @@ impl Clock {
         self.now_at(Instant::now())
     }
 
+    /// Moves the clock on by itself.
+    #[cfg(test)]
+    pub(super) fn skip(&mut self, time: Duration) {
+        self.now += time;
+    }
+
     fn now_at(&mut self, at: Instant) -> Duration {
         let passed = at.saturating_duration_since(self.looked);
         self.looked = at;

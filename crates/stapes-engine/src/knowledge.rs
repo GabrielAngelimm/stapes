@@ -72,7 +72,7 @@ pub(crate) enum Decision {
     },
     /// The player wants it left alone.
     LeaveAlone {
-        /// Its own volume, if the mixer still shows one Stapes left behind.
+        /// Its own volume, if the mixer or the journal still has one Stapes left behind.
         give_back: Option<Volume>,
     },
     /// Nothing: it is managed already.
@@ -171,11 +171,15 @@ impl Knowledge {
         let ceiling = self.ceiling(opening);
         if self.is_left_alone(game) {
             let is_out_of_place = opening.shown.is_some_and(|now| !now.is_same_as(ceiling));
-            if is_out_of_place {
+            // It may be back already, and that has to be written down too. Otherwise, if the
+            // player puts the slider where Stapes had it, it is taken for Stapes' doing.
+            let last = self.volumes.get(opening.volume);
+            let gives_back = is_out_of_place || last.is_some_and(LastVolume::is_turned_down);
+            if gives_back {
                 self.remember_volume(opening.volume, ceiling, ceiling);
             }
             return Decision::LeaveAlone {
-                give_back: is_out_of_place.then_some(ceiling),
+                give_back: gives_back.then_some(ceiling),
             };
         }
         self.open_sessions
@@ -483,6 +487,11 @@ mod tests {
         assert_eq!(give_back(&mut knowledge, 0.25), Some(Volume::FULL));
         // From then on, whatever it shows is the player's.
         assert_eq!(give_back(&mut knowledge, 1.0), None);
+        assert_eq!(give_back(&mut knowledge, 0.25), None);
+
+        // Also if Windows kept what Stapes gave back when the game closed.
+        knowledge.remember_volume("game", Volume::FULL, Volume::new(0.25));
+        assert_eq!(give_back(&mut knowledge, 1.0), Some(Volume::FULL));
         assert_eq!(give_back(&mut knowledge, 0.25), None);
     }
 }

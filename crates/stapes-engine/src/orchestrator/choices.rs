@@ -21,12 +21,13 @@ impl Orchestrator {
         tracing::info!(%game, ignored, "the player chose whether this game may be turned down");
         self.records.set_ignored(game, ignored);
         let now = self.now();
-        self.change_sessions(Some(game), |session| {
+        self.change_tracked(Some(game), |open| {
             if ignored {
-                session.ignore(now);
+                open.session.ignore(now);
                 return None;
             }
-            session.protect(now)
+            // What is not a game stays on its way out.
+            (!open.is_leaving()).then(|| open.session.protect(now))?
         });
         if !ignored {
             // Takes over the sessions it opened while it was ignored.

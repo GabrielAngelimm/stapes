@@ -1,5 +1,7 @@
 //! The whole engine, with games that only pretend to play.
 
+mod by_chance;
+
 use std::cell::Cell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -89,11 +91,16 @@ impl Engine {
 
     /// An engine that starts with what `remember` writes in its database.
     fn remembering(remember: impl FnOnce(&Store)) -> Self {
+        Self::with(GLIDES_FOR, remember)
+    }
+
+    /// Likewise, with games that take `ramp_for` to glide to their volume.
+    fn with(ramp_for: Duration, remember: impl FnOnce(&Store)) -> Self {
         let store = Store::open_in_memory().unwrap();
         remember(&store);
         let timing = Timing {
             measure_for: Duration::from_secs(2),
-            ramp_for: GLIDES_FOR,
+            ramp_for,
         };
         let managed = vec![ExecutableName::from_path(GAME).unwrap()];
         let knowledge = Knowledge::load(&store, catalog(), managed, timing).unwrap();

@@ -18,6 +18,14 @@ pub(crate) struct LastVolume {
     pub(crate) applied: Option<Volume>,
 }
 
+impl LastVolume {
+    /// Whether Stapes left it lower than the player's own.
+    pub(crate) fn is_turned_down(&self) -> bool {
+        self.applied
+            .is_some_and(|applied| !applied.is_same_as(self.ceiling))
+    }
+}
+
 /// The player's volume for a game that just opened showing `current` in the mixer.
 ///
 /// If that is still what Stapes left there (the engine was killed, or the PC shut down with the

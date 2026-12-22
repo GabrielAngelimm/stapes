@@ -225,7 +225,7 @@ impl Session {
     }
 
     /// Ends a glide where it is.
-    pub fn stop_gliding(&mut self) {
+    fn stop_gliding(&mut self) {
         if self.is_gliding() {
             self.phase = Phase::Holding;
         }

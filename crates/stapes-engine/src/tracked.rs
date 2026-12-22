@@ -114,23 +114,17 @@ impl Tracked {
 
     /// Plays `gain` under the player's volume. What Windows refuses did not happen, and nothing
     /// is to remember it as if it did.
+    ///
+    /// Once the game closes the session, its slider stays where it is: the next opening may show
+    /// the last volume it played at, and none of the ones after that (ADR 0010).
     pub(crate) fn set_gain(&mut self, gain: Decibels) -> Result<(), AudioError> {
+        if self.audio.is_expired() {
+            return Ok(());
+        }
         self.audio
             .set_volume(self.slider.ceiling().with_gain(gain))?;
         self.slider.play(gain);
         Ok(())
-    }
-
-    /// Goes a step further in a glide, if there is one. Returns the gain to set, if it is a new
-    /// one.
-    ///
-    /// Once the game closes the session, the glide ends where it is: the next opening may show
-    /// the last volume it played at, and none of the ones after that (ADR 0010).
-    pub(crate) fn glide(&mut self, now: Duration) -> Option<Decibels> {
-        if self.session.is_gliding() && self.audio.is_expired() {
-            self.session.stop_gliding();
-        }
-        self.session.tick(now)
     }
 
     /// Takes in the slider's position, in case the game moved it before Windows said so. With a
@@ -155,17 +149,6 @@ impl Tracked {
         let left_at = self.slider.shown();
         match self.slider.on_change(change, self.session.target()) {
             Moved::No => return,
-            Moved::ByPlayer => {
-                // A step of a glide may have gone over it before Windows said so. If the slider
-                // is anywhere else, the player is still dragging it.
-                let is_undone = |now: Volume| now.is_same_as(left_at);
-                if self.audio.volume().is_ok_and(is_undone)
-                    && let Err(error) = self.audio.set_volume(volume)
-                {
-                    tracing::warn!(%game, %volume, %error, "the player's volume could not be put back");
-                }
-            }
-            Moved::ByGame { back_to: None } => {}
             Moved::ByGame {
                 back_to: Some(back_to),
             } => match self.audio.set_volume(back_to) {
@@ -176,8 +159,18 @@ impl Tracked {
                     tracing::warn!(%game, %volume, %error, "the game set its own volume, and the gain could not go back under it");
                 }
             },
-            Moved::ByGameForGood => {
-                tracing::warn!(%game, %volume, "the game keeps setting its own volume; leaving it there");
+            moved => {
+                if moved == Moved::ByGameForGood {
+                    tracing::warn!(%game, %volume, "the game keeps setting its own volume; leaving it there");
+                }
+                // A step of a glide may have gone over it before Windows said so. If the slider
+                // is anywhere else, it is still being moved.
+                let is_undone = |now: Volume| now.is_same_as(left_at);
+                if self.audio.volume().is_ok_and(is_undone)
+                    && let Err(error) = self.audio.set_volume(volume)
+                {
+                    tracing::warn!(%game, %volume, %error, "a volume Stapes went over could not be put back");
+                }
             }
         }
         self.unrecorded = Some(change.by);
