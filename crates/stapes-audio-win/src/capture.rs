@@ -123,7 +123,8 @@ impl ProcessCapture {
 
     /// Waits until Windows has a new packet of the game's audio, for `time` at most.
     pub fn wait(&self, time: Duration) {
-        let millis = u32::try_from(time.as_millis()).unwrap_or(u32::MAX);
+        // Windows counts whole milliseconds. Rounded down, the last one would not wait at all.
+        let millis = u32::try_from(time.as_nanos().div_ceil(1_000_000)).unwrap_or(u32::MAX);
         // SAFETY: the event is open for as long as the capture.
         unsafe { WaitForSingleObject(*self.ready, millis) };
     }

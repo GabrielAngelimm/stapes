@@ -42,7 +42,7 @@ const RETRY_AFTER: Duration = Duration::from_secs(5);
 pub(crate) struct Sound<'a> {
     /// Its samples in [`FORMAT`], as loud as the game plays them: before the mixer.
     pub(crate) samples: &'a [f32],
-    /// Where its slider is in the mixer.
+    /// Where its slider was in the mixer.
     pub(crate) slider: Volume,
 }
 
@@ -222,9 +222,10 @@ fn listen(
 ) -> Result<(), AudioError> {
     let ears = audio.listen()?;
     let mut heard = Vec::new();
+    let mut lately = Lately::starting_at(audio.volume()?);
     loop {
         ears.drain(&mut |packet| keep(packet, &mut heard))?;
-        let slider = audio.volume()?;
+        let slider = lately.highest_with(audio.volume()?);
         undo_mixer(&mut heard, slider);
         let next = lock(jobs).hear(&Sound {
             samples: &heard,
@@ -274,12 +275,37 @@ fn keep(packet: Packet<'_>, heard: &mut Vec<f32>) {
     }
 }
 
+/// Where a slider was the last times it was looked at: before the sound that was just heard,
+/// after it, and once more for the up to 30 ms Windows holds on to it.
+///
+/// A sound may have been played before the slider went down. Taken for one played after, it seems
+/// far louder than it was, and a tenth of a second of that spoils a whole measurement. Taken for
+/// one played at the highest of these, it only seems quieter for a moment, which a measurement
+/// does not mind.
+struct Lately([Volume; 3]);
+
+impl Lately {
+    const fn starting_at(slider: Volume) -> Self {
+        Self([slider; 3])
+    }
+
+    /// The highest the slider was, now that it is at `slider`.
+    fn highest_with(&mut self, slider: Volume) -> Volume {
+        self.0.rotate_right(1);
+        self.0[0] = slider;
+        let highest = self.0.iter().map(|slider| slider.get()).fold(0.0, f32::max);
+        Volume::new(highest)
+    }
+}
+
 /// Turns what was heard into what the game played: Windows hands over what is left after its
 /// slider in the mixer.
 fn undo_mixer(heard: &mut [f32], slider: Volume) {
     if slider.get() > 0.0 {
         for sample in heard {
-            *sample /= slider.get();
+            // One that is not a number would never leave the filters of a meter.
+            let played = *sample / slider.get();
+            *sample = if played.is_finite() { played } else { 0.0 };
         }
     } else {
         // With the slider all the way down, there is no telling what the game plays.
@@ -309,6 +335,18 @@ mod tests {
         assert_eq!(heard, [0.4, -0.2, 0.0, 0.0]);
         undo_mixer(&mut heard, Volume::new(0.0));
         assert_eq!(heard, [0.0; 4]);
+
+        let mut broken = [f32::NAN, f32::INFINITY, 0.5];
+        undo_mixer(&mut broken, Volume::FULL);
+        assert_eq!(broken, [0.0, 0.0, 0.5]);
+    }
+
+    #[test]
+    fn a_slider_that_goes_down_counts_as_high_until_what_played_before_was_heard() {
+        let mut lately = Lately::starting_at(Volume::new(0.5));
+        let mut highest_at = |slider| lately.highest_with(Volume::new(slider)).get();
+        let highest = [0.8, 0.1, 0.1, 0.1, 0.4].map(&mut highest_at);
+        assert_eq!(highest, [0.8, 0.8, 0.8, 0.1, 0.4]);
     }
 
     /// Hands a game over the way Windows does: in packets of 10 ms, keeping only the last three.

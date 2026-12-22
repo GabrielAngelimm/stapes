@@ -10,7 +10,7 @@ use std::sync::Arc;
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
     DEVICE_STATE, EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient,
-    IMMNotificationClient_Impl, MMDeviceEnumerator,
+    IMMNotificationClient_Impl, MMDeviceEnumerator, eCapture,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows_core::{PCWSTR, implement};
@@ -26,8 +26,8 @@ pub(crate) fn enumerator() -> Result<IMMDeviceEnumerator, AudioError> {
         .context("CoCreateInstance(MMDeviceEnumerator)")
 }
 
-/// Calls back whenever the set of audio devices or the default one changes. Microphones count
-/// too: telling them apart would cost a query each time.
+/// Calls back whenever the set of audio devices or the default output changes. A microphone that
+/// comes or goes counts too: telling it apart would cost a query each time.
 ///
 /// The callback runs on a Windows thread and may fire several times for one
 /// physical change (added, then state changed, then default changed): keep it
@@ -94,11 +94,13 @@ impl IMMNotificationClient_Impl for DeviceEvents_Impl {
 
     fn OnDefaultDeviceChanged(
         &self,
-        _flow: EDataFlow,
+        flow: EDataFlow,
         _role: ERole,
         _device: &PCWSTR,
     ) -> windows_core::Result<()> {
-        (self.on_change)();
+        if flow != eCapture {
+            (self.on_change)();
+        }
         Ok(())
     }
 

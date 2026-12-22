@@ -149,7 +149,7 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     let Some(_instance) = become_the_engine()? else {
         tracing::info!("Stapes is already running");
         if args.shows_itself() {
-            interface.open(View::Main);
+            let _ = interface.open(View::Main).join();
         }
         return Ok(());
     };

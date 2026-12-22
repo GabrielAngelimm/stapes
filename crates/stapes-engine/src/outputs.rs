@@ -15,8 +15,9 @@ const SETTLES_IN: Duration = Duration::from_millis(750);
 /// How often they are looked at meanwhile, at most.
 const RESCAN_EVERY: Duration = Duration::from_millis(100);
 /// How long to wait before trying again when Windows refuses. At sign-in, its audio service may
-/// start after Stapes.
+/// start after Stapes. An output that goes on refusing is tried less and less often.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
+const RETRY_AT_LEAST_EVERY: Duration = Duration::from_secs(60);
 
 /// Starts watching every output there is now.
 type Watch = Box<dyn Fn() -> Result<Watched, AudioError>>;
@@ -49,7 +50,8 @@ pub(crate) struct Outputs {
     rescan_at: Option<Instant>,
     /// When the ones that are changing should be still.
     settles_at: Option<Instant>,
-    warned: bool,
+    /// How many times in a row Windows refused any.
+    refused: u32,
 }
 
 impl Outputs {
@@ -66,7 +68,7 @@ impl Outputs {
             scanned_at: Instant::now(),
             rescan_at: None,
             settles_at: None,
-            warned: false,
+            refused: 0,
         };
         outputs.rescan();
         outputs
@@ -88,16 +90,18 @@ impl Outputs {
             }
             Err(error) => vec![error],
         };
-        let was_warned = std::mem::replace(&mut self.warned, !refusals.is_empty());
         if refusals.is_empty() {
+            self.refused = 0;
             return;
         }
-        if !was_warned {
+        if self.refused == 0 {
             for error in refusals {
                 tracing::warn!(%error, "an audio output could not be watched; trying again");
             }
         }
-        let retry_at = self.scanned_at + RETRY_AFTER;
+        let wait = RETRY_AFTER.saturating_mul(2_u32.saturating_pow(self.refused));
+        self.refused = self.refused.saturating_add(1);
+        let retry_at = self.scanned_at + wait.min(RETRY_AT_LEAST_EVERY);
         self.rescan_at = Some(self.rescan_at.map_or(retry_at, |at| at.min(retry_at)));
     }
 
@@ -259,9 +263,29 @@ mod tests {
         wait(&mut outputs, RETRY_AFTER);
         assert_eq!(diary.read(), ["2 starts", "1 stops"]);
         diary.refuses_one.set(false);
-        wait(&mut outputs, RETRY_AFTER);
+        wait(&mut outputs, RETRY_AFTER * 2);
         assert_eq!(diary.read(), ["3 starts", "2 stops"]);
         assert_eq!(outputs.next_work(), None);
+    }
+
+    #[test]
+    fn an_output_that_goes_on_refusing_is_tried_less_and_less_often() {
+        let diary = Diary::default();
+        diary.refuses_one.set(true);
+        let mut outputs = outputs(&diary);
+        let mut waits = Vec::new();
+        for _ in 0..6 {
+            let next = outputs.next_work().unwrap();
+            waits.push(next.as_secs_f64().round());
+            wait(&mut outputs, next);
+        }
+        assert_eq!(waits, [5.0, 10.0, 20.0, 40.0, 60.0, 60.0]);
+
+        diary.refuses_one.set(false);
+        outputs.rescan();
+        diary.refuses_one.set(true);
+        outputs.rescan();
+        assert!(outputs.next_work().is_some_and(|next| next <= RETRY_AFTER));
     }
 
     #[test]

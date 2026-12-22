@@ -265,6 +265,21 @@ fn a_game_never_heard_is_protected_measured_and_remembered() {
 }
 
 #[test]
+fn turning_a_game_down_while_it_is_measured_does_not_make_it_seem_louder() {
+    let mut engine = Engine::start();
+    let audio = engine.opens(GAME, "game", 1.0);
+    audio.play(-20.0);
+    engine.until(|engine| {
+        let mut measured = engine.orchestrator.measurements.values();
+        measured.any(|listening| listening.heard > Duration::ZERO)
+    });
+    audio.moved(ChangedBy::Mixer, 0.01);
+    engine.until(|engine| engine.loudness(&game()).is_some());
+    let loudness = engine.loudness(&game()).unwrap();
+    assert!((loudness - -20.0).abs() < 1.0, "{loudness}");
+}
+
+#[test]
 fn a_game_that_was_measured_opens_at_its_volume() {
     let mut engine = Engine::remembering(twice_too_loud);
     let audio = engine.opens(GAME, "game", 1.0);
@@ -515,6 +530,24 @@ fn a_new_volume_of_the_player_reaches_the_open_game() {
 }
 
 #[test]
+fn what_the_player_chooses_while_a_game_opens_reaches_it() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    // Its first gain is set, and the engine did not get to it yet.
+    let audio = engine.opens(GAME, "game", 1.0);
+    let quieter = GainPolicy::default().reference().get() + HALF;
+    engine.orchestrator.on_command(ToEngine::SetReference {
+        lufs: quieter.get(),
+    });
+    engine.catch_up();
+    assert!(is_at(&audio, 0.25), "it plays at {}", audio.slider());
+
+    let voice_chat = engine.opens(GAME, "voice chat", 1.0);
+    let game = key(&game());
+    engine.orchestrator.on_command(ToEngine::Ignore { game });
+    engine.until(|_| is_at(&voice_chat, 1.0));
+}
+
+#[test]
 fn choosing_the_first_protection_does_not_count_as_choosing_the_volume() {
     let mut engine = Engine::start();
     let audio = engine.opens(GAME, "game", 1.0);
@@ -531,6 +564,8 @@ fn what_a_launcher_plays_says_nothing_about_the_game() {
     engine.until(|engine| matches!(engine.heard()[..], [Some(_)]));
     let measured_through = *engine.orchestrator.open.keys().next().unwrap();
     assert_eq!(engine.loudness(&steam_game()), None);
+    // There is nothing more to hear from it, however long it stays open.
+    engine.until(|_| launcher.ears() == 0);
 
     // The game is as protected as any other that was never heard.
     let audio = engine.opens(STEAM_GAME, "hades", 1.0);

@@ -48,7 +48,7 @@ const GLIDE_EVERY: Duration = Duration::from_millis(66);
 /// and has to be recorded.
 const CHECK_EVERY: Duration = Duration::from_secs(1);
 /// Dealing with an event takes far less. Longer, and the games waited, which the log tells.
-const HELD_UP_AFTER: Duration = Duration::from_millis(250);
+const HELD_UP_AFTER: Duration = Duration::from_millis(50);
 
 /// What an orchestrator is put together from.
 pub(crate) struct Parts {

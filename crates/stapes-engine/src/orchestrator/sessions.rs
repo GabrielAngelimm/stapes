@@ -31,8 +31,10 @@ impl Orchestrator {
         }
         // Its voice chat may open later, and it is still the same game.
         let game_just_opened = fresh && self.sessions_of(opened.session.game()).next().is_none();
-        self.records.seen(&opened.identity);
+        let identity = opened.identity.clone();
+        // Before anything that can wait: the game may move its slider right now.
         let id = self.track(opened);
+        self.records.seen(&identity);
         self.refresh_listening();
         self.publish_all();
         if game_just_opened {
@@ -55,10 +57,41 @@ impl Orchestrator {
             // From the shield it glides, so there is no gain to set now.
             let _ = open.session.on_measured(reading, self.now());
         }
+        self.catch_up_with_the_player(&mut open);
         record_volume(&self.records, &open);
         let id = open.session.id();
         self.open.insert(id, open);
         id
+    }
+
+    /// Takes in what the player chose after the fast path decided about a session: only the ones
+    /// that were being managed by then followed it.
+    fn catch_up_with_the_player(&mut self, open: &mut Tracked) {
+        let now = self.now();
+        let game = open.session.game().clone();
+        let (policy, adjustment, is_ignored, is_game) = {
+            let knowledge = self.records.knowledge.lock();
+            (
+                knowledge.policy(),
+                knowledge.adjustment(&game),
+                knowledge.is_ignored(&game),
+                knowledge.is_game(&game),
+            )
+        };
+        let session = &mut open.session;
+        let gains = [
+            session.set_policy(policy),
+            session.set_adjustment(adjustment),
+        ];
+        for gain in gains.into_iter().flatten() {
+            set_gain(&self.records, open, gain);
+        }
+        if is_ignored {
+            open.session.ignore(now);
+        }
+        if !is_game {
+            open.leave(now);
+        }
     }
 
     /// Something the player wants left alone opened. The library still shows when a game was
@@ -149,6 +182,9 @@ impl Orchestrator {
         let Some((game, listening)) = self.measured_through(session) else {
             return;
         };
+        if reading.is_final {
+            drop(listening.listener.take());
+        }
         // What a launcher plays says nothing about the game it comes with.
         reading.is_final &= !listening.is_helper;
         let game = game.clone();

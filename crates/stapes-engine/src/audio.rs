@@ -111,6 +111,7 @@ impl Ears for ProcessCapture {
 pub(crate) mod fake {
     //! A game that only pretends to play.
 
+    use std::cell::Cell;
     use std::f32::consts::TAU;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
@@ -280,12 +281,19 @@ pub(crate) mod fake {
             let mut mixer = self.mixer.lock().unwrap();
             mixer.ears += 1;
             mixer.most_ears = mixer.most_ears.max(mixer.ears);
-            Ok(Box::new(FakeEars(Arc::clone(&self.mixer))))
+            Ok(Box::new(FakeEars {
+                played_at: Cell::new(mixer.volume),
+                mixer: Arc::clone(&self.mixer),
+            }))
         }
     }
 
-    /// Hears half a second at a time, whenever asked.
-    struct FakeEars(Arc<Mutex<Mixer>>);
+    /// Hears half a second at a time, whenever asked. It played where the slider was the time
+    /// before.
+    struct FakeEars {
+        mixer: Arc<Mutex<Mixer>>,
+        played_at: Cell<Volume>,
+    }
 
     /// In frames, at the capture's 48 kHz.
     const HALF_A_SECOND: u16 = 24_000;
@@ -294,19 +302,20 @@ pub(crate) mod fake {
 
     impl Drop for FakeEars {
         fn drop(&mut self) {
-            self.0.lock().unwrap().ears -= 1;
+            self.mixer.lock().unwrap().ears -= 1;
         }
     }
 
     impl Ears for FakeEars {
         fn drain(&self, sink: &mut dyn FnMut(Packet<'_>)) -> Result<(), AudioError> {
-            let mixer = self.0.lock().unwrap();
+            let mixer = self.mixer.lock().unwrap();
+            let volume = self.played_at.replace(mixer.volume);
             let Some(loudness) = mixer.loudness else {
                 sink(Packet::Silence(HALF_A_SECOND.into()));
                 return Ok(());
             };
             // At 1 kHz, a stereo tone with a peak of −23 dBFS reads −23 LUFS (EBU Tech 3341).
-            let peak = Decibels::new(loudness).to_amplitude() * mixer.volume.get();
+            let peak = Decibels::new(loudness).to_amplitude() * volume.get();
             let samples: Vec<f32> = (0..HALF_A_SECOND)
                 .map(|frame| peak * (TAU * f32::from(frame % CYCLE) / f32::from(CYCLE)).sin())
                 .flat_map(|sample| [sample; 2])

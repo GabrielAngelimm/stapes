@@ -20,7 +20,8 @@ pub(super) struct Listening {
     pub(super) is_helper: bool,
     /// How much audible sound was heard so far.
     pub(super) heard: Duration,
-    _listener: Listener,
+    /// `None` once there is nothing more to hear from it.
+    pub(super) listener: Option<Listener>,
 }
 
 impl Orchestrator {
@@ -92,7 +93,7 @@ impl Orchestrator {
             session: main.session.id(),
             is_helper: main.identity.is_helper,
             heard: Duration::ZERO,
-            _listener: listener,
+            listener: Some(listener),
         })
     }
 
