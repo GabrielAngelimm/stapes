@@ -55,7 +55,7 @@
     <p class="caption muted">O Stapes baixa até aqui os jogos mais altos. Os mais baixos ficam como estão.</p>
   </div>
 
-  <section class="board" class:dragging={yours.held} style:--level={yours.level / LEVEL_MAX} aria-label="Escolher o seu volume">
+  <section class="board" class:dragging={yours.held} style:--ref={yours.level / LEVEL_MAX} aria-label="Escolher o seu volume">
     <div class="line" aria-hidden="true"><i></i></div>
 
     <div class="row control">
@@ -105,7 +105,7 @@
       {@const volume = settledVolume(game, yours.lufs)}
       <button class="row game st-hit" type="button" style:--i={Math.min(index, LAST_TO_WAIT)} onclick={() => onopen(game.game)}>
         <span class="who">
-          <Cover game={game.game} title={game.title} art={game.art} />
+          <Cover game={game.game} title={game.title} art={game.art} lazy />
           <span class="names">
             <span class="st-row__name">{game.title}</span>
             {#if game.ignored}<span class="st-row__meta">{UNPROTECTED}</span>{/if}
@@ -144,7 +144,7 @@
     grid-column: 2;
     align-self: stretch;
     width: 2px;
-    margin-left: calc(var(--level) * 100% - 1px);
+    margin-left: calc(var(--ref) * 100% - 1px);
     background: var(--muff-ink);
     transform-origin: top;
     animation: drop 0.7s var(--ease-settle) 0.08s backwards;

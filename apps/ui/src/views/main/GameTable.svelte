@@ -8,7 +8,7 @@
   import Cover from "../../lib/components/Cover.svelte";
   import LevelBar from "../../lib/components/LevelBar.svelte";
   import StateSign from "../../lib/components/StateSign.svelte";
-  import { describeChange } from "../../lib/format";
+  import { UNMEASURED, describeChange } from "../../lib/format";
   import type { LibraryEntry } from "../../lib/game";
   import { openAhead } from "../../lib/image.svelte";
   import { LEVEL_MAX, isMeasured, levelOf, settledVolume, toLevel } from "../../lib/levels";
@@ -102,7 +102,7 @@
             <span class="level" class:gain={volume.lowered} in:fade>{volume.playing}</span>
             <span class="about" in:fade>{describeChange(volume)}</span>
           {:else}
-            <span class="about" aria-label="Ainda sem medição">—</span>
+            <span class="about" aria-label={UNMEASURED}>—</span>
           {/if}
         </span>
       </div>
@@ -123,7 +123,7 @@
      diferença entre os jogos, e o estado continua perto do nome. */
   .th,
   .tr {
-    --columns: minmax(0, var(--name)) var(--state) minmax(27cqw, 1fr) var(--level);
+    --columns: minmax(0, var(--name)) var(--state) minmax(27cqw, 1fr) var(--volume);
     display: grid;
     grid-template-columns: var(--columns);
     gap: var(--space-4);
@@ -231,7 +231,7 @@
   @container page (width < 780px) {
     .th,
     .tr {
-      --columns: minmax(0, 1fr) 182px 22cqw var(--level);
+      --columns: minmax(0, 1fr) 182px 22cqw var(--volume);
     }
     .lines .about {
       display: none;
@@ -241,7 +241,7 @@
   @container page (width < 680px) {
     .th,
     .tr {
-      --columns: minmax(0, 1fr) 182px var(--level);
+      --columns: minmax(0, 1fr) 182px var(--volume);
     }
     .cell-bar,
     .yours {
@@ -252,7 +252,7 @@
   @container page (width < 480px) {
     .th,
     .tr {
-      --columns: minmax(0, 1fr) var(--level);
+      --columns: minmax(0, 1fr) var(--volume);
     }
     .state,
     .cell-state :global(.st-sign) {

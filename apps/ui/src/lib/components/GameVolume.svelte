@@ -179,7 +179,7 @@
     </div>
     {#if !note.shown}{@render children?.()}{/if}
   </div>
-  <span class="st-said" aria-live="polite">{said}</span>
+  <span class="st-spoken" aria-live="polite">{said}</span>
 </div>
 
 <style>

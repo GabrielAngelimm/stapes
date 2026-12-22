@@ -70,6 +70,7 @@ export const UNPROTECTED = "Sem proteção";
 export const NOT_A_GAME = "Não é um jogo";
 /** Um jogo que ninguém mediu ainda, ao abrir. */
 export const OPENS_LOW = "Começa baixo até ser medido";
+export const UNMEASURED = "Ainda sem medição";
 
 const STANDINGS: Record<Standing, string> = {
   adjusted: "Ajustado por você",

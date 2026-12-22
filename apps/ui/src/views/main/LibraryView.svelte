@@ -132,7 +132,7 @@
     /* As colunas da lista. Numa janela larga, o jogo tocando usa as mesmas: a linha do volume é uma só. */
     --name: calc(220px + 10cqw);
     --state: 214px;
-    --level: 64px;
+    --volume: 64px;
     container: page / inline-size;
     display: flex;
     flex-direction: column;

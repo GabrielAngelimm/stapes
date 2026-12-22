@@ -10,7 +10,7 @@
   import GameVolume from "../../lib/components/GameVolume.svelte";
   import Icon from "../../lib/components/Icon.svelte";
   import WayBack from "../../lib/components/WayBack.svelte";
-  import { NOT_A_GAME, describeWhen, explainVolume, formatTechnical } from "../../lib/format";
+  import { NOT_A_GAME, UNMEASURED, describeWhen, explainVolume, formatTechnical } from "../../lib/format";
   import type { LibraryEntry } from "../../lib/game";
   import type { Sound } from "../../lib/levels";
   import type { ToEngine } from "../../lib/protocol";
@@ -99,7 +99,9 @@
         </dl>
       </details>
     {:else}
-      <button class="st-pad st-pad--half" type="button" disabled>{@render details()}</button>
+      <button class="st-pad st-pad--half" type="button" aria-disabled="true">
+        {@render details()}<span class="st-spoken">{UNMEASURED}</span>
+      </button>
     {/if}
   </footer>
 {/if}

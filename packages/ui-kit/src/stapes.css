@@ -20,7 +20,7 @@ input, dd { user-select: text; }
 * { box-sizing: border-box; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button, label, summary { cursor: pointer; }
-button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
+.st-pad[aria-disabled="true"] { cursor: default; }
 
 /* Larguras do Archivo: os títulos são um pouco largos, a interface é normal */
 .title { font-stretch: 112%; }
@@ -40,17 +40,17 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 calc(-1 * var(--front)) 0 var(--lip), inset 0 1px 0 rgba(255,255,255,.05);
   transition: background-color .14s, color .14s, box-shadow .12s var(--ease-settle);
 }
-:is(.st-btn, .st-pad, .st-key):not(:disabled, [aria-disabled="true"]):hover { --face: var(--control-hover); }
-:is(.st-btn, .st-pad, .st-key):not(:disabled, [aria-disabled="true"]):active {
+:is(.st-btn, .st-pad, .st-key):not([aria-disabled="true"]):hover { --face: var(--control-hover); }
+:is(.st-btn, .st-pad, .st-key):not([aria-disabled="true"]):active {
   --front: 1px;
   box-shadow: inset 0 0 0 1px var(--control-edge), inset 0 -1px 0 var(--lip), inset 0 3px 5px rgba(0,0,0,.22);
   transition-duration: .04s;
 }
-/* Com `aria-disabled`, a tecla está apagada e ainda recebe o foco: ela diz por quê, ou acabou de ser usada. */
-.st-btn:is(:disabled, [aria-disabled="true"]) { color: var(--ink-muted); opacity: .5; }
+/* Uma tecla se apaga com `aria-disabled`, e não com `disabled`: ela ainda recebe o foco, para dizer por quê. */
+.st-btn[aria-disabled="true"] { color: var(--ink-muted); opacity: .5; }
 /* A larga perde a face, e não as letras: o motivo escrito nela continua fácil de ler. */
-.st-pad:is(:disabled, [aria-disabled="true"]) { --face: transparent; --lip: transparent; color: var(--ink-muted); }
-.st-pad:is(:disabled, [aria-disabled="true"]) :is(.st-sign, .st-pad__name, .st-ico) { opacity: .55; }
+.st-pad[aria-disabled="true"] { --face: transparent; --lip: transparent; color: var(--ink-muted); }
+.st-pad[aria-disabled="true"] :is(.st-sign, .st-pad__name, .st-ico) { opacity: .55; }
 
 .st-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
@@ -59,11 +59,11 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
   font: 550 13px/1 var(--font-sans); letter-spacing: -.005em; white-space: nowrap;
 }
 .st-btn .st-ico { color: var(--ink-muted); transition: color .14s; }
-.st-btn:not(:disabled, [aria-disabled="true"]):hover .st-ico { color: var(--muff-ink); }
+.st-btn:not([aria-disabled="true"]):hover .st-ico { color: var(--muff-ink); }
 /* Uma só tecla amarela por tela. */
 .st-btn--primary { --face: var(--muff); --lip: var(--muff-lip); color: var(--on-muff); font-weight: 620; }
-.st-btn--primary:not(:disabled):hover { --face: color-mix(in oklab, var(--muff), white 14%); }
-.st-btn--primary .st-ico, .st-btn--primary:not(:disabled):hover .st-ico { color: var(--on-muff); }
+.st-btn--primary:hover { --face: color-mix(in oklab, var(--muff), white 14%); }
+.st-btn--primary .st-ico, .st-btn--primary:hover .st-ico { color: var(--on-muff); }
 .st-btn--icon { width: 36px; padding: 0 0 2px; }
 .st-btn--sm { height: 30px; padding: 0 10px 1px; font-size: 12px; }
 
@@ -84,7 +84,7 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
 .st-sign .tone { fill: currentColor; fill-opacity: .12; }
 .st-sign .bars { stroke-width: 2; stroke-linecap: butt; transition: stroke .16s; }
 .st-sign .slash { transition: stroke .16s; }
-.st-pad:not(:disabled, [aria-disabled="true"]):hover .st-sign :is(.bars, .slash) { stroke: var(--muff-ink); }
+.st-pad:not([aria-disabled="true"]):hover .st-sign :is(.bars, .slash) { stroke: var(--muff-ink); }
 
 /* Um botão no meio do texto */
 .st-link {
@@ -119,7 +119,7 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
 .st-seg .num { margin-left: 6px; font: 500 11px var(--font-mono); color: var(--ink-muted); }
 
 /* Só um leitor de tela lê isto. */
-.st-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.st-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Um radio de verdade, invisível: o rótulo em volta é quem aparece e mostra o foco */
 .st-radio { position: absolute; opacity: 0; pointer-events: none; }
@@ -252,7 +252,7 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
 .st-cover {
   flex: none; width: 32px; height: 32px; border-radius: var(--radius-sm);
   display: grid; place-items: center; color: #f3efe6;
-  font: 600 10px/1 var(--font-mono); letter-spacing: .02em; overflow: hidden;
+  font: 500 10px/1 var(--font-mono); letter-spacing: .02em; overflow: hidden;
 }
 /* A arte vertical da Steam tem o título no alto: o recorte quadrado fica no meio-alto. */
 .st-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }

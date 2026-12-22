@@ -3,6 +3,7 @@
   altura, e nada em volta se mexe. Quando a medição termina, o número sobe no lugar dela.
 -->
 <script lang="ts">
+  import { UNMEASURED } from "../format";
   import type { Game } from "../game";
   import { gameVolume } from "../levels";
   import { rise } from "../motion";
@@ -20,6 +21,6 @@
   {:else if volume}
     <div in:rise><VolumeReadout {volume} large /></div>
   {:else}
-    <span class="heading muted">Ainda sem medição</span>
+    <span class="heading muted">{UNMEASURED}</span>
   {/if}
 </div>

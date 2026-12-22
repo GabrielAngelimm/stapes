@@ -22,6 +22,8 @@
 
   let card = $state<HTMLElement>();
   let width = $state(0);
+  /** Com esta largura, o medidor fica em cima das barras da lista: a mesma da `@container` no estilo. */
+  const OVER_THE_BARS = 1200;
   /** A arte na forma que cabe na página agora. */
   const shownArt = () =>
     [...(card?.querySelectorAll<HTMLElement>(".now-art, .st-cover") ?? [])].find((art) => art.offsetWidth > 0) ?? null;
@@ -52,12 +54,12 @@
       <VolumeFigure {game} />
     </div>
     <div class="meter">
-      <!-- Alinhado com as barras da lista, ele mostra cada número, como elas. -->
+      <!-- Alinhado com as barras, ele mostra cada número, como elas. -->
       <LevelMeter
         sound={live ?? knownSound(game)}
         live={live !== null}
         {referenceLufs}
-        fine={width >= 1200}
+        fine={width >= OVER_THE_BARS}
         large
         labelled
       />
@@ -165,7 +167,7 @@
       position: absolute;
       top: 50%;
       left: var(--bars);
-      right: calc(var(--level) + var(--space-4));
+      right: calc(var(--volume) + var(--space-4));
       transform: translateY(-50%);
     }
     .now-top {

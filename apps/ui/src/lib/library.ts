@@ -1,7 +1,7 @@
 // A biblioteca da janela principal: ordem, filtros, busca e o estado escrito de cada jogo.
 // Sem nada de tela aqui, para que as regras sejam testáveis.
 
-import { NOT_A_GAME, OPENS_LOW, UNPROTECTED, describeLouder, describeVolume } from "./format";
+import { NOT_A_GAME, OPENS_LOW, UNMEASURED, UNPROTECTED, describeLouder, describeVolume } from "./format";
 import type { LibraryEntry } from "./game";
 import { automaticLevel, isMeasured, loweredBy, standingOf, type Measured } from "./levels";
 
@@ -85,7 +85,7 @@ export function describeState(game: LibraryEntry, referenceLufs: number): Writte
   }
   return game.lastSeenMs === null
     ? { sign: "unmeasured", text: "Nunca aberto", about: "Na primeira vez, abre mais baixo" }
-    : { sign: "unmeasured", text: "Ainda sem medição", about: "Abre mais baixo até ser medido" };
+    : { sign: "unmeasured", text: UNMEASURED, about: "Abre mais baixo até ser medido" };
 }
 
 function describeMeasured(game: Measured<LibraryEntry>, referenceLufs: number): WrittenState {

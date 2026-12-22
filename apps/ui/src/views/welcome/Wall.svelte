@@ -9,7 +9,7 @@
 
   import LevelMeter from "../../lib/components/LevelMeter.svelte";
   import VolumeSlider from "../../lib/components/VolumeSlider.svelte";
-  import { LEVEL_MAX, firstOpeningExample, levelOf, toLufs, type Sound } from "../../lib/levels";
+  import { firstOpeningExample, levelOf, toLufs, type Sound } from "../../lib/levels";
   import { fade } from "../../lib/motion";
   import type { YourVolume } from "../../lib/tuning.svelte";
 
@@ -68,7 +68,7 @@
   );
 </script>
 
-<div class="wall" class:choosing={story === "volume"} style:--level={level / LEVEL_MAX}>
+<div class="wall" class:choosing={story === "volume"}>
   <div class="numbers" aria-hidden="true">
     <span class="mark" style:left="{heard}%"><b>{Math.round(heard)}</b><span>{caption}</span></span>
     <span class="mark gain" class:near={sound !== null || alone.current - heard < APART} style:left="{alone.current}%">

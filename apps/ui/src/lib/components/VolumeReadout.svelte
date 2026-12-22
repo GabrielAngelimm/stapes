@@ -1,12 +1,13 @@
 <!--
   O volume de um jogo: `87 → 47` quando o Stapes o baixa (amarelo é o volume em que ele toca),
   ou só `22` quando ele fica como está. O grande conta até o número novo; os das listas trocam na
-  hora, para acompanhar quem arrasta.
+  hora, para acompanhar quem arrasta. Para quem ouve a tela, a seta vira palavra.
 -->
 <script lang="ts">
   import { cubicOut } from "svelte/easing";
   import { Tween, prefersReducedMotion } from "svelte/motion";
 
+  import { UNMEASURED } from "../format";
   import type { GameVolume } from "../levels";
   import Icon from "./Icon.svelte";
 
@@ -22,25 +23,13 @@
 
 <span class="st-volume" class:st-volume--lg={large}>
   {#if !volume}
-    <span class="muted" aria-label="Ainda sem medição">—</span>
+    <span class="muted" aria-label={UNMEASURED}>—</span>
   {:else if volume.lowered}
-    <span class="sr">De</span>
+    <span class="st-spoken">De</span>
     <span class="muted">{volume.original}</span>
-    <Icon name="arrow" /><span class="sr">para</span>
+    <Icon name="arrow" /><span class="st-spoken">para</span>
     <span class="gain">{playing}</span>
   {:else}
     <span class:muted={!large}>{playing}</span>
   {/if}
 </span>
-
-<style>
-  /* Só para leitores de tela: a seta vira palavra. */
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-</style>
