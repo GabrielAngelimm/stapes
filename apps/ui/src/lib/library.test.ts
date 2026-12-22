@@ -40,6 +40,9 @@ describe("os filtros", () => {
     const program = game({ isGame: false, ignored: true, loudnessLufs: -12 });
     expect(countByFilter([program])).toEqual({ all: 0, measured: 0, never: 0, ignored: 0, notGames: 1 });
   });
+  it("entre os nunca abertos, só os que o Stapes nunca viu tocar", () => {
+    expect([r6, forHonor, hades, elden, dsx].filter((game) => matchesFilter(game, "never"))).toEqual([hades, elden]);
+  });
   it("um jogo sem proteção não aparece entre os nunca abertos", () => {
     expect(matchesFilter(game({ ignored: true }), "never")).toBe(false);
   });

@@ -35,6 +35,15 @@ describe("uma escolha que o motor guarda", () => {
     expect(volume.current).toBe(55);
   });
 
+  it("um arrasto logo depois de um clique não volta sozinho no meio do caminho", () => {
+    const volume = new Optimistic(() => 47);
+    volume.choose(60);
+    vi.advanceTimersByTime(1000);
+    volume.hold(70);
+    vi.advanceTimersByTime(1000);
+    expect(volume).toMatchObject({ current: 70, held: true });
+  });
+
   it("fica na mão do jogador enquanto ele arrasta, e volta se algo a tira dele", () => {
     const volume = new Optimistic(() => 47);
     volume.hold(70);

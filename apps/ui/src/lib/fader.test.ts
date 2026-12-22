@@ -58,13 +58,15 @@ describe("pull", () => {
 
   it("com Esc, desiste do arrasto, e quem está em volta não chega a saber", () => {
     const { told, send } = build();
-    const around = vi.fn();
-    window.addEventListener("keydown", around);
-    const press = () => window.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" }));
-    press();
-    expect(around).toHaveBeenCalledOnce();
+    /** Aperta Esc e diz se quem está em volta da capa chega a saber. */
+    const press = () => {
+      const event = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
+      window.dispatchEvent(event);
+      return !event.cancelBubble;
+    };
+    expect(press()).toBe(true);
     send("pointerdown", 150);
-    press();
+    expect(press()).toBe(false);
     send("pointerup", 180);
     expect(told).toEqual(["anda 0.25", "desiste"]);
   });

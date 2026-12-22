@@ -1,6 +1,7 @@
 // O contrato com o motor, espelho de `crates/stapes-ipc`: só as mensagens que chegam às telas ou saem delas.
 // Abrir a janela principal, ligar os medidores e fechar tudo são assunto da parte Rust da interface.
-// Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION.
+// Qualquer mudança aqui acompanha uma mudança lá e, se for incompatível, sobe PROTOCOL_VERSION. O motor escreve
+// um exemplo de cada mensagem em `protocol.samples.ts`, que só compila se os dois lados concordam.
 
 export const PROTOCOL_VERSION = 8;
 

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import policy from "../../../../crates/stapes-core/src/policy.rs?raw";
 import {
+  ADJUSTMENT,
+  DEFAULT_REFERENCE,
+  FIRST_OPENING,
   YOUR_VOLUME,
   automaticLevel,
   clampTo,
@@ -29,6 +33,27 @@ import type { SessionView } from "./protocol";
 
 /** "Seu volume" em 47, como nos exemplos do ADR 0012. */
 const REFERENCE = toLufs(47);
+
+describe("os limites são os do motor", () => {
+  /** O número de uma constante de `policy.rs`. */
+  const limit = (constant: string) => Number(new RegExp(`const ${constant}\\b.*?new\\((.*?)\\)`).exec(policy)?.[1]);
+
+  it("no volume do jogador", () => {
+    const accepted = { min: limit("MIN: Lufs"), max: limit("MAX: Lufs") };
+    for (const level of [YOUR_VOLUME.min, YOUR_VOLUME.max]) {
+      expect(clampTo(accepted, toLufs(level))).toBe(toLufs(level));
+    }
+    expect(DEFAULT_REFERENCE).toBe(limit("DEFAULT: Self"));
+  });
+  it("no ajuste de um jogo, e em quanto ele pode ser baixado", () => {
+    expect(ADJUSTMENT).toEqual({ min: limit("MIN: Decibels"), max: limit("MAX: Decibels") });
+    expect(gainFor(0, 0, -100)).toBe(limit("DEFAULT_FLOOR"));
+  });
+  it("em cada proteção da primeira vez", () => {
+    const accepted = { min: limit("MAX_BLIND_SHIELD"), max: limit("MIN_BLIND_SHIELD") };
+    for (const { db } of FIRST_OPENING) expect(clampTo(accepted, db)).toBe(db);
+  });
+});
 
 describe("a escala do jogador", () => {
   it("dá aos jogos de verdade os números do ADR 0012", () => {
