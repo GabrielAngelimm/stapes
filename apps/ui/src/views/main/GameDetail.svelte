@@ -132,13 +132,6 @@
     transform: scaleY(-1);
     filter: blur(22px) saturate(1.35);
   }
-  /* Numa janela baixa, a arte cede um pouco da altura para o resto caber. */
-  @media (height < 640px) {
-    .hero {
-      aspect-ratio: auto;
-      height: 17vh;
-    }
-  }
 
   .close {
     position: absolute;

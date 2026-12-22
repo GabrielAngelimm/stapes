@@ -159,14 +159,6 @@
     place-content: center;
     min-height: 68px;
   }
-  @media (height < 640px) {
-    .scroll {
-      --gap: var(--space-3);
-    }
-    .who {
-      min-height: 46px;
-    }
-  }
   .names {
     display: grid;
     gap: var(--space-1);
@@ -190,6 +182,24 @@
     padding: var(--space-4);
     border-radius: var(--radius-md);
     background: var(--surface-raised);
+  }
+  /* Numa janela baixa, as folgas encolhem para a ficha caber embaixo da arte inteira. */
+  @media (height < 660px) {
+    .scroll {
+      --gap: var(--space-3);
+    }
+    .who {
+      min-height: 46px;
+    }
+    .card {
+      padding-block: var(--space-3);
+    }
+    .card :global(.game-volume) {
+      gap: var(--space-3);
+    }
+    .scroll :global(.st-pad) {
+      min-height: 0;
+    }
   }
 
   /* Duas teclas iguais. Os detalhes abrem embaixo das duas, e a seta aponta para cima, que é para onde a
