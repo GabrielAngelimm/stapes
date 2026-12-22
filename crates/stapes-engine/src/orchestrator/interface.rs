@@ -216,15 +216,17 @@ impl Orchestrator {
     }
 
     fn update_tray(&mut self) {
-        let is_protected = |open: &Tracked| !open.session.is_ignored();
-        let state = if self.open.values().any(is_protected) {
-            TrayState::Protecting
-        } else {
+        let playing = self.playing();
+        let protected = playing.iter().filter(|open| !open.session.is_ignored());
+        let games: Vec<_> = protected.map(|open| open.identity.title.clone()).collect();
+        let state = if games.is_empty() {
             TrayState::Idle
+        } else {
+            TrayState::Protecting(games)
         };
         if self.tray_state != state {
             if let Some(tray) = &self.tray {
-                tray.set_state(state);
+                tray.set_state(state.clone());
             }
             self.tray_state = state;
         }

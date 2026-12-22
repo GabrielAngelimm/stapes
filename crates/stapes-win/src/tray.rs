@@ -2,7 +2,8 @@
 //!
 //! Runs on its own thread with a hidden window, the way the Windows shell
 //! expects. The icon shows whether a game is protected, opens the panel on a
-//! left click, and offers a small menu on a right click.
+//! left click, and offers a small menu on a right click. The keyboard does
+//! both too.
 //!
 //! The window is a top-level one that is never shown, not a message-only one:
 //! only top-level windows hear that Explorer restarted (the icon has to be added
@@ -13,46 +14,49 @@ use core::ffi::c_void;
 use core::mem::size_of;
 use std::cell::RefCell;
 use std::io;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::{self, JoinHandle};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFY_ICON_MESSAGE,
-    NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
+    NIN_SELECT, NINF_KEY, NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+    NOTIFYICONDATAW_0, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
     DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, ENDSESSION_CLOSEAPP,
-    FindWindowW, GetCursorPos, GetMessageW, HICON, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR,
-    LoadImageW, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+    FindWindowW, GetMessageW, HICON, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR, LoadImageW,
+    MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetTimer,
     TPM_BOTTOMALIGN, TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
     WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP,
-    WM_SETTINGCHANGE, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_NULL, WM_SETTINGCHANGE, WM_SYSCOMMAND,
+    WM_TIMER, WNDCLASSW,
 };
 use windows_core::{PCWSTR, w};
 
 /// What the icon shows. The footplate of the mark carries the state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum TrayState {
     /// No game is being managed.
+    #[default]
     Idle,
-    /// A game is being held at its gain (yellow footplate).
-    Protecting,
+    /// These games are being held at their gain (yellow footplate).
+    Protecting(Vec<String>),
 }
 
 impl TrayState {
-    const ALL: [Self; 2] = [Self::Idle, Self::Protecting];
-
-    /// What the icon says when the mouse rests on it.
-    const fn tooltip(self) -> &'static str {
+    /// What the icon says when the mouse rests on it, and to a screen reader.
+    fn tooltip(&self) -> String {
         match self {
-            Self::Idle => "Stapes",
-            Self::Protecting => "Stapes protegendo um jogo",
+            Self::Idle => "Stapes".to_owned(),
+            Self::Protecting(games) => match games.as_slice() {
+                [game] => format!("Stapes protegendo {game}"),
+                games => format!("Stapes protegendo {} jogos", games.len()),
+            },
         }
     }
 }
@@ -60,7 +64,7 @@ impl TrayState {
 /// Something the player did with the icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
-    /// Left click: show the panel.
+    /// Left click, or Enter with the icon selected: show the panel.
     Open,
     /// "Abrir o Stapes" in the menu: show the main window.
     OpenWindow,
@@ -90,8 +94,10 @@ pub struct ThemedIcon {
 const WINDOW_CLASS: PCWSTR = w!("StapesTrayWindow");
 
 const WM_TRAY: u32 = WM_APP + 1;
-const WM_SET_STATE: u32 = WM_APP + 2;
+const WM_NEW_STATE: u32 = WM_APP + 2;
 const WM_REMOVE: u32 = WM_APP + 3;
+/// The icon was chosen with the keyboard. `NIN_SELECT` is the same with the mouse.
+const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 const MENU_OPEN: usize = 1;
 const MENU_QUIT: usize = 2;
 
@@ -107,9 +113,13 @@ pub fn is_present() -> bool {
     unsafe { FindWindowW(WINDOW_CLASS, None) }.is_ok()
 }
 
+/// What the icon has to show, shared with its thread.
+type SharedState = Arc<Mutex<TrayState>>;
+
 /// The live tray icon. Dropping it removes the icon and ends its thread.
 pub struct Tray {
     window: isize,
+    state: SharedState,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -127,7 +137,15 @@ impl Tray {
         on_event: impl Fn(TrayEvent) + Send + 'static,
     ) -> io::Result<Self> {
         let (ready_tx, ready_rx) = mpsc::channel();
-        let thread = thread::spawn(move || match create(icons, Box::new(on_event)) {
+        let state = SharedState::default();
+        let context = Context {
+            icons,
+            state: Arc::clone(&state),
+            on_event: Box::new(on_event),
+            // SAFETY: a static, null-terminated name.
+            taskbar_created: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) },
+        };
+        let thread = thread::spawn(move || match create(context) {
             Ok(window) => {
                 let _ = ready_tx.send(Ok(window.0 as isize));
                 show(window);
@@ -142,19 +160,21 @@ impl Tray {
             .map_err(|_| io::Error::other("the tray thread stopped before showing the icon"))??;
         Ok(Self {
             window,
+            state,
             thread: Some(thread),
         })
     }
 
     /// Changes the icon to show `state`.
     pub fn set_state(&self, state: TrayState) {
-        post(self.window, WM_SET_STATE, state as usize);
+        *self.state.lock().unwrap_or_else(PoisonError::into_inner) = state;
+        post(self.window, WM_NEW_STATE);
     }
 }
 
 impl Drop for Tray {
     fn drop(&mut self) {
-        post(self.window, WM_REMOVE, 0);
+        post(self.window, WM_REMOVE);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -164,8 +184,8 @@ impl Drop for Tray {
 /// What the window procedure needs. Lives on the tray thread only.
 struct Context {
     icons: TrayIcons,
-    state: TrayState,
-    on_event: Box<dyn Fn(TrayEvent)>,
+    state: SharedState,
+    on_event: Box<dyn Fn(TrayEvent) + Send>,
     /// The message Explorer broadcasts when it has a new, empty taskbar.
     taskbar_created: u32,
 }
@@ -174,7 +194,7 @@ thread_local! {
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
 }
 
-fn create(icons: TrayIcons, on_event: Box<dyn Fn(TrayEvent)>) -> io::Result<HWND> {
+fn create(context: Context) -> io::Result<HWND> {
     // SAFETY: the handle of our own executable, which stays loaded.
     let instance = unsafe { GetModuleHandleW(None) }?;
     let window_class = WNDCLASSW {
@@ -204,17 +224,10 @@ fn create(icons: TrayIcons, on_event: Box<dyn Fn(TrayEvent)>) -> io::Result<HWND
             None,
         )
     }?;
-    for icon in [icons.idle, icons.protecting] {
+    for icon in [context.icons.idle, context.icons.protecting] {
         Icon::load(icon, window)?;
     }
-    // SAFETY: a static, null-terminated name.
-    let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
-    CONTEXT.set(Some(Context {
-        icons,
-        state: TrayState::Idle,
-        on_event,
-        taskbar_created,
-    }));
+    CONTEXT.set(Some(context));
     Ok(window)
 }
 
@@ -274,10 +287,13 @@ fn taskbar_is_light() -> bool {
 /// is still starting, or busy), tries again in a moment.
 fn show(window: HWND) {
     let is_shown = notify(window, NIM_MODIFY) || notify(window, NIM_ADD);
+    // Without the version, the shell talks to the icon as in Windows 95, and Enter on it counts
+    // as a right click.
+    let is_ready = is_shown && notify(window, NIM_SETVERSION);
     // SAFETY: a timer of this thread's own window, without a callback. Setting it again only
     // restarts it, and killing one that is not running does nothing.
     unsafe {
-        if is_shown {
+        if is_ready {
             let _ = KillTimer(Some(window), RETRY_TIMER);
         } else {
             SetTimer(Some(window), RETRY_TIMER, RETRY_EVERY, None);
@@ -287,13 +303,14 @@ fn show(window: HWND) {
 
 /// Tells the shell about the icon in its current state. Returns whether the shell agreed.
 fn notify(window: HWND, message: NOTIFY_ICON_MESSAGE) -> bool {
-    let Some((state, icon)) = CONTEXT.with_borrow(|context| {
+    let Some((tooltip, icon)) = CONTEXT.with_borrow(|context| {
         let context = context.as_ref()?;
-        let icon = match context.state {
+        let state = context.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let icon = match *state {
             TrayState::Idle => context.icons.idle,
-            TrayState::Protecting => context.icons.protecting,
+            TrayState::Protecting(_) => context.icons.protecting,
         };
-        Some((context.state, Icon::load(icon, window).ok()?))
+        Some((state.tooltip(), Icon::load(icon, window).ok()?))
     }) else {
         return false;
     };
@@ -301,13 +318,17 @@ fn notify(window: HWND, message: NOTIFY_ICON_MESSAGE) -> bool {
         cbSize: u32::try_from(size_of::<NOTIFYICONDATAW>()).unwrap_or(0),
         hWnd: window,
         uID: 1,
-        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP,
         uCallbackMessage: WM_TRAY,
         hIcon: icon.0,
+        Anonymous: NOTIFYICONDATAW_0 {
+            uVersion: NOTIFYICON_VERSION_4,
+        },
         ..Default::default()
     };
-    // Shorter than `szTip`, so the zeros after it end the text.
-    for (slot, unit) in data.szTip.iter_mut().zip(state.tooltip().encode_utf16()) {
+    // The last one stays a zero, which ends the text.
+    let room = data.szTip.len() - 1;
+    for (slot, unit) in data.szTip[..room].iter_mut().zip(tooltip.encode_utf16()) {
         *slot = unit;
     }
     // SAFETY: `data` is initialized and has its own size. The shell copies it, icon included,
@@ -333,7 +354,17 @@ fn open(event: TrayEvent) {
     emit(event);
 }
 
-fn show_menu(window: HWND) {
+/// The place on the screen in a message's argument. A screen to the left of the main one, or
+/// above it, has negative coordinates.
+fn place_in(argument: WPARAM) -> POINT {
+    let [x0, x1, y0, y1, ..] = argument.0.to_le_bytes();
+    POINT {
+        x: i16::from_le_bytes([x0, x1]).into(),
+        y: i16::from_le_bytes([y0, y1]).into(),
+    }
+}
+
+fn show_menu(window: HWND, at: POINT) {
     // SAFETY: a popup menu built, shown and destroyed on this thread, with static texts.
     // `CONTEXT` is not borrowed, since `TrackPopupMenu` runs the window procedure until the
     // menu closes. The menu only closes on a click elsewhere if the window is in front, and
@@ -345,14 +376,12 @@ fn show_menu(window: HWND) {
         let _ = AppendMenuW(menu, MF_STRING, MENU_OPEN, w!("Abrir o Stapes"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, MENU_QUIT, w!("Sair e devolver os volumes"));
-        let mut cursor = POINT::default();
-        let _ = GetCursorPos(&raw mut cursor);
         let _ = SetForegroundWindow(window);
         let _ = TrackPopupMenu(
             menu,
             TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RIGHTALIGN,
-            cursor.x,
-            cursor.y,
+            at.x,
+            at.y,
             None,
             window,
             None,
@@ -380,10 +409,10 @@ extern "system" fn window_proc(
         return unsafe { DefWindowProcW(window, message, wparam, lparam) };
     };
     match message {
-        // The low word is the mouse message.
+        // The low word is what happened, with the mouse or the keyboard.
         WM_TRAY => match u32::try_from(lparam.0 & 0xFFFF).unwrap_or(0) {
-            WM_LBUTTONUP => open(TrayEvent::Open),
-            WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(window),
+            NIN_SELECT | NIN_KEYSELECT => open(TrayEvent::Open),
+            WM_CONTEXTMENU => show_menu(window, place_in(wparam)),
             _ => {}
         },
         WM_COMMAND => match wparam.0 & 0xFFFF {
@@ -391,24 +420,17 @@ extern "system" fn window_proc(
             MENU_QUIT => emit(TrayEvent::Quit),
             _ => {}
         },
-        WM_SET_STATE => {
-            let state = TrayState::ALL.get(wparam.0).copied();
-            CONTEXT.with_borrow_mut(|context| {
-                if let (Some(context), Some(state)) = (context, state) {
-                    context.state = state;
-                }
-            });
-            show(window);
-        }
         // A light taskbar, another scale or another screen asks for another icon, and the
         // timer for one more try.
-        WM_SETTINGCHANGE | WM_DPICHANGED | WM_DISPLAYCHANGE | WM_TIMER => show(window),
-        // An installer or `taskkill` asked the program to close: leave as from the menu, with
-        // every volume given back.
-        WM_CLOSE => emit(TrayEvent::Quit),
+        WM_NEW_STATE | WM_SETTINGCHANGE | WM_DPICHANGED | WM_DISPLAYCHANGE | WM_TIMER => {
+            show(window);
+        }
         // Alt+F4 right after the menu closed, with this window still in front. The player was
         // closing another one.
         WM_SYSCOMMAND => {}
+        // An installer or `taskkill` asked the program to close: leave as from the menu, with
+        // every volume given back.
+        WM_CLOSE => emit(TrayEvent::Quit),
         // So did an update, by way of the Restart Manager. When the player signs out instead,
         // the games are closing too and their volumes stay: that is how they start next time.
         WM_ENDSESSION => {
@@ -442,15 +464,39 @@ fn pump() {
     }
 }
 
-fn post(window: isize, message: u32, wparam: usize) {
+fn post(window: isize, message: u32) {
     // SAFETY: only leaves a message in the tray thread's queue. If the window is gone, the
     // call fails and nothing happens.
     let _ = unsafe {
         PostMessageW(
             Some(HWND(window as *mut c_void)),
             message,
-            WPARAM(wparam),
+            WPARAM(0),
             LPARAM(0),
         )
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_icon_names_the_game_or_counts_them() {
+        let protecting = |games: &[&str]| {
+            let games = games.iter().map(|&game| game.to_owned()).collect();
+            TrayState::Protecting(games).tooltip()
+        };
+        assert_eq!(protecting(&["Hades II"]), "Stapes protegendo Hades II");
+        assert_eq!(
+            protecting(&["Hades II", "Celeste"]),
+            "Stapes protegendo 2 jogos"
+        );
+    }
+
+    #[test]
+    fn a_place_can_be_on_a_screen_to_the_left_of_the_main_one() {
+        let place = place_in(WPARAM(0x0400_FF9C));
+        assert_eq!((place.x, place.y), (-100, 1024));
+    }
 }

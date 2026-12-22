@@ -110,7 +110,7 @@ impl Orchestrator {
             last_check: Instant::now(),
             watching: Watching::default(),
             notice: None,
-            tray_state: TrayState::Idle,
+            tray_state: TrayState::default(),
         }
     }
 
