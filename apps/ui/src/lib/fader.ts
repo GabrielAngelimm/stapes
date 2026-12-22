@@ -94,6 +94,11 @@ export function pull(rail: HTMLElement, { onmove, ondrop, oncancel }: Pull): { d
   };
 }
 
+/** Um botão que mexeu num fader e vai sumir passa o foco para a capa dele, no mesmo quadro (`<section>`). */
+export function focusCap(button: Element): void {
+  button.closest("section")?.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true });
+}
+
 /** O que o teclado faz com a capa. */
 export interface Walk {
   /** Um passo. `held`: a tecla está segurada, e a capa ainda não parou. */

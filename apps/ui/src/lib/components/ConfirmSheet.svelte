@@ -20,9 +20,9 @@
   const focus = (node: HTMLElement) => node.focus();
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
-    // Esc responde a pergunta, sem fechar o detalhe em volta dela.
+    // O teclado é da pergunta: Esc não fecha o detalhe em volta dela, e Ctrl+F não busca por trás.
+    event.stopPropagation();
     if (event.key === "Escape") {
-      event.stopPropagation();
       onanswer(false);
       return;
     }

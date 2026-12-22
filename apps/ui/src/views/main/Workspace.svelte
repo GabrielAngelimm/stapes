@@ -77,12 +77,23 @@
   export function focus() {
     body?.querySelector<HTMLElement>("[aria-current=page]")?.focus();
   }
+  /** Quem tinha o foco pode ter sumido com a mudança. */
+  function keepFocus() {
+    if (document.activeElement === document.body) focus();
+  }
+
+  // O jogo da gaveta saiu da biblioteca, como um que foi desinstalado: ela fecha com ele.
+  $effect(() => {
+    if (selected === null || library.some(({ game }) => game === selected)) return;
+    selected = null;
+    keepFocus();
+  });
 
   /** Vai aonde outra janela pediu. Se esta está nascendo (`opening`), já aparece lá, sem movimento nenhum. */
   export function visit(place: Place, opening: boolean) {
     if (place.type === "volume") {
       if (opening) section = "volume";
-      else go("volume");
+      else void go("volume");
     } else if (library.some(({ game }) => game === place.game)) {
       if (opening) void appearOn(place.game);
       else void openInLibrary(place.game);
@@ -95,9 +106,10 @@
   }
 
   /** Troca de seção: a página vem do lado do menu para onde o jogador foi. */
-  function go(next: Section) {
+  async function go(next: Section) {
     if (next === section) return;
-    void moveTo([placeOf(next) > placeOf(section) ? "down" : "up"], () => (section = next));
+    await moveTo([placeOf(next) > placeOf(section) ? "down" : "up"], () => (section = next));
+    keepFocus();
   }
 
   /**
@@ -126,7 +138,7 @@
         arrival = "drawer";
         selected = game;
       };
-      await moveTo(["up", "open"], show, { to: heroArt });
+      await moveTo(["open"], show, { to: heroArt });
     }
     rowOf(game)?.focus();
   }
@@ -167,7 +179,7 @@
       <!-- O destaque da seção aberta desliza até a próxima. -->
       <span class="pill" aria-hidden="true"></span>
       {#each SECTIONS as { id, name, icon } (id)}
-        <button type="button" class="item" aria-current={section === id ? "page" : undefined} onclick={() => go(id)}>
+        <button type="button" class="item" aria-current={section === id ? "page" : undefined} onclick={() => void go(id)}>
           <Icon name={icon} />{name}<span class="n">{beside[id]}</span>
         </button>
       {/each}
@@ -178,7 +190,7 @@
   </nav>
 
   {#if section === "library"}
-    <LibraryView {snapshot} games={library} {meter} {selected} onselect={open} onpickvolume={() => go("volume")} />
+    <LibraryView {snapshot} games={library} {meter} {selected} onselect={open} onpickvolume={() => void go("volume")} />
   {:else if section === "volume"}
     <VolumeView
       games={library}

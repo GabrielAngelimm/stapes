@@ -9,6 +9,7 @@
   import SceneKey from "../../lib/components/SceneKey.svelte";
   import VolumeReadout from "../../lib/components/VolumeReadout.svelte";
   import VolumeSlider from "../../lib/components/VolumeSlider.svelte";
+  import { focusCap } from "../../lib/fader";
   import { UNPROTECTED, describeLevel } from "../../lib/format";
   import type { LibraryEntry } from "../../lib/game";
   import { LEVEL_MAX, measuredGames, settledVolume } from "../../lib/levels";
@@ -63,7 +64,16 @@
           <output class="big">{yours.level}</output>
           <!-- Ao lado do número: escolher o volume some com o botão, e a lista fica onde está. -->
           {#if !chosen}
-            <button class="st-btn st-btn--primary" type="button" onclick={() => yours.choose(yours.level)}>Usar {yours.level}</button>
+            <button
+              class="st-btn st-btn--primary"
+              type="button"
+              onclick={({ currentTarget }) => {
+                focusCap(currentTarget);
+                yours.choose(yours.level);
+              }}
+            >
+              Usar {yours.level}
+            </button>
           {/if}
         </div>
         <p class="caption muted">{describeLevel(yours.level)}</p>
