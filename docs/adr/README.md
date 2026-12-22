@@ -20,5 +20,6 @@ Cada decisão de arquitetura que é cara de desfazer tem um registro curto: o co
 | [0014](0014-ler-a-captura-a-cada-pedaco.md) | Ler a captura a cada pedaço que o Windows entrega | Aceita |
 | [0015](0015-ler-o-controle-de-um-jogo-que-abriu.md) | Ler o controle de um jogo que acabou de abrir | Aceita |
 | [0016](0016-so-o-windows-11.md) | Rodar só no Windows 11 | Aceita |
+| [0017](0017-o-motor-passa-na-frente.md) | Passar na frente dos programas ocupados | Aceita |
 
 Para um registro novo, copie o [modelo](template.md).

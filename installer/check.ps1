@@ -158,6 +158,9 @@ foreach ($program in $programs) { [IO.File]::AppendAllText($program, ' ') }
 Write-Host '::group::Abrir'
 Open-Window
 Save-Screen 'primeira-vez'
+Assert 'o motor passa na frente, e a janela não' {
+    (Get-Engine).PriorityClass -eq 'High' -and (Get-Process stapes-ui).PriorityClass -eq 'Normal'
+}
 Assert 'ele vai abrir com o Windows' { (Get-Startup) -eq "`"$app\stapes-engine.exe`" --background" }
 Write-Host '::endgroup::'
 

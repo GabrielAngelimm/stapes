@@ -59,8 +59,8 @@ use stapes_core::Timing;
 use stapes_steam::Catalog;
 use stapes_store::{Store, StoreError};
 use stapes_win::instance::{self, InstanceGuard};
-use stapes_win::memory;
 use stapes_win::tray::{self, Tray};
+use stapes_win::{memory, priority};
 
 use crate::args::{Args, Mode};
 use crate::artwork::Artwork;
@@ -158,6 +158,9 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     let _com = Com::init_mta()?;
     if let Err(error) = memory::keep_resident(RESIDENT_AT_LEAST, RESIDENT_UP_TO) {
         tracing::warn!(%error, "after a long idle, the first gain may take longer");
+    }
+    if let Err(error) = priority::go_first() {
+        tracing::warn!(%error, "with the processor busy, the first gain may take longer");
     }
 
     // Without the folder there is no database either, and that is what gets told.

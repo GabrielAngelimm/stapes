@@ -4,6 +4,7 @@
 //! - [`memory`]: staying in memory while idle, to answer in time.
 //! - [`notifications`]: whether the player can be interrupted right now.
 //! - [`placement`]: where a window is, to open it there again.
+//! - [`priority`]: going ahead of busy programs, to answer in time.
 //! - [`pipe`]: the one-way named pipes the two programs talk through.
 //! - [`process`]: which program a process is running.
 //! - [`tray`]: the notification-area icon and its menu.
@@ -17,6 +18,7 @@ pub mod memory;
 pub mod notifications;
 pub mod pipe;
 pub mod placement;
+pub mod priority;
 pub mod process;
 pub mod tray;
 pub mod window;

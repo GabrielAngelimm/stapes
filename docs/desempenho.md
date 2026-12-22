@@ -52,6 +52,7 @@ A primeira abertura do painel passa do limite nessa máquina. Num computador com
 - **O medidor ao vivo existe enquanto uma janela o mostra.** Fechada ou minimizada, ele para.
 - **Cada janela nasce quando é usada.** Abrir o painel não cria a janela do aviso.
 - **A WebView2 desenha pelo processador, e não pela placa de vídeo.** O processo que cuida do desenho cai de uns 70 MB para uns 15 MB, a placa fica toda para o jogo, e desenhar estas janelas custa pouco.
+- **O motor passa na frente de um jogo que ocupa todos os núcleos**, para não esperar a vez enquanto o jogo carrega ([decisão](adr/0017-o-motor-passa-na-frente.md)).
 - **O motor não deixa o Windows tirar da memória o que ele usa na abertura de um jogo.** Depois de horas parado, buscar essas páginas no disco atrasaria o primeiro volume.
 
 ## Como medir
