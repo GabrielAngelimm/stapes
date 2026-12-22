@@ -2,7 +2,6 @@
 //! TypeScript too: the check of the interface (`npm run ui:check`) only passes if the mirror is
 //! right.
 
-use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
@@ -25,8 +24,8 @@ fn the_pages_have_a_sample_of_every_message() {
          export const TO_UI: ToUi[] = [\n{}];\n\
          \n\
          export const TO_ENGINE: ToEngine[] = [\n{}];\n",
-        lines(&to_ui()),
-        lines(&to_engine()),
+        lines(&to_ui()).unwrap(),
+        lines(&to_engine()).unwrap(),
     );
     // Git may have written the file with the line endings of Windows.
     let known = fs::read_to_string(&path).unwrap_or_default();
@@ -36,11 +35,10 @@ fn the_pages_have_a_sample_of_every_message() {
     }
 }
 
-fn lines<T: Serialize>(messages: &[T]) -> String {
-    messages.iter().fold(String::new(), |mut text, message| {
-        let _ = writeln!(text, "  {},", encode(message).unwrap().trim_end());
-        text
-    })
+/// One line of an array for each message.
+fn lines<T: Serialize>(messages: &[T]) -> Result<String, serde_json::Error> {
+    let line = |message| Ok(format!("  {},\n", encode(message)?.trim_end()));
+    messages.iter().map(line).collect()
 }
 
 /// What the engine tells the pages. The native side of the interface answers the rest.
