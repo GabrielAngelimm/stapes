@@ -100,11 +100,11 @@ Medido no GitHub, numa máquina limpa com o áudio do Windows 11 ([detalhes](doc
 
 | | Medido | Limite |
 | --- | --- | --- |
-| Do aviso do Windows ao volume baixado | 0,25 a 0,42 ms | 5 ms |
+| Do aviso do Windows ao volume baixado | 0,26 a 0,44 ms | 5 ms |
 | Motor sem jogo aberto | 0,00% de CPU e 2,4 MB | 0,1% e 10 MB |
 | Motor protegendo um jogo | 0,00% de CPU e 5,6 MB | 0,2% e 10 MB |
-| Motor medindo um jogo | 0,38% de CPU e 5,8 MB | 1% e 15 MB |
-| Interface com o painel aberto | 99 MB | 120 MB |
+| Motor medindo um jogo | 0,19% de CPU e 6,0 MB | 1% e 15 MB |
+| Interface com o painel aberto | 98 MB | 120 MB |
 | Interface 10 minutos sem uso | 0, porque ela fecha | 0 |
 
 As regras de volume não conhecem o Windows, então são testadas em milissegundos, sem abrir um jogo. A cada mudança na `main` e a cada pull request, o GitHub também roda o motor inteiro com jogos de mentira. Depois, roda no mixer de verdade do Windows Server 2025, que tem o áudio do Windows 11, com uma placa de som virtual. O instalador é testado numa máquina limpa antes de cada versão.

@@ -23,27 +23,28 @@ O instalador fica abaixo de 10 MB.
 
 ## Medido
 
-Na versão 1.0.0, no GitHub, numa máquina limpa com o Windows Server 2025, que tem o áudio do Windows 11 e uma placa de som virtual. A CPU conta o processador inteiro, como no Gerenciador de Tarefas, e a memória é a privada.
+Em 2026-12-21, no GitHub, numa máquina limpa com o Windows Server 2025, que tem o áudio do Windows 11 e uma placa de som virtual. A CPU conta o processador inteiro, como no Gerenciador de Tarefas, e a memória é a privada. O teste do motor rodou duas vezes, e a tabela mostra o maior valor.
 
 | Motor | Medido | Limite |
 | --- | --- | --- |
 | Parado, sem jogo aberto | 0,00% de CPU e 2,4 MB | < 0,1% e < 10 MB |
 | Protegendo um jogo | 0,00% de CPU e 5,6 MB | < 0,2% e < 10 MB |
-| Medindo um jogo | 0,38% de CPU e 5,8 MB | < 1% e < 15 MB |
-| Do aviso do Windows ao volume aplicado | 0,25 a 0,42 ms em 8 aberturas | < 5 ms |
+| Medindo um jogo | 0,19% de CPU e 6,0 MB | < 1% e < 15 MB |
+| Do aviso do Windows ao volume aplicado | 0,26 a 0,44 ms em 16 aberturas | < 5 ms |
 
-A interface foi medida no Stapes instalado, com cliques de verdade no ícone.
+A interface foi medida no Stapes instalado. O tempo de abertura vai do início do programa até o painel aparecer.
 
 | Interface | Medido | Limite |
 | --- | --- | --- |
-| Primeira abertura do painel | 959 ms, **acima do limite** | < 600 ms |
-| Painel com a interface já aberta | 67 a 68 ms em 5 aberturas | < 100 ms |
-| Memória com o painel aberto | 99 MB, somando os 7 processos da WebView2 | < 120 MB |
-| Memória depois de 10 minutos sem uso | 0, porque a interface fechou | 0 |
+| Primeira abertura do painel | 505 a 645 ms em 3 aberturas, **acima do limite** em duas | < 600 ms |
+| Memória com o painel aberto | 98 MB, somando os processos da WebView2 | < 120 MB |
 
 O instalador tem 5,2 MB.
 
-A primeira abertura do painel passa do limite nessa máquina. Num computador com Windows 11, antes da versão 1.0.0, em 2026-12-03, ela levou de 434 a 522 ms. Ali, o painel e a janela principal juntos somaram 156 MB, e até 221 MB com o medidor ao vivo de um jogo tocando. A versão 1.0.0 ainda não foi medida num computador assim.
+O que o teste do instalador não mede foi medido à mão:
+
+- **Na mesma máquina do GitHub, em 2026-12-20,** o painel com a interface já aberta levou de 67 a 68 ms em 5 cliques no ícone, e a memória foi a 0 depois de 10 minutos sem uso, porque a interface fechou. O primeiro clique depois de instalar levou 959 ms.
+- **Num computador com Windows 11, em 2026-12-03,** a primeira abertura do painel levou de 434 a 522 ms. O painel e a janela principal juntos somaram 156 MB, e até 221 MB com o medidor ao vivo de um jogo tocando.
 
 ## O que mantém os números
 
