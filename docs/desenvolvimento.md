@@ -61,12 +61,15 @@ cargo test --workspace --all-features
 | O que é testado | Onde |
 | --- | --- |
 | As regras de ganho, em toda a faixa de ajustes: nunca aumenta, nunca deixa um jogo mudo | `crates/stapes-core` |
-| O motor inteiro, com jogos de mentira: abrir, medir, mexer no volume, fechar, sair | `crates/stapes-engine/src/orchestrator/tests.rs` |
+| O motor inteiro, com jogos de mentira: abrir, medir, mexer no volume, fechar, sair. Também em cem noites sorteadas | `crates/stapes-engine/src/orchestrator/tests.rs` |
 | A leitura dos arquivos da Steam e as migrações do banco | `crates/stapes-steam`, `crates/stapes-store` |
 | A medição, contra sinais de volume conhecido | `crates/stapes-loudness` |
-| As regras e os textos das telas | `apps/ui/src/**/*.test.ts` |
+| As regras e os textos das telas, com os limites lidos do código do motor | `apps/ui/src/**/*.test.ts` |
+| As mensagens que o motor manda e recebe, contra os tipos das telas | `crates/stapes-ipc/tests/pages.rs` |
 | O motor no mixer do Windows, com um programa que toca de verdade, e os [limites](desempenho.md) dele | `crates/stapes-engine/tests/sound` |
-| O instalador: instalar, atualizar com o Stapes aberto e desinstalar | `installer/check.ps1`, só no GitHub |
+| O instalador e as janelas: instalar, abrir, atualizar com o Stapes aberto, aumentar o texto do Windows e desinstalar | `installer/check.ps1`, só no GitHub, que guarda uma foto de cada parte |
+
+O teste das mensagens escreve um exemplo de cada uma em `apps/ui/src/lib/protocol.samples.ts`. Se uma muda no Rust, ele refaz o arquivo e falha uma vez, e o TypeScript aponta o que mudar nas telas.
 
 Os testes com o mixer de verdade precisam de uma saída de áudio e do Stapes fechado, e só rodam quando pedidos. No GitHub, rodam com uma placa de som virtual. Ninguém os ouve, porque o programa toca silêncio, ou um tom de 60 Hz mais de 60 dB abaixo do máximo.
 
@@ -90,7 +93,7 @@ cargo test --release -p stapes-engine --test sound -- --ignored
 ## Publicar uma versão
 
 1. Mude a versão em `Cargo.toml` e escreva a parte dela no `CHANGELOG.md`.
-2. Com isso na `main`, rode **Actions > Release > Run workflow**. Ele gera o instalador, testa e o deixa para baixar, sem publicar.
+2. Com isso na `main`, rode **Actions > Release > Run workflow**. Ele gera o instalador, testa e o deixa para baixar, com as fotos do teste, sem publicar.
 3. Crie a tag, que faz o mesmo e publica a release com o instalador e as notas:
 
 ```powershell

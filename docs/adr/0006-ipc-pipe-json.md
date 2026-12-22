@@ -24,5 +24,5 @@ Só programas do próprio usuário, fora de uma sandbox, conseguem abrir os pipe
 ## Consequências
 
 - Nenhuma porta de rede aberta.
-- Uma mudança que a versão anterior não entende sobe `PROTOCOL_VERSION`. No meio de uma atualização, uma janela de outra versão diz isso em vez de mostrar números errados.
+- Uma mudança que a versão anterior não entende sobe `PROTOCOL_VERSION`. No meio de uma atualização, uma janela de outra versão diz isso em vez de mostrar números errados, e o motor não faz o que ela pede.
 - O motor nunca espera pela interface. As mensagens passam por uma fila com limite, e uma interface que não lê é desconectada.

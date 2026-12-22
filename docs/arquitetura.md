@@ -6,7 +6,7 @@ O Stapes baixa o som de um jogo alto demais antes do primeiro estouro, e quase n
 
 | O que ele precisa | O que isso pede |
 | --- | --- |
-| Agir antes do primeiro som | O motor decide na própria thread em que o Windows avisa que um áudio abriu, com o que já está na memória ([0009](adr/0009-decisao-na-thread-do-windows.md)) |
+| Agir antes do primeiro som | O motor decide na própria thread em que o Windows avisa que um áudio abriu, com o que já está na memória ([0009](adr/0009-decisao-na-thread-do-windows.md)), e passa na frente de um jogo que carrega ([0017](adr/0017-o-motor-passa-na-frente.md)) |
 | Não pesar em segundo plano | O motor é nativo e dorme até ser chamado ([0002](adr/0002-motor-em-rust.md)). A interface é outro programa, que só existe enquanto alguém olha para ela ([0001](adr/0001-dois-processos.md)) |
 | Não dar motivo a um anti-cheat | Só APIs públicas de áudio: as do mixer do Windows e a captura que os apps de gravação usam. Nada entra no processo do jogo ([0008](adr/0008-sem-injecao.md)) |
 | Nunca deixar um jogo preso num volume baixo | Um diário guarda o volume do jogador, que volta quando o jogo fecha, mesmo depois de um travamento ([0005](adr/0005-banco-local-e-diario.md), [0010](adr/0010-devolver-o-volume-ao-fechar.md)) |
@@ -53,7 +53,7 @@ flowchart LR
 2. **As dependências apontam para dentro.** Quem fala com o Windows, a Steam ou o disco depende das regras, nunca o contrário.
 3. **Os tipos não deixam misturar.** `Lufs` e `Decibels` são tipos diferentes, e a única forma de tirar um ganho de dois volumes medidos é subtrair um do outro. Um ajuste fora da faixa não existe.
 4. **Eventos, e não vigilância.** Sem jogo aberto, o motor dorme até o Windows ou a interface chamar. Com um aberto, ele confere uma vez por segundo se o jogo fechou.
-5. **Cada regra mora num lugar só.** As telas usam as de `apps/ui/src/lib`, que espelham as do núcleo.
+5. **Cada regra mora num lugar só.** As telas usam as de `apps/ui/src/lib`, que espelham as do núcleo, e um teste lê os limites do núcleo para as duas não se separarem.
 6. **O motor nunca espera pela interface.** Uma janela travada não atrasa a proteção de um jogo.
 
 ## Um jogo abre

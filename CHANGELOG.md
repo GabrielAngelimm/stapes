@@ -2,6 +2,33 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e as versões, o [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Novo
+
+- O painel leva direto à página de um jogo recente e ao seu volume.
+- A janela principal volta do tamanho e no lugar em que foi deixada. Maximizada, usa a largura toda.
+- `Ctrl+F` busca um jogo na biblioteca.
+- Quando uma medição termina, o volume do jogo aparece chegando ao lugar dele.
+- O ícone ao lado do relógio diz qual jogo está protegido, e abre o painel também pelo teclado.
+- Ajustes tem um caminho para relatar um problema.
+
+### Melhor
+
+- Protege na hora mesmo quando o jogo carrega com o processador todo ocupado.
+- Continua rápido com centenas de jogos na biblioteca.
+- As janelas crescem junto com o "Tamanho do texto" do Windows, e a arte de um jogo aparece inteira em qualquer tamanho.
+- Com um leitor de tela, cada volume é lido uma vez só. Pelo teclado, o foco nunca se perde.
+
+### Corrigido
+
+- Um jogo baixado enquanto era medido podia parecer bem mais alto do que é.
+- Se você mexesse no mixer enquanto o volume deslizava, ele continuava andando. Agora fica onde você deixou.
+- Um jogo com um nome parecido com o de um programa auxiliar, como Crash Bandicoot, era medido de novo a cada abertura.
+- Desligar o Stapes no Gerenciador de Tarefas não aparecia em Ajustes, e ligá-lo de novo por ali não fazia nada.
+- O painel e o aviso não tiram mais o teclado de um jogo que está abrindo.
+- Com o jogo em silêncio, o medidor ainda acendia uma luz.
+
 ## [1.0.0] - 2026-12-20
 
 Primeira versão.

@@ -4,7 +4,7 @@
 
 - [ ] `npm run ui:check`
 - [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-- [ ] `cargo test --workspace`
+- [ ] `cargo test --workspace --all-features`
 - [ ] Com um jogo de verdade, quando mexe em áudio
 - [ ] Nos dois temas, quando mexe na interface
 
