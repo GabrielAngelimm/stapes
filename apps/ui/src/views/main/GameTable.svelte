@@ -3,7 +3,7 @@
   do jogador é uma linha só, do nome dela no cabeçalho até o último jogo.
 -->
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
 
   import Cover from "../../lib/components/Cover.svelte";
   import LevelBar from "../../lib/components/LevelBar.svelte";
@@ -28,14 +28,23 @@
   let { games, referenceLufs, selected, onselect, children }: Props = $props();
 
   let list = $state<HTMLElement>();
-  /** A linha em que o teclado está: a última que teve o foco ou a do jogo aberto, o que veio por último. */
-  let reached = $derived(selected);
-  /** A única linha em que o Tab entra. */
-  const entrance = $derived(games.some(({ game }) => game === reached) ? reached : games[0]?.game);
+  // Filtrar, buscar ou um jogo que abre: as linhas andam até o lugar novo.
+  $effect.pre(() => {
+    void games;
+    if (list) void tick().then(rearrange(list));
+  });
 
-  /** As setas andam pela lista. Com o detalhe aberto, ele acompanha. */
+  /** A última linha que teve o foco. */
+  let reached = $state<GameKey | null>(null);
+  /** A única linha em que o Tab entra: a do jogo aberto, a última que teve o foco ou a primeira. */
+  const entrance = $derived(
+    [selected, reached].find((wanted) => games.some(({ game }) => game === wanted)) ?? games[0]?.game,
+  );
+
+  /** As setas andam pela lista, a partir da linha com o foco. Com o detalhe aberto, ele acompanha. */
   function walk(event: KeyboardEvent) {
-    const at = games.findIndex(({ game }) => game === entrance);
+    const from = event.target instanceof HTMLElement ? event.target.dataset.game : undefined;
+    const at = games.findIndex(({ game }) => game === from);
     const last = games.length - 1;
     const steps: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: last };
     const step = steps[event.key];
@@ -60,10 +69,8 @@
     {#each games as game (game.game)}
       {@const state = describeState(game, referenceLufs)}
       {@const volume = game.isGame && isMeasured(game) ? settledVolume(game, referenceLufs) : null}
-      <!-- Filtrar, buscar ou abrir um jogo: as linhas andam até o lugar novo. -->
       <div
         class="tr st-hit"
-        animate:rearrange
         in:fade
         role="option"
         aria-selected={game.game === selected}

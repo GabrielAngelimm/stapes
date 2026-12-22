@@ -1,12 +1,13 @@
 // O movimento da janela principal diz onde cada coisa está. As seções ficam uma embaixo da outra,
 // como no menu: descer nele traz a página de baixo. O detalhe de um jogo é uma gaveta à direita, e
 // a capa do jogo voa da lista até ela. Com a gaveta já aberta, só o conteúdo dela se dissolve no do
-// outro jogo. Cada tipo de mudança tem o próprio CSS no kit
-// (`:active-view-transition-type`). Com o movimento reduzido no Windows, a mudança acontece de
-// uma vez.
+// outro jogo. Cada tipo de mudança tem o próprio CSS em `motion.css` (`:active-view-transition-type`).
+// Com o movimento reduzido no Windows, a mudança acontece de uma vez.
+//
+// Quem anda é medido junto com os outros, e só depois se move. Medir um, mover e medir o próximo faria o
+// navegador refazer a página a cada um: com 300 jogos, a janela travaria por segundos.
 
 import { flushSync } from "svelte";
-import type { AnimationConfig } from "svelte/animate";
 import { cubicOut } from "svelte/easing";
 import type { TransitionConfig } from "svelte/transition";
 
@@ -100,8 +101,8 @@ function glide(before: Map<HTMLElement, DOMRect>): void {
     duration: parseFloat(pace.getPropertyValue("--glide")) * 1000,
     easing: pace.getPropertyValue("--ease-travel"),
   };
-  for (const [element, was] of before) {
-    const now = element.getBoundingClientRect();
+  const moves = Array.from(before, ([element, was]) => ({ element, was, now: element.getBoundingClientRect() }));
+  for (const { element, was, now } of moves) {
     if (now.width === 0) continue;
     const moved = was.left - now.left;
     if (Math.abs(moved) >= 1) element.animate([{ translate: `${moved}px` }, { translate: "0" }], timing);
@@ -120,13 +121,34 @@ async function opened(element: HTMLElement): Promise<void> {
 }
 
 /**
- * Uma linha de lista anda até o lugar novo, só para cima ou para baixo (`animate:`). A largura dela pode mudar
- * junto, com a gaveta: acompanhar isso amassaria as letras.
+ * Uma lista que vai mudar de ordem ou de tamanho. Chamado depois da mudança, o que volta daqui leva cada linha
+ * de onde ela estava até o lugar novo. Só as que se veem andam.
  */
-export function rearrange(_row: Element, { from, to }: { from: DOMRect; to: DOMRect }): AnimationConfig {
-  const climb = from.top - to.top;
-  if (climb === 0 || stillScreen()) return { duration: 0 };
-  return { duration: 280, easing: cubicOut, css: (_arrived, left) => `transform: translateY(${left * climb}px)` };
+export function rearrange(list: HTMLElement): () => void {
+  const before = placesIn(list);
+  return () => {
+    if (stillScreen()) return;
+    const seen = ({ top, height }: RowPlace) => top + height > 0 && top < list.clientHeight;
+    const moves = Array.from(placesIn(list), ([row, now]) => ({ row, was: before.get(row), now }));
+    for (const { row, was, now } of moves) {
+      if (!was || was.top === now.top || !(seen(was) || seen(now))) continue;
+      const path = [{ transform: `translateY(${was.top - now.top}px)` }, { transform: "none" }];
+      // Somado ao movimento que ainda não acabou: outra mudança no meio do caminho não dá um salto.
+      row.animate(path, { duration: 280, easing: "cubic-bezier(0.33, 1, 0.68, 1)", composite: "add" });
+    }
+  };
+}
+
+interface RowPlace {
+  top: number;
+  height: number;
+}
+
+/** Onde cada linha fica na parte da lista que se vê, sem contar o movimento dela. */
+function placesIn(list: HTMLElement): Map<Element, RowPlace> {
+  const start = list.offsetTop + list.scrollTop;
+  const rows = [...list.children].filter((row) => row instanceof HTMLElement);
+  return new Map(rows.map((row) => [row, { top: row.offsetTop - start, height: row.offsetHeight }]));
 }
 
 /** Uma pergunta que sobe da borda de baixo, por cima do que está na tela, sem empurrar nada. */

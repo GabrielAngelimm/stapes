@@ -3,8 +3,8 @@
 // (`scripts/steam-art.mjs`).
 //
 // `?cena=` escolhe a situação: `tocando` (a padrão), `medindo`, `mudo` (medindo um jogo em silêncio),
-// `parado`, `novo` (a primeira vez que o Stapes abre), `sem-steam`, `esperando` (o motor não responde) ou
-// `outra-versao` (ele é de outra versão do Stapes).
+// `parado`, `cheia` (300 jogos), `novo` (a primeira vez que o Stapes abre), `sem-steam`, `esperando` (o motor
+// não responde) ou `outra-versao` (ele é de outra versão do Stapes).
 
 import type { EngineHandlers, EngineLink } from "../lib/engine";
 import { DEFAULT_REFERENCE, toLufs } from "../lib/levels";
@@ -44,6 +44,13 @@ const GAMES: SampleGame[] = [
 /** Como a biblioteca é na primeira vez: nada foi medido, nem aberto com o Stapes. */
 const UNTOUCHED = GAMES.map(({ game, title, art }) => ({ game, title, art }));
 
+/** Os mesmos jogos muitas vezes: a biblioteca de quem compra em toda promoção. */
+const MANY = Array.from({ length: 300 }, (_, index): SampleGame => {
+  const copied = GAMES[index % GAMES.length]!;
+  const turn = Math.floor(index / GAMES.length);
+  return turn === 0 ? copied : { ...copied, game: `${copied.game}-${turn}`, title: `${copied.title} ${turn + 1}` };
+});
+
 /** Um motor que só diz isto, e nada mais. */
 const saying = (first: (handlers: EngineHandlers) => void): EngineLink => ({
   connect(handlers) {
@@ -64,6 +71,8 @@ export function openScene(): EngineLink {
       return new SampleEngine({ ...library, playing: NEW.game, silent: true });
     case "parado":
       return new SampleEngine(library);
+    case "cheia":
+      return new SampleEngine({ ...library, games: MANY, playing: LOUD.game });
     case "novo":
       return new SampleEngine({
         games: UNTOUCHED,
