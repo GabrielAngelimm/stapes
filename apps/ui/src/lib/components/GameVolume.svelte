@@ -141,7 +141,13 @@
     {/if}
   </div>
   <div class="scale" class:dragging={tuning.held}>
-    <LevelMeter sound={live ?? knownSound(game)} referenceLufs={tuning.referenceLufs} large labelled />
+    <LevelMeter
+      sound={live ?? knownSound(game)}
+      live={live !== null}
+      referenceLufs={tuning.referenceLufs}
+      large
+      labelled
+    />
     {#if stops.length > 0}
       <div class="rail st-rail" role="presentation" use:pull={{ onmove, ondrop, oncancel }}>
         <button

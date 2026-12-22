@@ -7,6 +7,8 @@
 
   interface Props {
     sound: Sound | null;
+    /** É o som de agora, que muda o tempo todo. */
+    live?: boolean;
     referenceLufs: number;
     large?: boolean;
     /** Escreve embaixo o que o entalhe é. */
@@ -14,7 +16,7 @@
     /** Uma luz para cada número do volume, num medidor largo. */
     fine?: boolean;
   }
-  let { sound, referenceLufs, large = false, labelled = false, fine = false }: Props = $props();
+  let { sound, live = false, referenceLufs, large = false, labelled = false, fine = false }: Props = $props();
 
   const segments = $derived(fine ? LEVEL_MAX : 40);
   const input = $derived(sound ? meterSegments(sound.inputLufs, segments) : 0);
@@ -25,6 +27,7 @@
   <div
     class="st-meter"
     class:st-meter--lg={large}
+    class:st-meter--live={live}
     style:--input={input}
     role="meter"
     aria-valuemin={0}

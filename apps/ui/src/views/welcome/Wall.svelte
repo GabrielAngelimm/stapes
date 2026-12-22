@@ -78,6 +78,7 @@
   <div class="lights">
     <LevelMeter
       sound={sound ?? { inputLufs: toLufs(alone.current), outputLufs: toLufs(Math.min(alone.current, heard)) }}
+      live={sound !== null}
       referenceLufs={lufs}
       fine
       labelled={story !== "volume"}

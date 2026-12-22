@@ -212,6 +212,9 @@ button:disabled, .st-pad[aria-disabled="true"] { cursor: default; }
 .st-meter i { background: var(--meter-off); border-radius: 1px; transition: background-color .1s; }
 .st-meter i.out { background: var(--ink); }
 .st-meter i.cut { background: var(--muff); }
+/* Com o som de agora, as luzes acendem e apagam na hora, como as de uma mesa. Uma transição que nunca acaba
+   faria a tela se redesenhar sem parar enquanto o jogo toca. */
+.st-meter--live i { transition: none; }
 /* O entalhe fica no vão entre dois segmentos, com uma folga da cor do fundo (`--behind`). */
 .st-meter__ref {
   position: absolute; top: -4px; bottom: -4px; left: calc(var(--ref) * (100% + var(--gap)) - var(--gap)); width: var(--gap);

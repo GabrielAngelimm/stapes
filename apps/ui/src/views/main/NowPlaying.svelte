@@ -53,7 +53,14 @@
     </div>
     <div class="meter">
       <!-- Alinhado com as barras da lista, ele mostra cada número, como elas. -->
-      <LevelMeter sound={live ?? knownSound(game)} {referenceLufs} fine={width >= 1200} large labelled />
+      <LevelMeter
+        sound={live ?? knownSound(game)}
+        live={live !== null}
+        {referenceLufs}
+        fine={width >= 1200}
+        large
+        labelled
+      />
     </div>
   </div>
 </section>
