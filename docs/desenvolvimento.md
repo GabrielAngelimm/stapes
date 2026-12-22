@@ -112,4 +112,5 @@ Estes arquivos já estão no repositório. Só é preciso refazê-los quando a f
 | A cena de "Seu volume" | `python tools/scene/scene.py` (numpy, scipy e ffmpeg) |
 | Os desenhos do instalador | `python installer/art.py` (Pillow) |
 | A fonte dos desenhos do instalador | A Archivo em peso 640 e largura 112, só com o alfabeto latino, pelo `fontTools` |
-| Os ícones | [`design/brand`](../design/brand) |
+| Os ícones e a imagem do link | [`design/brand`](../design/brand) |
+| `README.en.md` | É a tradução do `README.md`: mude os dois juntos |

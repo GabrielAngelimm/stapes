@@ -9,6 +9,8 @@
 [![CI](https://github.com/GabrielAngelimm/stapes/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GabrielAngelimm/stapes/actions/workflows/ci.yml)
 [![Som](https://github.com/GabrielAngelimm/stapes/actions/workflows/sound.yml/badge.svg?branch=main)](https://github.com/GabrielAngelimm/stapes/actions/workflows/sound.yml)
 
+[English](README.en.md)
+
 </div>
 
 Alguns jogos abrem no volume máximo, e o susto chega antes da mão no teclado. O Stapes fica ao lado do relógio do Windows e baixa esses jogos antes do primeiro som. Os que já tocam num volume bom ficam como estão.
@@ -132,6 +134,6 @@ cargo build --release -p stapes-engine -p stapes-ui
 
 ## Licença
 
-Proprietário, com todos os direitos reservados. Veja [LICENSE](LICENSE).
+Proprietário, com todos os direitos reservados. Veja [LICENSE](LICENSE). Para relatar uma falha de segurança, veja [SECURITY.md](SECURITY.md).
 
 Os nomes e as capas dos jogos nas imagens pertencem aos seus donos, e os volumes são só exemplos.
