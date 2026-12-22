@@ -14,7 +14,7 @@ mod library;
 mod manifest;
 mod vdf;
 
-pub use catalog::{Catalog, InstalledGame, is_executable, is_helper};
+pub use catalog::{Catalog, InstalledGame, is_executable};
 pub use library::{LibraryError, library_folders, library_of};
 pub use manifest::{AppManifest, ManifestError, is_manifest};
 pub use vdf::ParseError;

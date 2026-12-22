@@ -13,7 +13,7 @@ use stapes_core::{
     Adjustment, Decibels, ExecutableName, GainPolicy, GameId, Lufs, Session, SessionId, SteamAppId,
     Timing, Volume,
 };
-use stapes_steam::{Catalog, InstalledGame, is_helper};
+use stapes_steam::{Catalog, InstalledGame};
 use stapes_store::{Store, StoreError};
 
 use crate::ceiling::{self, LastVolume};
@@ -82,6 +82,8 @@ pub(crate) enum Decision {
 /// The engine's in-memory view of games, readings and settings.
 pub(crate) struct Knowledge {
     catalog: Catalog,
+    /// The running game the library was last read again for.
+    looked_for: Option<SteamAppId>,
     managed_executables: Vec<ExecutableName>,
     readings: HashMap<GameId, Lufs>,
     adjustments: HashMap<GameId, Adjustment>,
@@ -118,6 +120,7 @@ impl Knowledge {
         });
         Ok(Self {
             catalog,
+            looked_for: None,
             managed_executables,
             readings: store.readings()?.into_iter().collect(),
             adjustments: store.adjustments()?.into_iter().collect(),
@@ -146,7 +149,7 @@ impl Knowledge {
             return Some(GameIdentity {
                 game: GameId::Steam(owner.app_id),
                 title: owner.name.clone(),
-                is_helper: is_helper(name.as_str()),
+                is_helper: owner.is_helper(name.as_str()),
             });
         }
         self.managed_executables
@@ -262,6 +265,15 @@ impl Knowledge {
         let changed = self.catalog != catalog;
         self.catalog = catalog;
         changed
+    }
+
+    /// Whether the library has to be read again for the game Steam says is running: nothing is
+    /// known of its executables. Once is enough, or a game nobody can tell by them would have the
+    /// library read at every sound of any program.
+    pub(crate) fn has_to_look_for(&mut self, running: SteamAppId) -> bool {
+        let game = self.catalog.get(running);
+        let is_known = game.is_some_and(|game| !game.executables().is_empty());
+        !is_known && self.looked_for.replace(running) != Some(running)
     }
 
     /// Adds a game installed after the library was read.

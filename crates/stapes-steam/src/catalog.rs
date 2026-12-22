@@ -123,7 +123,7 @@ impl InstalledGame {
         self.executables = names
             .into_iter()
             .map(|name| name.to_lowercase())
-            .filter(|name| is_executable(name) && !is_helper(name))
+            .filter(|name| is_executable(name) && helper_parts(name).next().is_none())
             .filter(|name| !GENERIC_EXECUTABLES.contains(&name.as_str()))
             .collect();
         self.executables.sort();
@@ -135,6 +135,15 @@ impl InstalledGame {
     #[must_use]
     pub fn contains(&self, executable: &Path) -> bool {
         normalized(executable).starts_with(&self.prefix)
+    }
+
+    /// Whether a program of the game looks like a helper that comes with it, such as a launcher,
+    /// and not like the game itself. Its name tells, so a word the game has in its own name says
+    /// nothing: the program of *Crash Bandicoot* is not a crash reporter.
+    #[must_use]
+    pub fn is_helper(&self, program: &str) -> bool {
+        let title = self.name.to_lowercase();
+        helper_parts(program).any(|part| !title.contains(part))
     }
 
     /// The file names that tell its programs apart, lowercase. Empty until someone
@@ -228,12 +237,11 @@ pub fn is_executable(name: &str) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
 }
 
-/// Whether a file name looks like a helper that comes with a game, and not the game itself.
-/// A guess: *Crash Bandicoot* looks like a crash reporter.
-#[must_use]
-pub fn is_helper(name: &str) -> bool {
+/// The parts of a file name that mark a helper.
+fn helper_parts(name: &str) -> impl Iterator<Item = &'static str> + use<> {
     let name = name.to_lowercase();
-    HELPER_NAME_PARTS.iter().any(|part| name.contains(part))
+    let parts = HELPER_NAME_PARTS.iter().copied();
+    parts.filter(move |part| name.contains(part))
 }
 
 /// Lowercase, backslash-separated, without a trailing separator.
@@ -360,6 +368,16 @@ mod tests {
         for name in names {
             assert_eq!(owner(&catalog, &format!(r"C:\Elsewhere\{name}")), None);
         }
+    }
+
+    #[test]
+    fn a_word_of_the_games_own_name_does_not_make_a_helper() {
+        let name = "Crash Bandicoot N. Sane Trilogy";
+        let crash = installed(r"D:\SteamLibrary", SteamAppId::new(731_490), name, name);
+        assert!(!crash.is_helper("CrashBandicootNSaneTrilogy.exe"));
+        assert!(crash.is_helper("CrashBandicootLauncher.exe"));
+        assert!(siege().is_helper("CrashReportClient.exe"));
+        assert!(!siege().is_helper("RainbowSix.exe"));
     }
 
     #[test]

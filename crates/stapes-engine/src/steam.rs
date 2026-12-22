@@ -1,6 +1,7 @@
 //! The player's Steam library, on disk.
 
 use std::cmp::Reverse;
+use std::error::Error;
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -142,12 +143,13 @@ fn manifests_in(library: &Path) -> impl Iterator<Item = DirEntry> {
 /// The game a manifest is about, unless it cannot be read: one broken game must not hide the
 /// rest.
 fn described_by(manifest: &DirEntry, library: &Path) -> Option<InstalledGame> {
-    let path = manifest.path();
-    let contents = fs::read_to_string(&path).ok()?;
-    let manifest = AppManifest::parse(&contents)
-        .inspect_err(|error| tracing::warn!(path = %path.display(), %error, "skipping a game"))
-        .ok()?;
-    InstalledGame::new(library, manifest)
+    let skipping = |error: &dyn Error| {
+        let manifest = manifest.file_name();
+        tracing::warn!(manifest = %manifest.display(), %error, "skipping a game");
+    };
+    let contents = fs::read_to_string(manifest.path()).inspect_err(|error| skipping(error));
+    let manifest = AppManifest::parse(&contents.ok()?).inspect_err(|error| skipping(error));
+    InstalledGame::new(library, manifest.ok()?)
 }
 
 /// The names of the executables in a game's folder and the folders inside it.

@@ -63,12 +63,15 @@ fn turning_stapes_down_in_the_mixer_does_not_change_what_it_hears() -> TestResul
     assert!(whole > 0.0, "nothing was heard");
     // Some versions of Windows allow one capture of the game at a time.
     drop(first);
+    let mut turned_down = 0;
     for session in SessionWatcher::start(|_, _| {})?.existing_sessions() {
         let session = session?;
         if session.process_id() == process::id() {
             session.set_volume(Volume::new(0.1))?;
+            turned_down += 1;
         }
     }
+    assert!(turned_down > 0, "Stapes is not in the mixer");
     let second = ProcessCapture::start(game.session.process_id())?;
     let heard = peak_heard(&second)? / whole;
     assert!((heard - 1.0).abs() < 0.05, "{heard} of it");

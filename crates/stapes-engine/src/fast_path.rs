@@ -136,7 +136,11 @@ impl FastPath {
             }
             // A new game may also run from outside the library. Then it takes knowing its
             // executables, which takes longer: it is picked up as soon as they are read.
-            None => (None, running_game().is_some_and(|id| !self.can_name(id))),
+            None => {
+                let running = running_game().filter(|_| fresh);
+                let is_news = |game| self.knowledge.lock().has_to_look_for(game);
+                (None, running.is_some_and(is_news))
+            }
         };
         // Only for what just opened. Each time the library changes the open sessions are looked
         // at again, so one that it never explains would have it read without end.
@@ -144,13 +148,6 @@ impl FastPath {
             let _ = self.events.send(EngineEvent::LibraryChanged);
         }
         identity
-    }
-
-    /// Whether a game would be recognized by the name of its executable.
-    fn can_name(&self, game: SteamAppId) -> bool {
-        let knowledge = self.knowledge.lock();
-        let game = knowledge.catalog().get(game);
-        game.is_some_and(|game| !game.executables().is_empty())
     }
 }
 
@@ -233,6 +230,23 @@ mod tests {
         let full = steam.full_catalog(&quick).unwrap();
         let opened = opens(full, || Some(HADES));
         assert!(matches!(opened, Some(EngineEvent::Opened(_))));
+    }
+
+    #[test]
+    fn a_game_nobody_can_tell_does_not_have_the_library_read_at_every_sound() {
+        let (fast_path, events) = fast_path(Catalog::default(), || Some(HADES));
+        let browser = r"C:\Program Files\Browser\browser.exe";
+        let notification = |fresh| {
+            let audio = FakeAudio::new("browser", 1.0);
+            fast_path.on_program(audio, browser, Instant::now(), fresh);
+            events.try_recv().ok()
+        };
+        assert!(notification(false).is_none());
+        assert!(matches!(
+            notification(true),
+            Some(EngineEvent::LibraryChanged)
+        ));
+        assert!(notification(true).is_none());
     }
 
     #[test]
