@@ -59,14 +59,24 @@ export const minimizeWindow = () => ask((window) => window.minimize());
 export const toggleMaximizeWindow = () => ask((window) => window.toggleMaximize());
 export const closeWindow = () => ask((window) => window.close());
 
-/** O token do fundo de cada janela. */
-const GROUNDS: Record<WindowName, string> = { flyout: "--surface", notice: "--surface", main: "--ground" };
+/** O fundo de cada janela. */
+const GROUNDS: Record<WindowName, string> = {
+  flyout: "var(--surface)",
+  notice: "var(--surface)",
+  main: "var(--ground)",
+};
 
-/** Pinta a janela da cor do tema: é ela que aparece onde a página ainda não chegou, ao redimensionar. */
+/**
+ * Pinta a janela da cor do tema: é ela que aparece onde a página ainda não chegou, ao redimensionar. Num tema de
+ * contraste, a cor é uma das do Windows, e só o navegador sabe quanto ela tem de vermelho, verde e azul.
+ */
 export function paintWindow(): void {
   ask((window) => {
-    const ground = getComputedStyle(document.documentElement).getPropertyValue(GROUNDS[windowName()]);
-    return window.setBackgroundColor(ground.trim());
+    const sample = document.body.appendChild(document.createElement("i"));
+    sample.style.color = GROUNDS[windowName()];
+    const [red = 0, green = 0, blue = 0] = getComputedStyle(sample).color.match(/\d+/g)?.map(Number) ?? [];
+    sample.remove();
+    return window.setBackgroundColor([red, green, blue]);
   });
 }
 
