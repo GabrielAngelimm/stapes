@@ -336,7 +336,7 @@ mod tests {
         undo_mixer(&mut heard, Volume::new(0.0));
         assert_eq!(heard, [0.0; 4]);
 
-        let mut broken = [f32::NAN, f32::INFINITY, 0.5];
+        let mut broken = vec![f32::NAN, f32::INFINITY, 0.5];
         undo_mixer(&mut broken, Volume::FULL);
         assert_eq!(broken, [0.0, 0.0, 0.5]);
     }
@@ -344,9 +344,9 @@ mod tests {
     #[test]
     fn a_slider_that_goes_down_counts_as_high_until_what_played_before_was_heard() {
         let mut lately = Lately::starting_at(Volume::new(0.5));
-        let mut highest_at = |slider| lately.highest_with(Volume::new(slider)).get();
-        let highest = [0.8, 0.1, 0.1, 0.1, 0.4].map(&mut highest_at);
-        assert_eq!(highest, [0.8, 0.8, 0.8, 0.1, 0.4]);
+        let slider = [0.8, 0.1, 0.1, 0.1, 0.4].map(Volume::new);
+        let highest = slider.map(|slider| lately.highest_with(slider));
+        assert_eq!(highest, [0.8, 0.8, 0.8, 0.1, 0.4].map(Volume::new));
     }
 
     /// Hands a game over the way Windows does: in packets of 10 ms, keeping only the last three.

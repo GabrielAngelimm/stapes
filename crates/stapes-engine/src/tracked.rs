@@ -15,7 +15,7 @@ use crate::knowledge::GameIdentity;
 use crate::slider::{Moved, Slider};
 
 /// How long the slider of a session that just opened is watched, on top of what Windows reports
-/// (ADR 0011). A game can set its own volume as it opens and play a few milliseconds later, and
+/// (ADR 0015). A game can set its own volume as it opens and play a few milliseconds later, and
 /// Windows took up to 670 ms to report such a change.
 const WATCH_CLOSELY_FOR: Duration = Duration::from_secs(1);
 /// How often, then. The quickest game seen plays 8 ms after it opens its audio.

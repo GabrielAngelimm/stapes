@@ -128,26 +128,26 @@ impl FastPath {
         if known.is_some() {
             return known;
         }
-        let (identity, is_library_old) = match installed_game_at(Path::new(executable)) {
-            Some(game) => {
-                let mut knowledge = self.knowledge.lock();
-                knowledge.add_game(game);
-                (knowledge.identify(executable, running_game), true)
-            }
-            // A new game may also run from outside the library. Then it takes knowing its
-            // executables, which takes longer: it is picked up as soon as they are read.
-            None => {
-                let running = running_game().filter(|_| fresh);
-                let is_news = |game| self.knowledge.lock().has_to_look_for(game);
-                (None, running.is_some_and(is_news))
-            }
-        };
+        let installed_since = installed_game_at(Path::new(executable));
+        let is_library_old = installed_since.is_some();
+        let identity = installed_since.and_then(|game| {
+            let mut knowledge = self.knowledge.lock();
+            knowledge.add_game(game);
+            knowledge.identify(executable, running_game)
+        });
         // Only for what just opened. Each time the library changes the open sessions are looked
         // at again, so one that it never explains would have it read without end.
-        if fresh && is_library_old {
+        if fresh && (is_library_old || self.has_to_look_for(running_game())) {
             let _ = self.events.send(EngineEvent::LibraryChanged);
         }
         identity
+    }
+
+    /// Whether the game that is running may be a new one that runs from outside the library.
+    /// Then it takes knowing its executables, which takes longer: it is picked up as soon as
+    /// they are read.
+    fn has_to_look_for(&self, running: Option<SteamAppId>) -> bool {
+        running.is_some_and(|game| self.knowledge.lock().has_to_look_for(game))
     }
 }
 
