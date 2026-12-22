@@ -74,6 +74,9 @@ use crate::settings::Switch;
 use crate::shell::{Launcher, View};
 use crate::steam::{CatalogReader, Steam, SteamError};
 
+/// What a build made on GitHub was made from.
+const COMMIT: Option<&str> = option_env!("GITHUB_SHA");
+
 /// Held by the engine that is running in this Windows session.
 const INSTANCE: &str = r"Local\StapesEngine";
 /// How long to wait for one that is on its way out: it takes a few seconds to bring the open
@@ -185,6 +188,7 @@ fn run(args: Args, data_dir: &Path) -> Result<(), StartError> {
     };
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
+        commit = COMMIT.unwrap_or("local"),
         steam_games = catalog.games().len(),
         "engine starting"
     );

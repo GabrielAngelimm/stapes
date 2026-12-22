@@ -466,10 +466,19 @@ impl Store {
 /// Connects to a database on disk, as the only program that uses it. That also spares SQLite
 /// the file it shares memory through, which cannot be created on a full disk.
 fn connect(path: &Path) -> Result<Connection, StoreError> {
-    let connection = Connection::open(path)?;
+    let connection = Connection::open(path).map_err(without_the_path)?;
     connection.busy_timeout(BUSY_FOR)?;
     connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     Ok(connection)
+}
+
+/// SQLite's message for a file that does not open ends with where it is, and the player's name is
+/// in there. The code says what happened by itself.
+fn without_the_path(error: rusqlite::Error) -> rusqlite::Error {
+    match error {
+        rusqlite::Error::SqliteFailure(code, _) => rusqlite::Error::SqliteFailure(code, None),
+        other => other,
+    }
 }
 
 /// A number in a row.
@@ -729,6 +738,17 @@ mod tests {
             let (store, trouble) = Store::open(path).unwrap();
             assert!(trouble.is_none(), "{trouble:?}");
             assert_eq!(store.readings().unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_file_that_does_not_open_is_told_without_the_folder_of_the_player() {
+        on_disk("nowhere", |path| {
+            let nowhere = path.with_file_name("Maria").join("stapes.db");
+            let (_, trouble) = Store::open(&nowhere).unwrap();
+            let told = trouble.unwrap().to_string();
+            assert!(told.contains("unable to open"), "{told}");
+            assert!(!told.contains("Maria"), "{told}");
         });
     }
 

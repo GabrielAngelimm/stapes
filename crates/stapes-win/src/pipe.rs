@@ -157,12 +157,10 @@ pub fn connect(name: &str, direction: Direction, server: &Path) -> io::Result<Fi
     // SAFETY: `pipe` is the client's end of a connected pipe; the out-pointer is a valid local.
     unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &raw mut process_id) }?;
     if !process::runs(process_id, server) {
+        let expected = server.file_name().unwrap_or_default().display();
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!(
-                "{name} belongs to a program other than {}",
-                server.display()
-            ),
+            format!("{name} belongs to a program other than this {expected}"),
         ));
     }
     Ok(pipe)

@@ -22,10 +22,22 @@ const NOTICE_LASTS: Duration = Duration::from_secs(10);
 /// What the interface's windows want to keep receiving.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Watching {
-    /// The state: every window does, from its hello on. One from another version never gets it.
-    pub(super) state: bool,
+    /// The state goes to every window that understands it.
+    version: Version,
     pub(super) meters: bool,
     pub(super) library: bool,
+}
+
+/// Which Stapes the interface is from, by its hello.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Version {
+    /// It has not said yet.
+    #[default]
+    Unknown,
+    /// The same as this one.
+    Same,
+    /// What it asks for may mean something else there. It only gets to know that.
+    Another,
 }
 
 /// A game that opened while the interface was not running.
@@ -38,6 +50,7 @@ impl Orchestrator {
     pub(super) fn on_command(&mut self, command: ToEngine) {
         match command {
             ToEngine::Hello { protocol } => self.on_ui_hello(protocol),
+            _ if self.watching.version == Version::Another => {}
             ToEngine::WatchMeters { enabled } => {
                 self.watching.meters = enabled;
                 self.refresh_listening();
@@ -67,9 +80,10 @@ impl Orchestrator {
         self.ui.greet();
         if protocol != PROTOCOL_VERSION {
             tracing::warn!(protocol, "the interface is from another version of Stapes");
+            self.watching.version = Version::Another;
             return;
         }
-        self.watching.state = true;
+        self.watching.version = Version::Same;
         self.publish();
         if let Some(notice) = self.notice.take()
             && notice.since.elapsed() < NOTICE_LASTS
@@ -133,7 +147,7 @@ impl Orchestrator {
     /// Sends the full state to the interface and updates the tray icon.
     pub(super) fn publish(&mut self) {
         self.update_tray();
-        if self.watching.state && self.ui.is_connected() {
+        if self.watching.version == Version::Same && self.ui.is_connected() {
             let snapshot = self.snapshot();
             self.ui.send(&ToUi::Snapshot(snapshot));
         }

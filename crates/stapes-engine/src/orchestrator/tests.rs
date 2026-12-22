@@ -702,14 +702,23 @@ fn a_game_measured_while_a_window_meters_it_is_heard_once() {
 }
 
 #[test]
-fn an_interface_from_another_version_gets_nothing_but_the_version() {
-    let mut engine = Engine::start();
+fn an_interface_from_another_version_only_learns_that_it_is() {
+    let mut engine = Engine::remembering(twice_too_loud);
+    let audio = engine.opens(GAME, "game", 1.0);
     engine.command(ToEngine::Hello { protocol: 1 });
     assert!(matches!(engine.next_message(), ToUi::Hello { .. }));
-    engine.opens(GAME, "game", 1.0);
+    // What it asks for may mean something else in its version.
+    engine.command(ToEngine::Ignore { game: key(&game()) });
+    engine.command(ToEngine::WatchLibrary { enabled: true });
+    engine.command(ToEngine::WatchMeters { enabled: true });
     engine.catch_up();
+    assert_eq!(audio.ears(), 0);
     let more = engine.interface.recv_timeout(Duration::from_millis(50));
     assert!(more.is_err(), "{more:?}");
+
+    // The one that takes its place is from this version.
+    let snapshot = engine.next_snapshot();
+    assert_eq!(snapshot.sessions[0].state, SessionState::Protecting);
 }
 
 #[test]
