@@ -19,6 +19,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - Continua rápido com centenas de jogos na biblioteca.
 - As janelas crescem junto com o "Tamanho do texto" do Windows, e a arte de um jogo aparece inteira em qualquer tamanho.
 - Com um leitor de tela, cada volume é lido uma vez só. Pelo teclado, o foco nunca se perde.
+- Os textos sobre cores ficaram mais fáceis de ler no tema escuro.
 
 ### Corrigido
 
