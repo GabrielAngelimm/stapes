@@ -75,7 +75,7 @@ O Stapes roda no Windows 11, o primeiro Windows de casa em que a Microsoft garan
 2. Abra e clique em **Instalar**. Ele não pede administrador.
 3. Escolha o seu volume.
 
-O instalador ainda não tem assinatura digital, então o Windows pode avisar que não conhece o programa. Se isso acontecer, clique em **Mais informações** e em **Executar assim mesmo**. O `SHA256SUMS.txt`, na mesma página, serve para conferir o arquivo.
+O instalador ainda não tem assinatura digital, então o Windows pode avisar que não conhece o programa. Se isso acontecer, clique em **Mais informações** e em **Executar assim mesmo**. O `SHA256SUMS.txt`, na mesma página, serve para conferir o arquivo, e `gh attestation verify <arquivo> --repo GabrielAngelimm/stapes` confirma que o GitHub o gerou deste código.
 
 Para remover, vá em **Configurações > Aplicativos**. Os jogos abertos voltam ao volume de antes.
 
